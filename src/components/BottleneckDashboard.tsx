@@ -189,10 +189,7 @@ export function BottleneckDashboard() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-medium text-white">{m.lemma}</div>
-                    <div className="text-[11px] font-mono text-zinc-500">{m.node_id}</div>
-                  </div>
+                  <div className="text-sm font-medium text-white">{m.lemma}</div>
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-mono font-semibold border ${
                       hot

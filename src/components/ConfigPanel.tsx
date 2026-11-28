@@ -392,14 +392,17 @@ export function ConfigPanel() {
             {activeCategoryMeta && <InfoTooltip text={activeCategoryMeta.tip} />}
           </div>
           <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-1">
-              STATIC (0–100)
-              <InfoTooltip text="Manual relative weight used when Weighting Mode is set to Static. Setting 0 disables selection without unchecking." />
-            </span>
-            <span className="inline-flex items-center gap-1">
-              DYN
-              <InfoTooltip text="Adaptive priority score (5–100) updated automatically from your historical accuracy." />
-            </span>
+            {config.mode === "static" ? (
+              <span className="inline-flex items-center gap-1">
+                STATIC (0–100)
+                <InfoTooltip text="Manual relative weight used in Static Mode. Setting 0 disables selection without unchecking." />
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                DYNAMIC
+                <InfoTooltip text="Adaptive priority score (5–100) updated automatically from your historical accuracy." />
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
               CHANCE
               <InfoTooltip text="Effective selection probability (%) within this category under the active mode and guardrails." />
@@ -427,7 +430,6 @@ export function ConfigPanel() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm text-white">{node.lemma}</span>
-                      <span className="font-mono text-[11px] text-zinc-500">{node.node_id}</span>
                     </div>
                     {typeof node.metadata.description === "string" && (
                       <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
@@ -449,26 +451,28 @@ export function ConfigPanel() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 shrink-0 pl-7 md:pl-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono text-zinc-500 w-11">STATIC</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={Math.round(node.config.static_weight)}
-                      onChange={(e) =>
-                        updateSingleNode(node.node_id, { static_weight: Number(e.target.value) })
-                      }
-                      className="w-28"
-                    />
-                    <span className="font-mono text-xs w-7 text-right text-zinc-200">
-                      {Math.round(node.config.static_weight)}
-                    </span>
-                  </div>
-
-                  <div className="text-xs font-mono text-amber-300 bg-zinc-950 border border-zinc-800 px-2 py-0.5 rounded">
-                    DYN {node.config.dynamic_weight.toFixed(1)}
-                  </div>
+                  {config.mode === "static" ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono text-zinc-500 w-11">STATIC</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(node.config.static_weight)}
+                        onChange={(e) =>
+                          updateSingleNode(node.node_id, { static_weight: Number(e.target.value) })
+                        }
+                        className="w-28"
+                      />
+                      <span className="font-mono text-xs w-7 text-right text-zinc-200">
+                        {Math.round(node.config.static_weight)}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="text-xs font-mono text-amber-300 bg-zinc-950 border border-zinc-800 px-2.5 py-0.5 rounded">
+                      DYN {node.config.dynamic_weight.toFixed(1)}
+                    </div>
+                  )}
 
                   <div className="text-xs font-mono font-semibold text-white bg-zinc-900 border border-zinc-700 px-2.5 py-0.5 rounded w-18 text-center">
                     {node.config.enabled ? `${prob}%` : "OFF"}

@@ -528,7 +528,6 @@ export function LexiconManager() {
                         className="h-4 w-4 rounded border-zinc-600 bg-black accent-white cursor-pointer"
                       />
                       <span className="font-medium text-sm text-white">{node.lemma}</span>
-                      <span className="font-mono text-[11px] text-zinc-500">{node.node_id}</span>
                       {typeof node.metadata.subtype === "string" && (
                         <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-[11px] font-mono">
                           {node.metadata.subtype}
