@@ -15,7 +15,7 @@ export const SEMANTIC_TAG_OPTIONS: SemanticTagOption[] = [
   {
     tag: "#location",
     title: "Location / Place",
-    description: "Rooms, buildings, or places you can arrive at, enter, or leave.",
+    description: "Rooms, buildings, or places where an action happens or that you enter, leave, or arrive at.",
     example: "la gare, la cave, la bibliothèque, l'hôtel",
   },
   {

@@ -226,6 +226,8 @@ export function executeSixStageRoll(
   } else if (verbMeta.prepositions.length > 0) {
     const prepIdx = Math.floor(rng() * verbMeta.prepositions.length);
     lockedPreposition = verbMeta.prepositions[prepIdx] ?? verbMeta.prepositions[0];
+  } else if (frameCode === "standard_intransitive" || frameCode === "labile_intransitive") {
+    lockedPreposition = "à";
   }
 
   stageAudits.push({

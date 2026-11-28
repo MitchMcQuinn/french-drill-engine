@@ -633,22 +633,33 @@ export function LexiconManager() {
 
                   return (
                     <>
-                      <label className="flex items-center gap-1 text-zinc-400 font-medium">
-                        <span>
-                          {taggedDraft.category === "verb"
-                            ? isPureIntransitiveVerb
-                              ? "Compatible Location / Context Categories"
-                              : "Compatible Complement Categories"
-                            : "Word Categories"}
-                        </span>
-                        <InfoTooltip
-                          text={
-                            isPureIntransitiveVerb
-                              ? "Intransitive verbs take a location or context phrase rather than a direct object. Toggle the categories that fit naturally with this verb."
-                              : "Toggle the categories that apply. Verbs only pair with nouns sharing at least one checked category so every generated sentence makes logical sense."
-                          }
-                        />
-                      </label>
+                      <div className="space-y-1">
+                        <label className="flex items-center gap-1 text-zinc-400 font-medium">
+                          <span>
+                            {taggedDraft.category === "verb"
+                              ? isPureIntransitiveVerb
+                                ? "Paired Location / Context Nouns"
+                                : "Paired Object / Complement Nouns"
+                              : "Word Categories"}
+                          </span>
+                          <InfoTooltip
+                            text={
+                              isPureIntransitiveVerb
+                                ? "These categories describe the nouns that can appear in a prepositional phrase with this verb — not the verb itself."
+                                : taggedDraft.category === "verb"
+                                ? "These categories describe the nouns that can serve as this verb's object/complement so every generated sentence makes logical sense."
+                                : "Categories describing what kind of noun this is, used to match it only with compatible verbs."
+                            }
+                          />
+                        </label>
+                        {taggedDraft.category === "verb" && (
+                          <p className="text-[11px] text-zinc-400 leading-relaxed">
+                            {isPureIntransitiveVerb
+                              ? `Choose which noun categories can pair with « ${taggedDraft.lemma} » in a sentence (e.g. « ${taggedDraft.lemma} à l'hôtel »). This tags compatible nouns, not the verb itself.`
+                              : `Choose which noun categories can serve as the object/complement of « ${taggedDraft.lemma} » so generated sentences make logical sense.`}
+                          </p>
+                        )}
+                      </div>
 
                       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {allOptions.map((opt) => {
@@ -838,6 +849,7 @@ export function LexiconManager() {
                             key={`obj-${t}`}
                             className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-[10px]"
                           >
+                            <span className="text-zinc-500 mr-1">object:</span>
                             {getSemanticTagTitle(t)}
                           </span>
                         ))}
@@ -847,6 +859,7 @@ export function LexiconManager() {
                             key={`loc-${t}`}
                             className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px]"
                           >
+                            <span className="text-zinc-500 mr-1">pairs with:</span>
                             {getSemanticTagTitle(t)}
                           </span>
                         ))}
