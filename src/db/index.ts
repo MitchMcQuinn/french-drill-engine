@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import * as schema from "./schema";
 import { SEED_NODES } from "./seed-data";
 
@@ -113,6 +113,40 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         })
         .onConflictDoNothing()
         .run();
+    }
+  } else {
+    // Non-destructively backfill new seed metadata fields (like example / description)
+    // onto existing persistent DB rows without altering user weights, toggles, or stats.
+    const existingRows = db
+      .select({ nodeId: schema.nodes.nodeId, metadataJson: schema.nodes.metadataJson })
+      .from(schema.nodes)
+      .all();
+    const existingById = new Map(existingRows.map((r) => [r.nodeId, r.metadataJson]));
+
+    for (const seed of SEED_NODES) {
+      const rawJson = existingById.get(seed.node_id);
+      if (!rawJson) continue;
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+
+      let changed = false;
+      for (const field of ["example", "description"] as const) {
+        if (seed.metadata[field] !== undefined && parsed[field] === undefined) {
+          parsed[field] = seed.metadata[field];
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        db.update(schema.nodes)
+          .set({ metadataJson: JSON.stringify(parsed) })
+          .where(eq(schema.nodes.nodeId, seed.node_id))
+          .run();
+      }
     }
   }
 }

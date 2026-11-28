@@ -430,8 +430,16 @@ export function ConfigPanel() {
                       <span className="font-mono text-[11px] text-zinc-500">{node.node_id}</span>
                     </div>
                     {typeof node.metadata.description === "string" && (
-                      <p className="text-xs text-zinc-400 truncate max-w-xl mt-0.5">
+                      <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
                         {node.metadata.description}
+                      </p>
+                    )}
+                    {typeof node.metadata.example === "string" && (
+                      <p className="text-xs text-zinc-200 mt-1.5 inline-flex items-baseline gap-1.5 bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                          Ex:
+                        </span>
+                        <span className="italic">{node.metadata.example}</span>
                       </p>
                     )}
                     {typeof node.metadata.gloss === "string" && (
