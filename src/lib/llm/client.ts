@@ -6,7 +6,7 @@ export function isGeminiConfigured(): boolean {
 }
 
 export function getGeminiModelName(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
 }
 
 let cachedClient: GoogleGenAI | null = null;

@@ -5,7 +5,7 @@ primary_region = "iad"
 
 [env]
   DATABASE_URL = "/data/french-drill.db"
-  GEMINI_MODEL = "gemini-2.5-flash"
+  GEMINI_MODEL = "gemini-3.8-flash"
   NODE_ENV = "production"
   PORT = "3000"
 

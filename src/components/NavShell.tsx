@@ -36,7 +36,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
           setStatus({
             mode: data.config.mode,
             geminiConfigured: Boolean(data.llm?.configured),
-            model: data.llm?.model ?? "gemini-2.5-flash",
+            model: data.llm?.model ?? "gemini-3.8-flash",
           });
         }
       })
