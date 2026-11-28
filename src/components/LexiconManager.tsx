@@ -35,6 +35,45 @@ const TABS: TabDef[] = [
   },
 ];
 
+const VALENCY_OPTIONS = [
+  {
+    code: "intransitive_motion" as const,
+    label: "Intransitive (motion / state)",
+    shortLabel: "Intransitive",
+    tip: "No direct object (e.g. mourir, arriver, descendre de l'escalier).",
+  },
+  {
+    code: "transitive_direct" as const,
+    label: "Transitive (direct object)",
+    shortLabel: "Direct Transitive",
+    tip: "Takes a direct object without a preposition (e.g. acheter une tarte, descendre les valises).",
+  },
+  {
+    code: "transitive_indirect" as const,
+    label: "Transitive (indirect)",
+    shortLabel: "Indirect Transitive",
+    tip: "Takes an indirect object introduced by a preposition (à / de).",
+  },
+  {
+    code: "reflexive" as const,
+    label: "Reflexive (se / s')",
+    shortLabel: "Reflexive",
+    tip: "Pronominal verb conjugated with se and auxiliary être (e.g. se souvenir de).",
+  },
+  {
+    code: "impersonal" as const,
+    label: "Impersonal (il)",
+    shortLabel: "Impersonal",
+    tip: "Can be used with dummy subject il (e.g. il arrive, il reste).",
+  },
+];
+
+const VALENCY_SHORT_MAP = new Map<string, string>(
+  VALENCY_OPTIONS.map((v) => [v.code, v.shortLabel])
+);
+
+const PREPOSITION_OPTIONS = ["à", "de", "dans", "sur", "par", "vers", "chez"];
+
 export function LexiconManager() {
   const [nodes, setNodes] = useState<NodeRecord[]>([]);
   const [activeTab, setActiveTab] = useState<string>("verb");
@@ -102,16 +141,33 @@ export function LexiconManager() {
       };
 
       if (taggedDraft.category === "verb") {
+        const valency = taggedDraft.valency ?? [];
+        const isPureIntransitive =
+          valency.includes("intransitive_motion") &&
+          !valency.includes("transitive_direct") &&
+          !valency.includes("reflexive");
+
         metadata = {
           ...metadata,
-          valency: taggedDraft.valency ?? ["transitive_direct"],
-          aux_intransitive: taggedDraft.aux_intransitive ?? undefined,
-          aux_transitive: taggedDraft.aux_transitive ?? "avoir",
-          aux_reflexive: taggedDraft.valency?.includes("reflexive") ? "être" : undefined,
+          valency: valency.length > 0 ? valency : ["transitive_direct"],
+          aux_intransitive:
+            taggedDraft.aux_intransitive ??
+            (valency.includes("intransitive_motion") ? "être" : undefined),
+          aux_transitive:
+            taggedDraft.aux_transitive ??
+            (valency.includes("transitive_direct") ? "avoir" : undefined),
+          aux_reflexive: valency.includes("reflexive") ? "être" : undefined,
           past_participle: taggedDraft.past_participle ?? "",
           prepositions: taggedDraft.prepositions ?? [],
-          required_object_tags: taggedDraft.required_object_tags ?? [],
-          required_location_tags: taggedDraft.required_location_tags ?? [],
+          required_object_tags: isPureIntransitive
+            ? []
+            : taggedDraft.required_object_tags ?? [],
+          required_location_tags:
+            taggedDraft.required_location_tags && taggedDraft.required_location_tags.length > 0
+              ? taggedDraft.required_location_tags
+              : valency.includes("intransitive_motion")
+              ? ["#location"]
+              : [],
         };
       } else if (taggedDraft.category === "noun") {
         metadata = {
@@ -398,20 +454,153 @@ export function LexiconManager() {
                 </div>
               ) : null}
 
-              <div className="sm:col-span-2 md:col-span-4 space-y-2 pt-1">
-                <label className="flex items-center gap-1 text-zinc-400 font-medium">
-                  <span>
-                    {taggedDraft.category === "verb"
-                      ? "Compatible Complement Categories"
-                      : "Word Categories"}
-                  </span>
-                  <InfoTooltip text="Toggle the categories that apply. Verbs only pair with nouns sharing at least one checked category so every generated sentence makes logical sense." />
-                </label>
+              {taggedDraft.category === "verb" && (
+                <>
+                  {/* Editable Valency */}
+                  <div className="sm:col-span-2 md:col-span-4 space-y-2 pt-1">
+                    <label className="flex items-center gap-1 text-zinc-400 font-medium">
+                      <span>Verb Valency</span>
+                      <InfoTooltip text="Select how this verb can be used. Checking both Intransitive and Transitive marks it as a labile verb (switching between être and avoir)." />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {VALENCY_OPTIONS.map((v) => {
+                        const active = (taggedDraft.valency ?? []).includes(v.code);
+                        return (
+                          <button
+                            key={v.code}
+                            type="button"
+                            title={v.tip}
+                            onClick={() => {
+                              const current = taggedDraft.valency ?? [];
+                              const next = active
+                                ? current.filter((c) => c !== v.code)
+                                : [...current, v.code];
+                              setTaggedDraft({
+                                ...taggedDraft,
+                                valency: next,
+                                aux_intransitive: next.includes("intransitive_motion")
+                                  ? taggedDraft.aux_intransitive ?? "être"
+                                  : taggedDraft.aux_intransitive,
+                                aux_transitive: next.includes("transitive_direct")
+                                  ? taggedDraft.aux_transitive ?? "avoir"
+                                  : taggedDraft.aux_transitive,
+                              });
+                            }}
+                            className={`px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
+                              active
+                                ? "border-white bg-white text-black"
+                                : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-600 hover:text-white"
+                            }`}
+                          >
+                            {v.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
+                  {/* Editable Auxiliaries & Prepositions */}
+                  <div className="sm:col-span-2 space-y-2">
+                    <label className="flex items-center gap-1 text-zinc-400 font-medium">
+                      <span>Auxiliary Selection</span>
+                      <InfoTooltip text="Choose the compound-tense auxiliary (être or avoir) for this verb's active usage(s)." />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {(taggedDraft.valency ?? []).includes("intransitive_motion") && (
+                        <div className="flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5">
+                          <span className="text-zinc-400">Intransitive:</span>
+                          <select
+                            value={taggedDraft.aux_intransitive ?? "être"}
+                            onChange={(e) =>
+                              setTaggedDraft({
+                                ...taggedDraft,
+                                aux_intransitive: e.target.value as "être" | "avoir",
+                              })
+                            }
+                            className="bg-black text-white border border-zinc-700 rounded px-1.5 py-0.5 text-xs"
+                          >
+                            <option value="être">être</option>
+                            <option value="avoir">avoir</option>
+                          </select>
+                        </div>
+                      )}
+                      {(taggedDraft.valency ?? []).includes("transitive_direct") && (
+                        <div className="flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5">
+                          <span className="text-zinc-400">Transitive:</span>
+                          <select
+                            value={taggedDraft.aux_transitive ?? "avoir"}
+                            onChange={(e) =>
+                              setTaggedDraft({
+                                ...taggedDraft,
+                                aux_transitive: e.target.value as "avoir" | "être",
+                              })
+                            }
+                            className="bg-black text-white border border-zinc-700 rounded px-1.5 py-0.5 text-xs"
+                          >
+                            <option value="avoir">avoir</option>
+                            <option value="être">être</option>
+                          </select>
+                        </div>
+                      )}
+                      {(taggedDraft.valency ?? []).includes("reflexive") && (
+                        <div className="flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1.5">
+                          <span className="text-zinc-400">Reflexive:</span>
+                          <span className="font-mono text-white">être</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2 space-y-2">
+                    <label className="flex items-center gap-1 text-zinc-400 font-medium">
+                      <span>Compatible Prepositions</span>
+                      <InfoTooltip text="Prepositions that commonly link this verb to a location or indirect complement (used to choose y vs en)." />
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from(
+                        new Set([...PREPOSITION_OPTIONS, ...(taggedDraft.prepositions ?? [])])
+                      ).map((prep) => {
+                        const active = (taggedDraft.prepositions ?? []).includes(prep);
+                        return (
+                          <button
+                            key={prep}
+                            type="button"
+                            onClick={() => {
+                              const current = taggedDraft.prepositions ?? [];
+                              const next = active
+                                ? current.filter((p) => p !== prep)
+                                : [...current, prep];
+                              setTaggedDraft({ ...taggedDraft, prepositions: next });
+                            }}
+                            className={`px-2.5 py-1 rounded border font-mono text-xs transition-colors cursor-pointer ${
+                              active
+                                ? "border-amber-400 bg-amber-950/50 text-amber-200"
+                                : "border-zinc-800 bg-zinc-950 text-zinc-500 hover:border-zinc-600 hover:text-zinc-200"
+                            }`}
+                          >
+                            +{prep}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-2 md:col-span-4 space-y-2 pt-1">
                 {(() => {
+                  const valency = taggedDraft.valency ?? [];
+                  const isPureIntransitiveVerb =
+                    taggedDraft.category === "verb" &&
+                    valency.includes("intransitive_motion") &&
+                    !valency.includes("transitive_direct") &&
+                    !valency.includes("reflexive");
+
                   const selectedTags =
                     taggedDraft.category === "verb"
-                      ? taggedDraft.required_object_tags
+                      ? isPureIntransitiveVerb
+                        ? taggedDraft.required_location_tags
+                        : taggedDraft.required_object_tags
                       : taggedDraft.semantic_tags;
 
                   const knownSet = new Set(SEMANTIC_TAG_OPTIONS.map((o) => o.tag));
@@ -432,74 +621,70 @@ export function LexiconManager() {
                       ? selectedTags.filter((t) => t !== tag)
                       : [...selectedTags, tag];
                     if (taggedDraft.category === "verb") {
-                      setTaggedDraft({ ...taggedDraft, required_object_tags: next });
+                      if (isPureIntransitiveVerb) {
+                        setTaggedDraft({ ...taggedDraft, required_location_tags: next });
+                      } else {
+                        setTaggedDraft({ ...taggedDraft, required_object_tags: next });
+                      }
                     } else {
                       setTaggedDraft({ ...taggedDraft, semantic_tags: next });
                     }
                   };
 
                   return (
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {allOptions.map((opt) => {
-                        const checked = selectedTags.includes(opt.tag);
-                        return (
-                          <label
-                            key={opt.tag}
-                            className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${
-                              checked
-                                ? "border-white bg-zinc-900"
-                                : "border-zinc-800 bg-zinc-950 hover:border-zinc-600"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleTag(opt.tag)}
-                              className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-600 bg-black accent-white shrink-0 cursor-pointer"
-                            />
-                            <div className="min-w-0 leading-snug">
-                              <div className="font-semibold text-white">{opt.title}</div>
-                              <div className="text-[11px] text-zinc-400 mt-0.5">
-                                {opt.description}
+                    <>
+                      <label className="flex items-center gap-1 text-zinc-400 font-medium">
+                        <span>
+                          {taggedDraft.category === "verb"
+                            ? isPureIntransitiveVerb
+                              ? "Compatible Location / Context Categories"
+                              : "Compatible Complement Categories"
+                            : "Word Categories"}
+                        </span>
+                        <InfoTooltip
+                          text={
+                            isPureIntransitiveVerb
+                              ? "Intransitive verbs take a location or context phrase rather than a direct object. Toggle the categories that fit naturally with this verb."
+                              : "Toggle the categories that apply. Verbs only pair with nouns sharing at least one checked category so every generated sentence makes logical sense."
+                          }
+                        />
+                      </label>
+
+                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {allOptions.map((opt) => {
+                          const checked = selectedTags.includes(opt.tag);
+                          return (
+                            <label
+                              key={opt.tag}
+                              className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                                checked
+                                  ? "border-white bg-zinc-900"
+                                  : "border-zinc-800 bg-zinc-950 hover:border-zinc-600"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleTag(opt.tag)}
+                                className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-600 bg-black accent-white shrink-0 cursor-pointer"
+                              />
+                              <div className="min-w-0 leading-snug">
+                                <div className="font-semibold text-white">{opt.title}</div>
+                                <div className="text-[11px] text-zinc-400 mt-0.5">
+                                  {opt.description}
+                                </div>
+                                <div className="text-[11px] text-zinc-500 italic mt-0.5">
+                                  Ex: {opt.example}
+                                </div>
                               </div>
-                              <div className="text-[11px] text-zinc-500 italic mt-0.5">
-                                Ex: {opt.example}
-                              </div>
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </>
                   );
                 })()}
               </div>
-
-              {taggedDraft.category === "verb" && (
-                <div className="sm:col-span-2 md:col-span-4">
-                  <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
-                    <span>Valency &amp; Prepositions</span>
-                    <InfoTooltip text="Grammatical patterns this verb supports (e.g., transitive_direct, intransitive_motion, reflexive) and the preposition glue it requires (à, de, dans)." />
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {(taggedDraft.valency ?? []).map((v) => (
-                      <span
-                        key={v}
-                        className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 font-mono text-[11px]"
-                      >
-                        {v}
-                      </span>
-                    ))}
-                    {(taggedDraft.prepositions ?? []).map((p) => (
-                      <span
-                        key={p}
-                        className="px-2 py-0.5 rounded bg-zinc-900 border border-amber-500/40 text-amber-300 font-mono text-[11px]"
-                      >
-                        +{p}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -605,11 +790,30 @@ export function LexiconManager() {
                         (node.metadata.valency as string[]).map((v) => (
                           <span
                             key={v}
-                            className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 font-mono text-[10px]"
+                            className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px]"
                           >
-                            {v}
+                            {VALENCY_SHORT_MAP.get(v) ?? v}
                           </span>
                         ))}
+                      {node.category === "verb" && (
+                        <>
+                          {typeof node.metadata.aux_intransitive === "string" && (
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400 font-mono text-[10px]">
+                              aux: {node.metadata.aux_intransitive}
+                              {typeof node.metadata.aux_transitive === "string" &&
+                              node.metadata.aux_transitive !== node.metadata.aux_intransitive
+                                ? ` / ${node.metadata.aux_transitive}`
+                                : ""}
+                            </span>
+                          )}
+                          {!node.metadata.aux_intransitive &&
+                            typeof node.metadata.aux_transitive === "string" && (
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-400 font-mono text-[10px]">
+                                aux: {node.metadata.aux_transitive}
+                              </span>
+                            )}
+                        </>
+                      )}
                       {Array.isArray(node.metadata.prepositions) &&
                         (node.metadata.prepositions as string[]).map((p) => (
                           <span
@@ -623,18 +827,27 @@ export function LexiconManager() {
                         (node.metadata.semantic_tags as string[]).map((t) => (
                           <span
                             key={t}
-                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 font-mono text-[10px]"
+                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-[10px]"
                           >
-                            {t}
+                            {getSemanticTagTitle(t)}
                           </span>
                         ))}
                       {Array.isArray(node.metadata.required_object_tags) &&
                         (node.metadata.required_object_tags as string[]).map((t) => (
                           <span
-                            key={t}
-                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 font-mono text-[10px]"
+                            key={`obj-${t}`}
+                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-[10px]"
                           >
-                            obj:{t}
+                            {getSemanticTagTitle(t)}
+                          </span>
+                        ))}
+                      {Array.isArray(node.metadata.required_location_tags) &&
+                        (node.metadata.required_location_tags as string[]).map((t) => (
+                          <span
+                            key={`loc-${t}`}
+                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px]"
+                          >
+                            {getSemanticTagTitle(t)}
                           </span>
                         ))}
                     </div>

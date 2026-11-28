@@ -40,14 +40,152 @@ const AUTO_TAG_RESPONSE_SCHEMA: Schema = {
 };
 
 const SYSTEM_INSTRUCTION = `You are a French computational linguist auto-tagging vocabulary items for an adaptive French syntax & conjugation drill engine.
-Given a raw French word or short expression (e.g. "la cuisinière", "descendre", "s'éloigner", "prudemment"), return clean grammatical metadata.
+Given a raw French word or short expression (e.g. "la cuisinière", "mourir", "descendre", "s'éloigner", "prudemment"), return clean grammatical metadata.
 
 Rules:
-- Strip leading articles ("le ", "la ", "l'", "les ", "un ", "une ", "des ") from the noun's lemma, while using them to accurately determine gender and number.
+- Strip leading articles ("le ", "la ", "l'", "les ", "un ", "une ", "des ") from a noun's lemma, while using them to accurately determine gender and number.
 - Set elision = true if the lemma starts with a vowel (a, e, i, o, u, y, é, è, ê, à, ô, î, œ) or an h muet (like hôtel, heure, habiter), false for h aspiré (like haricot, hasard, hibou).
-- For verbs: detect labile verbs (both intransitive_motion with être and transitive_direct with avoir, e.g., descendre, monter, sortir, rentrer, passer, retourner), reflexive verbs (se / s'), transitive_direct, transitive_indirect, or impersonal. Provide exact past_participle and compatible prepositions (à, de, dans, sur, par, vers).
-- Use semantic tags prefixed with '#' from this vocabulary when relevant: #human, #location, #portable_object, #stairs_path, #vehicle, #food, #event, #topic, #abstract, #tool, #pet. You may include additional specific #tags if helpful.
-- For verbs, populate required_object_tags and/or required_location_tags using the same #tag vocabulary so the constraint engine can match semantically coherent complements.`;
+- For verbs:
+  * Pure intransitive motion/change-of-state verbs (DR MRS VANDERTRAMP: mourir, naître, devenir, revenir, parvenir, intervenir, arriver, partir, venir, aller, rester, tomber): set valency = ["intransitive_motion"], aux_intransitive = "être", aux_transitive = null, required_object_tags = [], and required_location_tags = ["#location"] (plus any other sensible location/context tags).
+  * Labile verbs (descendre, monter, sortir, rentrer, passer, retourner, entrer): set valency = ["intransitive_motion", "transitive_direct"], aux_intransitive = "être", aux_transitive = "avoir", and populate both required_object_tags and required_location_tags.
+  * Reflexive verbs (se / s'): set valency = ["reflexive"], aux_intransitive = "être", aux_transitive = null, prepositions = appropriate glue (e.g. ["de"] or ["à"]), and populate required_object_tags.
+  * Standard transitive verbs: set valency = ["transitive_direct"], aux_transitive = "avoir", and populate required_object_tags accurately for that verb's meaning (never blindly include #portable_object if nonsensical).
+  * Always provide the exact irregular or regular past_participle (e.g. mourir -> "mort", naître -> "né", ouvrir -> "ouvert", prendre -> "pris").
+- Use semantic tags prefixed with '#' from this vocabulary when relevant: #human, #location, #portable_object, #stairs_path, #vehicle, #food, #event, #topic, #abstract, #tool, #pet.`;
+
+interface KnownVerbFallback {
+  valency: NonNullable<AutoTagOutput["valency"]>;
+  aux_intransitive: "être" | "avoir" | null;
+  aux_transitive: "avoir" | "être" | null;
+  past_participle: string;
+  prepositions: string[];
+  required_object_tags: string[];
+  required_location_tags: string[];
+  gloss: string;
+}
+
+const KNOWN_VERBS_FALLBACK: Record<string, KnownVerbFallback> = {
+  mourir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "mort",
+    prepositions: ["dans", "à", "de"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to die",
+  },
+  naître: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "né",
+    prepositions: ["dans", "à"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to be born",
+  },
+  devenir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "devenu",
+    prepositions: ["dans"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to become",
+  },
+  revenir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "revenu",
+    prepositions: ["de", "à"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to come back",
+  },
+  parvenir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "parvenu",
+    prepositions: ["à"],
+    required_object_tags: [],
+    required_location_tags: ["#location", "#abstract"],
+    gloss: "to reach / succeed in",
+  },
+  intervenir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "intervenu",
+    prepositions: ["dans"],
+    required_object_tags: [],
+    required_location_tags: ["#event", "#location"],
+    gloss: "to intervene",
+  },
+  arriver: {
+    valency: ["intransitive_motion", "impersonal"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "arrivé",
+    prepositions: ["à", "dans"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to arrive / to happen",
+  },
+  partir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "parti",
+    prepositions: ["de", "vers"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to leave",
+  },
+  aller: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "allé",
+    prepositions: ["à", "dans"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to go",
+  },
+  venir: {
+    valency: ["intransitive_motion"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "venu",
+    prepositions: ["de"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to come",
+  },
+  rester: {
+    valency: ["intransitive_motion", "impersonal"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "resté",
+    prepositions: ["dans", "à"],
+    required_object_tags: [],
+    required_location_tags: ["#location"],
+    gloss: "to stay",
+  },
+  tomber: {
+    valency: ["intransitive_motion", "impersonal"],
+    aux_intransitive: "être",
+    aux_transitive: null,
+    past_participle: "tombé",
+    prepositions: ["de", "dans"],
+    required_object_tags: [],
+    required_location_tags: ["#stairs_path", "#location"],
+    gloss: "to fall",
+  },
+};
 
 function fallbackAutoTag(rawWord: string, categoryHint?: string): AutoTagOutput {
   const trimmed = rawWord.trim();
@@ -96,6 +234,27 @@ function fallbackAutoTag(rawWord: string, categoryHint?: string): AutoTagOutput 
   const elision = /^[aeiouyhàâéèêëîïôùûœ]/i.test(checkElisionWord);
 
   if (category === "verb") {
+    const known = KNOWN_VERBS_FALLBACK[lemma.toLowerCase()];
+    if (known) {
+      return AutoTagOutputSchema.parse({
+        category: "verb",
+        lemma,
+        gloss: known.gloss,
+        gender: null,
+        number: null,
+        elision,
+        plural_form: null,
+        valency: known.valency,
+        aux_intransitive: known.aux_intransitive,
+        aux_transitive: known.aux_transitive,
+        past_participle: known.past_participle,
+        prepositions: known.prepositions,
+        semantic_tags: [],
+        required_object_tags: known.required_object_tags,
+        required_location_tags: known.required_location_tags,
+      });
+    }
+
     const isReflexive = /^(se\s+|s')/i.test(lemma);
     const stem = lemma.replace(/^(se\s+|s')/i, "");
     const pp = stem.endsWith("er")
@@ -115,12 +274,12 @@ function fallbackAutoTag(rawWord: string, categoryHint?: string): AutoTagOutput 
       elision,
       plural_form: null,
       valency: isReflexive ? ["reflexive"] : ["transitive_direct"],
-      aux_intransitive: isReflexive ? "être" : "avoir",
-      aux_transitive: "avoir",
+      aux_intransitive: isReflexive ? "être" : null,
+      aux_transitive: isReflexive ? null : "avoir",
       past_participle: pp,
       prepositions: isReflexive ? ["de"] : [],
       semantic_tags: [],
-      required_object_tags: ["#portable_object", "#abstract"],
+      required_object_tags: ["#abstract"],
       required_location_tags: ["#location"],
     });
   }
