@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { AutoTagOutput, NodeCategory, NodeRecord } from "@/lib/types";
+import { InfoTooltip } from "@/components/InfoTooltip";
 
 interface TabDef {
   id: string;
@@ -39,7 +40,6 @@ export function LexiconManager() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
-  // Auto-Tagger (Contract 1) state
   const [rawWord, setRawWord] = useState("");
   const [categoryHint, setCategoryHint] = useState<string>("");
   const [tagging, setTagging] = useState(false);
@@ -146,7 +146,7 @@ export function LexiconManager() {
       setNodes((prev) => [data.node as NodeRecord, ...prev]);
       setTaggedDraft(null);
       setRawWord("");
-      setBanner(`Added "${data.node.lemma}" (${data.node.node_id}) to the lexicon.`);
+      setBanner(`Added "${data.node.lemma}" to the lexicon.`);
       const matchingTab = TABS.find((t) => t.categories.includes(data.node.category));
       if (matchingTab) setActiveTab(matchingTab.id);
     } catch (err) {
@@ -197,75 +197,92 @@ export function LexiconManager() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Grammar &amp; Lexicon Manager
         </h1>
-        <p className="text-sm text-slate-500">
-          Manage clause transformations separately from lexical categories, and add custom French words via the Gemini Auto-Tagger.
+        <p className="text-sm text-zinc-400 mt-0.5">
+          Manage clause transformations separately from vocabulary, and add custom French words with automatic grammatical tagging.
         </p>
       </div>
 
-      {/* Contract 1: Vocabulary Auto-Tagger Card */}
-      <div className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-4">
+      {/* Vocabulary Auto-Tagger Card */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-md bg-white text-black flex items-center justify-center shrink-0">
               <Sparkles className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Add Custom Vocabulary (LLM Contract 1: Auto-Tagger)
+              <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
+                <span>Add Custom Vocabulary</span>
+                <InfoTooltip text="Enter any French word (optionally with an article like 'la cuisinière' or reflexive pronoun like 's'éloigner'). The auto-tagger fills in gender, elision, valency, prepositions, and semantic tags for you to review before saving." />
               </h2>
-              <p className="text-xs text-slate-500">
-                Type a raw French word (e.g. &quot;la cuisinière&quot;, &quot;s&apos;éloigner&quot;, &quot;le tiroir&quot;) to auto-infer gender, elision, valency, auxiliary &amp; semantic tags.
+              <p className="text-xs text-zinc-400">
+                Type a French word or phrase to infer its grammatical metadata automatically.
               </p>
             </div>
           </div>
           {banner && (
-            <span className="text-xs font-medium px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="text-xs font-mono px-3 py-1 rounded bg-emerald-950/50 text-emerald-300 border border-emerald-500/40">
               {banner}
             </span>
           )}
         </div>
 
-        <form onSubmit={runAutoTagger} className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            value={rawWord}
-            onChange={(e) => setRawWord(e.target.value)}
-            placeholder="Ex: la cuisinière, s'éloigner, le colis, rapidement..."
-            className="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          />
-          <select
-            value={categoryHint}
-            onChange={(e) => setCategoryHint(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700"
-          >
-            <option value="">Auto-detect category</option>
-            <option value="verb">Verb</option>
-            <option value="noun">Noun</option>
-            <option value="adjective">Adjective</option>
-            <option value="adverb">Adverb</option>
-            <option value="preposition">Preposition</option>
-          </select>
-          <button
-            type="submit"
-            disabled={tagging || !rawWord.trim()}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-          >
-            {tagging ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            Auto-Tag
-          </button>
+        <form onSubmit={runAutoTagger} className="grid gap-2.5 sm:grid-cols-12">
+          <div className="sm:col-span-7">
+            <label className="flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-1">
+              <span>French Word</span>
+              <InfoTooltip text="Include an article (le/la/l'/les) for nouns to help disambiguate gender, or 'se / s'' for reflexive verbs." />
+            </label>
+            <input
+              type="text"
+              value={rawWord}
+              onChange={(e) => setRawWord(e.target.value)}
+              placeholder="Ex: la cuisinière, s'éloigner, le colis, rapidement..."
+              className="w-full rounded-lg border border-zinc-700 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-1">
+              <span>Category Hint</span>
+              <InfoTooltip text="Leave on 'Auto-detect' in most cases, or pick a specific part of speech if a word can act as multiple categories." />
+            </label>
+            <select
+              value={categoryHint}
+              onChange={(e) => setCategoryHint(e.target.value)}
+              className="w-full rounded-lg border border-zinc-700 bg-black px-3 py-2.5 text-sm text-white focus:border-white focus:outline-none"
+            >
+              <option value="">Auto-detect</option>
+              <option value="verb">Verb</option>
+              <option value="noun">Noun</option>
+              <option value="adjective">Adjective</option>
+              <option value="adverb">Adverb</option>
+              <option value="preposition">Preposition</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-2 flex items-end">
+            <button
+              type="submit"
+              disabled={tagging || !rawWord.trim()}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              {tagging ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              Auto-Tag
+            </button>
+          </div>
         </form>
 
         {taggedDraft && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+          <div className="rounded-lg border border-zinc-700 bg-black p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
-                  Auto-Tagged Draft ({tagProvider === "gemini" ? "Gemini" : "Fallback"})
+                <span className="text-xs font-mono uppercase tracking-wider text-white">
+                  Draft Metadata ({tagProvider === "gemini" ? "Gemini" : "Fallback"})
                 </span>
-                <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-xs font-mono">
+                <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-xs font-mono text-zinc-200">
                   {taggedDraft.category}
                 </span>
               </div>
@@ -273,7 +290,7 @@ export function LexiconManager() {
                 <button
                   type="button"
                   onClick={() => setTaggedDraft(null)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 cursor-pointer"
+                  className="px-3 py-1.5 rounded text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -281,7 +298,7 @@ export function LexiconManager() {
                   type="button"
                   disabled={savingWord}
                   onClick={saveTaggedDraft}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-white text-black text-xs font-semibold hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
                 >
                   {savingWord ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -295,29 +312,40 @@ export function LexiconManager() {
 
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 text-xs">
               <div>
-                <label className="block text-slate-500 font-medium mb-1">Lemma</label>
+                <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                  <span>Lemma</span>
+                  <InfoTooltip text="Base dictionary form without articles (e.g., 'cuisinière' instead of 'la cuisinière')." />
+                </label>
                 <input
                   value={taggedDraft.lemma}
                   onChange={(e) => setTaggedDraft({ ...taggedDraft, lemma: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-white focus:border-white focus:outline-none"
                 />
               </div>
+
               <div>
-                <label className="block text-slate-500 font-medium mb-1">Gloss</label>
+                <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                  <span>Gloss</span>
+                  <InfoTooltip text="Short English meaning or usage note displayed in the lexicon list." />
+                </label>
                 <input
                   value={taggedDraft.gloss}
                   onChange={(e) => setTaggedDraft({ ...taggedDraft, gloss: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-white focus:border-white focus:outline-none"
                 />
               </div>
+
               <div>
-                <label className="block text-slate-500 font-medium mb-1">Elision (vowel / h muet)</label>
+                <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                  <span>Elision</span>
+                  <InfoTooltip text="Set to 'Elides' if the word starts with a vowel or silent h (h muet), triggering l', d', s', or n'." />
+                </label>
                 <select
                   value={taggedDraft.elision ? "true" : "false"}
                   onChange={(e) =>
                     setTaggedDraft({ ...taggedDraft, elision: e.target.value === "true" })
                   }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-white focus:border-white focus:outline-none"
                 >
                   <option value="false">No elision</option>
                   <option value="true">Elides (l&apos; / d&apos; / s&apos;)</option>
@@ -326,14 +354,17 @@ export function LexiconManager() {
 
               {taggedDraft.category === "noun" ? (
                 <div>
-                  <label className="block text-slate-500 font-medium mb-1">Gender / Number</label>
+                  <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                    <span>Gender / Number</span>
+                    <InfoTooltip text="Determines article forms (le/la/les, du/de la/des) and past participle agreement (-e, -s, -es)." />
+                  </label>
                   <div className="flex gap-1.5">
                     <select
                       value={taggedDraft.gender ?? "M"}
                       onChange={(e) =>
                         setTaggedDraft({ ...taggedDraft, gender: e.target.value as "M" | "F" })
                       }
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                      className="flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-white"
                     >
                       <option value="M">Masc (M)</option>
                       <option value="F">Fem (F)</option>
@@ -343,7 +374,7 @@ export function LexiconManager() {
                       onChange={(e) =>
                         setTaggedDraft({ ...taggedDraft, number: e.target.value as "sg" | "pl" })
                       }
-                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                      className="flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-white"
                     >
                       <option value="sg">Sg</option>
                       <option value="pl">Pl</option>
@@ -352,22 +383,28 @@ export function LexiconManager() {
                 </div>
               ) : taggedDraft.category === "verb" ? (
                 <div>
-                  <label className="block text-slate-500 font-medium mb-1">Past Participle</label>
+                  <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                    <span>Past Participle</span>
+                    <InfoTooltip text="Masculine singular past participle stem used in compound tenses (e.g., descendu, ouvert, souvenu)." />
+                  </label>
                   <input
                     value={taggedDraft.past_participle ?? ""}
                     onChange={(e) =>
                       setTaggedDraft({ ...taggedDraft, past_participle: e.target.value })
                     }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                    className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-white focus:border-white focus:outline-none"
                   />
                 </div>
               ) : null}
 
               <div className="sm:col-span-2">
-                <label className="block text-slate-500 font-medium mb-1">
-                  {taggedDraft.category === "verb"
-                    ? "Required Object Tags (comma separated)"
-                    : "Semantic Tags (comma separated)"}
+                <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                  <span>
+                    {taggedDraft.category === "verb"
+                      ? "Required Object Tags"
+                      : "Semantic Tags"}
+                  </span>
+                  <InfoTooltip text="Comma-separated #tags (like #portable_object, #location, #food) used to pair verbs only with logically compatible nouns." />
                 </label>
                 <input
                   value={(taggedDraft.category === "verb"
@@ -385,20 +422,21 @@ export function LexiconManager() {
                       setTaggedDraft({ ...taggedDraft, semantic_tags: tags });
                     }
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-white focus:border-white focus:outline-none"
                 />
               </div>
 
               {taggedDraft.category === "verb" && (
                 <div className="sm:col-span-2">
-                  <label className="block text-slate-500 font-medium mb-1">
-                    Valency &amp; Prepositions
+                  <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+                    <span>Valency &amp; Prepositions</span>
+                    <InfoTooltip text="Grammatical patterns this verb supports (e.g., transitive_direct, intransitive_motion, reflexive) and the preposition glue it requires (à, de, dans)." />
                   </label>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {(taggedDraft.valency ?? []).map((v) => (
                       <span
                         key={v}
-                        className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-mono text-[11px]"
+                        className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 font-mono text-[11px]"
                       >
                         {v}
                       </span>
@@ -406,9 +444,9 @@ export function LexiconManager() {
                     {(taggedDraft.prepositions ?? []).map((p) => (
                       <span
                         key={p}
-                        className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-mono text-[11px]"
+                        className="px-2 py-0.5 rounded bg-zinc-900 border border-amber-500/40 text-amber-300 font-mono text-[11px]"
                       >
-                        prep:{p}
+                        +{p}
                       </span>
                     ))}
                   </div>
@@ -420,46 +458,57 @@ export function LexiconManager() {
       </div>
 
       {/* Tabbed Separation: Grammar Rules vs Lexical Categories */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
+        <div className="border-b border-zinc-800 bg-black px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === tab.id
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-200/70"
+                    ? "bg-white text-black"
+                    : "text-zinc-400 hover:text-white hover:bg-zinc-900"
                 }`}
               >
-                <span className="opacity-60 mr-1 text-[10px] uppercase">{tab.group}:</span>
+                <span className="opacity-60 mr-1 text-[10px] font-mono uppercase">
+                  {tab.group}:
+                </span>
                 {tab.label}
               </button>
             ))}
           </div>
 
           <div className="relative w-full sm:w-60">
-            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-3.5 w-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter items or #tags..."
-              className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+              placeholder="Filter words or #tags..."
+              className="w-full rounded-md border border-zinc-700 bg-zinc-950 pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
             />
           </div>
         </div>
 
+        {/* Metrics legend */}
+        <div className="px-5 py-2 border-b border-zinc-900 bg-zinc-950 flex items-center justify-between text-[11px] font-mono text-zinc-500">
+          <span>{filteredNodes.length} items</span>
+          <span className="inline-flex items-center gap-1">
+            S / D WEIGHTS &amp; ERRORS
+            <InfoTooltip text="S = Static manual weight (0–100), D = Dynamic adaptive priority (5–100), err = errors out of total tracked attempts." />
+          </span>
+        </div>
+
         {loading ? (
-          <div className="p-10 flex items-center justify-center text-slate-500 gap-2 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading nodes...
+          <div className="p-10 flex items-center justify-center text-zinc-400 gap-2 text-sm">
+            <Loader2 className="h-4 w-4 animate-spin text-white" /> Loading lexicon...
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-zinc-900">
             {filteredNodes.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-sm text-zinc-500">
                 No entries match your filter in {currentTab.label}.
               </div>
             ) : (
@@ -467,7 +516,7 @@ export function LexiconManager() {
                 <div
                   key={node.node_id}
                   className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    node.config.enabled ? "bg-white" : "bg-slate-50 opacity-60"
+                    node.config.enabled ? "bg-black" : "bg-zinc-950 opacity-45"
                   }`}
                 >
                   <div className="space-y-1 min-w-0">
@@ -476,28 +525,28 @@ export function LexiconManager() {
                         type="checkbox"
                         checked={node.config.enabled}
                         onChange={() => toggleNode(node)}
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 cursor-pointer"
+                        className="h-4 w-4 rounded border-zinc-600 bg-black accent-white cursor-pointer"
                       />
-                      <span className="font-semibold text-sm text-slate-900">{node.lemma}</span>
-                      <span className="font-mono text-[11px] text-slate-400">{node.node_id}</span>
+                      <span className="font-medium text-sm text-white">{node.lemma}</span>
+                      <span className="font-mono text-[11px] text-zinc-500">{node.node_id}</span>
                       {typeof node.metadata.subtype === "string" && (
-                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-medium">
+                        <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-[11px] font-mono">
                           {node.metadata.subtype}
                         </span>
                       )}
                       {typeof node.metadata.gender === "string" && (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-mono">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 text-[11px] font-mono">
                           {node.metadata.gender}/{String(node.metadata.number ?? "sg")}
                         </span>
                       )}
                       {Boolean(node.metadata.elision) && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px]">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-950/40 text-amber-300 border border-amber-500/40 text-[11px] font-mono">
                           elides
                         </span>
                       )}
                     </div>
 
-                    <div className="pl-6 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <div className="pl-6 flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
                       {typeof node.metadata.gloss === "string" && <span>{node.metadata.gloss}</span>}
                       {typeof node.metadata.description === "string" && (
                         <span>{node.metadata.description}</span>
@@ -509,7 +558,7 @@ export function LexiconManager() {
                         (node.metadata.valency as string[]).map((v) => (
                           <span
                             key={v}
-                            className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]"
+                            className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300 font-mono text-[10px]"
                           >
                             {v}
                           </span>
@@ -518,7 +567,7 @@ export function LexiconManager() {
                         (node.metadata.prepositions as string[]).map((p) => (
                           <span
                             key={p}
-                            className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-mono text-[10px]"
+                            className="px-1.5 py-0.5 rounded bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 font-mono text-[10px]"
                           >
                             +{p}
                           </span>
@@ -527,7 +576,7 @@ export function LexiconManager() {
                         (node.metadata.semantic_tags as string[]).map((t) => (
                           <span
                             key={t}
-                            className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[10px]"
+                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 font-mono text-[10px]"
                           >
                             {t}
                           </span>
@@ -536,7 +585,7 @@ export function LexiconManager() {
                         (node.metadata.required_object_tags as string[]).map((t) => (
                           <span
                             key={t}
-                            className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[10px]"
+                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 font-mono text-[10px]"
                           >
                             obj:{t}
                           </span>
@@ -545,11 +594,11 @@ export function LexiconManager() {
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0 pl-6 sm:pl-0">
-                    <div className="text-right font-mono text-[11px] text-slate-500">
+                    <div className="text-right font-mono text-[11px] text-zinc-400">
                       <div>
                         S:{Math.round(node.config.static_weight)} | D:{node.config.dynamic_weight.toFixed(0)}
                       </div>
-                      <div>
+                      <div className="text-zinc-500">
                         {node.stats.errors}/{node.stats.attempts} err
                       </div>
                     </div>
@@ -558,8 +607,8 @@ export function LexiconManager() {
                       <button
                         type="button"
                         onClick={() => removeNode(node.node_id)}
-                        title="Delete node"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Delete entry"
+                        className="p-1.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

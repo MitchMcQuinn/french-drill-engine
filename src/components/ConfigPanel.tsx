@@ -4,15 +4,44 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, RotateCcw, Save, Sliders, Sparkles } from "lucide-react";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
+import { InfoTooltip } from "@/components/InfoTooltip";
 
-const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string }> = [
-  { key: "clause_form", label: "Roll 0: Clause Forms" },
-  { key: "tense_mood", label: "Roll 1: Tenses & Moods" },
-  { key: "syntactic_frame", label: "Roll 2: Syntactic Frames" },
-  { key: "verb", label: "Roll 3: Verbs" },
-  { key: "determiner", label: "Roll 4: Determiners (Agreement vs En)" },
-  { key: "subject", label: "Roll 5: Subjects" },
-  { key: "mechanic", label: "Bottleneck Mechanics" },
+const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }> = [
+  {
+    key: "clause_form",
+    label: "Clause Forms",
+    tip: "Controls sentence structures such as declarative, negative, interrogative, imperative, passive, and relative clauses.",
+  },
+  {
+    key: "tense_mood",
+    label: "Tenses & Moods",
+    tip: "Selects which French tenses and moods can be practiced (compound tenses like passé composé or simple tenses like imparfait).",
+  },
+  {
+    key: "syntactic_frame",
+    label: "Syntactic Frames",
+    tip: "Core grammatical patterns such as labile verbs switching between être and avoir, or reflexive verbs paired with prepositions.",
+  },
+  {
+    key: "verb",
+    label: "Verbs",
+    tip: "Enable, disable, or weight specific verbs in your active practice rotation.",
+  },
+  {
+    key: "determiner",
+    label: "Determiners",
+    tip: "Balances definite articles (le/la/les → triggers past participle agreement) against partitive/indefinite articles (du/de la/des → triggers 'en' with no agreement).",
+  },
+  {
+    key: "subject",
+    label: "Subjects",
+    tip: "Controls masculine/feminine and singular/plural subjects to test gender and number agreement.",
+  },
+  {
+    key: "mechanic",
+    label: "Grammar Mechanics",
+    tip: "High-friction rules tracked individually by Dynamic Mode when grading mistakes.",
+  },
 ];
 
 export function ConfigPanel() {
@@ -75,7 +104,6 @@ export function ConfigPanel() {
     nodeId: string,
     patch: { enabled?: boolean; static_weight?: number; dynamic_weight?: number }
   ) => {
-    // Optimistic update
     setNodes((prev) =>
       prev.map((n) =>
         n.node_id === nodeId
@@ -103,7 +131,8 @@ export function ConfigPanel() {
     [nodes, activeCat]
   );
 
-  // Compute live effective selection probabilities for enabled nodes in this bucket
+  const activeCategoryMeta = CONFIG_CATEGORIES.find((c) => c.key === activeCat);
+
   const probabilityMap = useMemo(() => {
     if (!config) return new Map<string, number>();
     const enabled = categoryNodes.filter((n) => n.config.enabled);
@@ -118,9 +147,9 @@ export function ConfigPanel() {
 
   if (loading || !config) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-        <span>Loading engine configuration...</span>
+      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
+        <Loader2 className="h-5 w-5 animate-spin text-white" />
+        <span>Loading configuration...</span>
       </div>
     );
   }
@@ -129,25 +158,25 @@ export function ConfigPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Configuration &amp; Weighting Modes
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
+            Configuration &amp; Weights
           </h1>
-          <p className="text-sm text-slate-500">
-            Switch between Static manual repetition and Dynamic bottleneck targeting, or apply a delivery phase preset.
+          <p className="text-sm text-zinc-400 mt-0.5">
+            Control which grammatical elements are active and how frequently each target appears.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {statusMsg && (
-            <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+            <span className="px-3 py-1.5 rounded-md bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 text-xs font-mono">
               {statusMsg}
             </span>
           )}
           <button
             type="button"
             disabled={savingConfig}
-            onClick={() => patchConfig({ reset_weights: true }, "Restored seed default weights")}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium cursor-pointer"
+            onClick={() => patchConfig({ reset_weights: true }, "Defaults restored")}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-zinc-700 bg-black text-zinc-200 hover:border-white hover:text-white text-xs font-medium transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Defaults
@@ -158,84 +187,101 @@ export function ConfigPanel() {
       {/* Mode Selection & Guardrails */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Mode A vs Mode B */}
-        <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sliders className="h-4 w-4 text-indigo-600" />
-              Weighting Mode
+        <div className="lg:col-span-2 rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Sliders className="h-4 w-4 text-zinc-400" />
+              <span>Weighting Mode</span>
+              <InfoTooltip text="Choose whether exercise frequencies follow your manual sliders (Static) or automatically focus on mistakes from your history (Dynamic)." />
             </h2>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
-                  patchConfig({ apply_phase_preset: 1 }, "Phase 1 MVP preset applied (Compound Tenses + Static)")
+                  patchConfig({ apply_phase_preset: 1 }, "Core Compound preset applied")
                 }
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer ${
+                className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
                   config.active_phase === 1
-                    ? "bg-indigo-50 border-indigo-300 text-indigo-700"
-                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    ? "bg-white border-white text-black"
+                    : "bg-black border-zinc-700 text-zinc-300 hover:border-zinc-500"
                 }`}
               >
-                Phase 1 Preset
+                Core Compound
               </button>
               <button
                 type="button"
                 onClick={() =>
-                  patchConfig({ apply_phase_preset: 3 }, "Full Phase 1–3 preset applied (All Clauses + Dynamic)")
+                  patchConfig({ apply_phase_preset: 3 }, "Full Grammar preset applied")
                 }
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer ${
+                className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
                   config.active_phase === 3
-                    ? "bg-indigo-50 border-indigo-300 text-indigo-700"
-                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    ? "bg-white border-white text-black"
+                    : "bg-black border-zinc-700 text-zinc-300 hover:border-zinc-500"
                 }`}
               >
-                Full Phase 1–3
+                Full Grammar
               </button>
+              <InfoTooltip text="'Core Compound' focuses on declarative sentences with passé composé, plus-que-parfait, and infinitif passé. 'Full Grammar' unlocks all tenses and clause transformations." />
             </div>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => patchConfig({ mode: "static" }, "Switched to Mode A: Static Mode")}
-              className={`text-left p-4 rounded-xl border-2 transition-all cursor-pointer ${
+              onClick={() => patchConfig({ mode: "static" }, "Switched to Static Mode")}
+              className={`text-left p-4 rounded-lg border transition-all cursor-pointer ${
                 config.mode === "static"
-                  ? "border-indigo-600 bg-indigo-50/40"
-                  : "border-slate-200 hover:border-slate-300 bg-white"
+                  ? "border-white bg-black"
+                  : "border-zinc-800 hover:border-zinc-600 bg-black/50"
               }`}
             >
-              <div className="font-semibold text-slate-900 text-sm">
-                Mode A: Static Mode
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white text-sm">Static Mode</span>
+                {config.mode === "static" && (
+                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-white text-black">
+                    Active
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-slate-600 mt-1">
-                Manually toggle grammatical nodes On/Off and assign explicit 0–100 numeric weights to force repetition on chosen targets.
+              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+                Toggle items On/Off and assign manual 0–100 numeric weights to drill specific targets on demand.
               </p>
             </button>
 
             <button
               type="button"
-              onClick={() => patchConfig({ mode: "dynamic" }, "Switched to Mode B: Dynamic Mode")}
-              className={`text-left p-4 rounded-xl border-2 transition-all cursor-pointer ${
+              onClick={() => patchConfig({ mode: "dynamic" }, "Switched to Dynamic Mode")}
+              className={`text-left p-4 rounded-lg border transition-all cursor-pointer ${
                 config.mode === "dynamic"
-                  ? "border-amber-500 bg-amber-50/50"
-                  : "border-slate-200 hover:border-slate-300 bg-white"
+                  ? "border-amber-400 bg-black"
+                  : "border-zinc-800 hover:border-zinc-600 bg-black/50"
               }`}
             >
-              <div className="font-semibold text-slate-900 text-sm flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                Mode B: Dynamic Mode
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white text-sm flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                  Dynamic Mode
+                </span>
+                {config.mode === "dynamic" && (
+                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-400 text-black">
+                    Active
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-slate-600 mt-1">
-                Auto-calculates probabilities from historical error rates via targeted credit assignment with floor/ceiling guardrails.
+              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+                Automatically raises priority on rules you miss and decays mastered items back toward the baseline floor.
               </p>
             </button>
           </div>
         </div>
 
         {/* Dynamic Guardrails */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Dynamic Guardrails</h2>
+            <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
+              <span>Adaptive Guardrails</span>
+              <InfoTooltip text="Safety limits applied in Dynamic Mode so mastered rules never completely vanish and weak spots never trap you in an infinite loop." />
+            </h2>
             <button
               type="button"
               disabled={savingConfig}
@@ -246,21 +292,24 @@ export function ConfigPanel() {
                     dynamic_ceiling_pct: config.dynamic_ceiling_pct,
                     decay_alpha: config.decay_alpha,
                   },
-                  "Saved dynamic guardrails"
+                  "Guardrails saved"
                 )
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white text-black text-xs font-semibold hover:bg-zinc-200 cursor-pointer"
             >
               <Save className="h-3 w-3" />
               Save
             </button>
           </div>
 
-          <div className="space-y-3 text-xs">
+          <div className="space-y-3.5 text-xs">
             <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span>Floor Baseline</span>
-                <span className="font-mono">{config.dynamic_floor_pct}%</span>
+              <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
+                <span className="inline-flex items-center gap-1">
+                  Floor Baseline
+                  <InfoTooltip text="Minimum probability (%) every enabled option retains in Dynamic Mode so mastered concepts still resurface for retention." />
+                </span>
+                <span className="font-mono text-white">{config.dynamic_floor_pct}%</span>
               </div>
               <input
                 type="range"
@@ -270,14 +319,17 @@ export function ConfigPanel() {
                 onChange={(e) =>
                   setConfig({ ...config, dynamic_floor_pct: Number(e.target.value) })
                 }
-                className="w-full accent-indigo-600"
+                className="w-full"
               />
             </div>
 
             <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span>Ceiling Cap</span>
-                <span className="font-mono">{config.dynamic_ceiling_pct}%</span>
+              <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
+                <span className="inline-flex items-center gap-1">
+                  Ceiling Cap
+                  <InfoTooltip text="Maximum probability (%) any single struggling option can reach in Dynamic Mode, preventing monotonous repetition." />
+                </span>
+                <span className="font-mono text-white">{config.dynamic_ceiling_pct}%</span>
               </div>
               <input
                 type="range"
@@ -287,14 +339,17 @@ export function ConfigPanel() {
                 onChange={(e) =>
                   setConfig({ ...config, dynamic_ceiling_pct: Number(e.target.value) })
                 }
-                className="w-full accent-indigo-600"
+                className="w-full"
               />
             </div>
 
             <div>
-              <div className="flex justify-between font-medium text-slate-700 mb-1">
-                <span>Decay / Boost Alpha</span>
-                <span className="font-mono">{config.decay_alpha.toFixed(2)}</span>
+              <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
+                <span className="inline-flex items-center gap-1">
+                  Adaptation Rate (α)
+                  <InfoTooltip text="Controls how aggressively dynamic weights jump after a mistake and decay after correct answers. Higher values react faster to recent drills." />
+                </span>
+                <span className="font-mono text-white">{config.decay_alpha.toFixed(2)}</span>
               </div>
               <input
                 type="range"
@@ -304,7 +359,7 @@ export function ConfigPanel() {
                 onChange={(e) =>
                   setConfig({ ...config, decay_alpha: Number(e.target.value) / 100 })
                 }
-                className="w-full accent-indigo-600"
+                className="w-full"
               />
             </div>
           </div>
@@ -312,17 +367,17 @@ export function ConfigPanel() {
       </div>
 
       {/* Category Tabs + Per-Node Weight Editor */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="border-b border-slate-200 px-4 py-3 flex items-center gap-1.5 overflow-x-auto bg-slate-50">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
+        <div className="border-b border-zinc-800 px-4 py-3 flex items-center gap-1.5 overflow-x-auto bg-black">
           {CONFIG_CATEGORIES.map((cat) => (
             <button
               key={cat.key}
               type="button"
               onClick={() => setActiveCat(cat.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                 activeCat === cat.key
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-200/70"
+                  ? "bg-white text-black"
+                  : "text-zinc-400 hover:text-white hover:bg-zinc-900"
               }`}
             >
               {cat.label}
@@ -330,14 +385,36 @@ export function ConfigPanel() {
           ))}
         </div>
 
-        <div className="divide-y divide-slate-100">
+        {/* Column explainer bar */}
+        <div className="px-5 py-2.5 border-b border-zinc-900 bg-zinc-950 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
+          <div className="inline-flex items-center gap-1.5">
+            <span className="text-zinc-300">{activeCategoryMeta?.label}</span>
+            {activeCategoryMeta && <InfoTooltip text={activeCategoryMeta.tip} />}
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1">
+              STATIC (0–100)
+              <InfoTooltip text="Manual relative weight used when Weighting Mode is set to Static. Setting 0 disables selection without unchecking." />
+            </span>
+            <span className="inline-flex items-center gap-1">
+              DYN
+              <InfoTooltip text="Adaptive priority score (5–100) updated automatically from your historical accuracy." />
+            </span>
+            <span className="inline-flex items-center gap-1">
+              CHANCE
+              <InfoTooltip text="Effective selection probability (%) within this category under the active mode and guardrails." />
+            </span>
+          </div>
+        </div>
+
+        <div className="divide-y divide-zinc-900">
           {categoryNodes.map((node) => {
             const prob = probabilityMap.get(node.node_id) ?? 0;
             return (
               <div
                 key={node.node_id}
-                className={`px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                  node.config.enabled ? "bg-white" : "bg-slate-50/70 opacity-65"
+                className={`px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-opacity ${
+                  node.config.enabled ? "bg-black" : "bg-zinc-950 opacity-45"
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
@@ -345,27 +422,27 @@ export function ConfigPanel() {
                     type="checkbox"
                     checked={node.config.enabled}
                     onChange={(e) => updateSingleNode(node.node_id, { enabled: e.target.checked })}
-                    className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    className="mt-1 h-4 w-4 rounded border-zinc-600 bg-black accent-white cursor-pointer"
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm text-slate-900">{node.lemma}</span>
-                      <span className="font-mono text-[11px] text-slate-400">{node.node_id}</span>
+                      <span className="font-medium text-sm text-white">{node.lemma}</span>
+                      <span className="font-mono text-[11px] text-zinc-500">{node.node_id}</span>
                     </div>
                     {typeof node.metadata.description === "string" && (
-                      <p className="text-xs text-slate-500 truncate max-w-xl">
+                      <p className="text-xs text-zinc-400 truncate max-w-xl mt-0.5">
                         {node.metadata.description}
                       </p>
                     )}
                     {typeof node.metadata.gloss === "string" && (
-                      <p className="text-xs text-slate-500">{node.metadata.gloss}</p>
+                      <p className="text-xs text-zinc-400 mt-0.5">{node.metadata.gloss}</p>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 shrink-0">
+                <div className="flex flex-wrap items-center gap-4 shrink-0 pl-7 md:pl-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-medium text-slate-500 w-12">Static</span>
+                    <span className="text-[11px] font-mono text-zinc-500 w-11">STATIC</span>
                     <input
                       type="range"
                       min={0}
@@ -374,18 +451,18 @@ export function ConfigPanel() {
                       onChange={(e) =>
                         updateSingleNode(node.node_id, { static_weight: Number(e.target.value) })
                       }
-                      className="w-28 accent-indigo-600"
+                      className="w-28"
                     />
-                    <span className="font-mono text-xs w-8 text-right text-slate-700">
+                    <span className="font-mono text-xs w-7 text-right text-zinc-200">
                       {Math.round(node.config.static_weight)}
                     </span>
                   </div>
 
-                  <div className="text-xs font-mono text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                    Dyn: {node.config.dynamic_weight.toFixed(1)}
+                  <div className="text-xs font-mono text-amber-300 bg-zinc-950 border border-zinc-800 px-2 py-0.5 rounded">
+                    DYN {node.config.dynamic_weight.toFixed(1)}
                   </div>
 
-                  <div className="text-xs font-mono font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded w-20 text-center">
+                  <div className="text-xs font-mono font-semibold text-white bg-zinc-900 border border-zinc-700 px-2.5 py-0.5 rounded w-18 text-center">
                     {node.config.enabled ? `${prob}%` : "OFF"}
                   </div>
                 </div>

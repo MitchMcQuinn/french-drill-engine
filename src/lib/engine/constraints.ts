@@ -74,7 +74,7 @@ export function pruneTensesForClause(
 
   if (clauseCode === "imperative") {
     const survivors = tenses.filter((t) => getTenseCode(t) === "imperatif_present");
-    prunedReasons.push("Imperative clause restricts Roll 1 to impératif présent");
+    prunedReasons.push("Imperative clause restricts tense/mood to impératif présent");
     return { survivors, prunedReasons };
   }
 
@@ -183,7 +183,7 @@ export function pruneFramesForClause(
     prunedReasons.push("Passive voice pruned intransitive & reflexive frames");
   } else if (clauseCode === "impersonal") {
     survivors = survivors.filter((f) => getFrameCode(f) === "standard_intransitive");
-    prunedReasons.push("Impersonal clause restricted Roll 2 to intransitive frame");
+    prunedReasons.push("Impersonal clause restricted syntactic frame to intransitive");
   }
 
   // Lookahead feasibility pruning: remove frames with 0 compatible verbs (that have >=1 compatible noun)
@@ -243,13 +243,13 @@ export function pruneSubjectsForClause(
 
   if (clauseCode === "imperative") {
     const survivors = subjects.filter((s) => getSubjectMeta(s).imperative_allowed);
-    prunedReasons.push("Imperative clause restricted Roll 5 to tu / nous / vous");
+    prunedReasons.push("Imperative clause restricted subject to tu / nous / vous");
     return { survivors, prunedReasons };
   }
 
   if (clauseCode === "impersonal") {
     const survivors = subjects.filter((s) => getSubjectMeta(s).impersonal_only);
-    prunedReasons.push("Impersonal clause restricted Roll 5 to dummy subject il");
+    prunedReasons.push("Impersonal clause restricted subject to dummy il");
     return { survivors, prunedReasons };
   }
 
