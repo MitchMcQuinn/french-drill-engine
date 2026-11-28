@@ -19,6 +19,7 @@ import {
 import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { getMechanicInfo } from "@/lib/mechanics";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
 
@@ -316,11 +317,68 @@ export function DrillWorkspace() {
               </div>
 
               {showHint && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
-                  <span>{drill.prompt.context_hint}</span>
-                  <span className="font-mono font-semibold text-amber-100">
-                    Clitics: {drill.roll.target_clitics.join(" + ") || "none"}
-                  </span>
+                <div className="rounded-lg border border-amber-500/40 bg-zinc-950 p-4 space-y-3 text-xs">
+                  <div className="space-y-1.5 border-b border-zinc-800 pb-3">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
+                        Auxiliary
+                      </span>
+                      <span className="text-sm font-semibold text-amber-200">
+                        {drill.roll.locked_auxiliary}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
+                        Frame
+                      </span>
+                      <span className="text-sm font-semibold text-white">
+                        {drill.roll.syntactic_frame.lemma}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
+                        Target Clitics
+                      </span>
+                      <span className="text-sm font-mono font-semibold text-amber-200">
+                        {drill.roll.target_clitics.join(" + ") || "none"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                      Active Mechanics
+                    </div>
+                    {drill.roll.active_mechanics.length === 0 ? (
+                      <p className="text-zinc-400">Core conjugation and sentence structure.</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {drill.roll.active_mechanics.map((mechanicId) => {
+                          const info = getMechanicInfo(mechanicId);
+                          return (
+                            <li
+                              key={mechanicId}
+                              className="rounded-md border border-zinc-800 bg-black px-3 py-2"
+                            >
+                              <div className="font-semibold text-zinc-100">{info.title}</div>
+                              <div className="text-zinc-400 mt-0.5 leading-relaxed">
+                                {info.description}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+
+                  {drill.prompt.context_hint &&
+                    !drill.prompt.context_hint.startsWith("Auxiliary:") && (
+                      <div className="pt-2 border-t border-zinc-800 text-amber-200/90 leading-relaxed">
+                        {drill.prompt.context_hint}
+                      </div>
+                    )}
                 </div>
               )}
             </div>
