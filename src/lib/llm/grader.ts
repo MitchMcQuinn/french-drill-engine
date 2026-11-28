@@ -5,6 +5,12 @@ import {
   type PromptRenderOutput,
   type RollResult,
 } from "@/lib/types";
+import {
+  analyzeDrillSubmission,
+  applyMechanicalGuards,
+  buildMechanicalFeedback,
+  type MechanicalAnalysis,
+} from "@/lib/grade-match";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
@@ -38,32 +44,34 @@ Evaluate the user's Line 1 (conjugated fill-in-the-blank or full sentence) and L
 
 Fuzzy Multi-Answer Validation Rules:
 - ACCEPT all grammatically valid surface forms that satisfy the rolled constraints:
-  * User may write ONLY the blank verb phrase for Line 1 OR the full sentence — accept either if grammatically correct!
+  * User may write ONLY the blank verb phrase for Line 1 OR the full sentence — accept either if grammatically correct AND word order matches the canonical.
   * Accept both "Est-ce que..." and subject-verb inversion for interrogative clauses.
-  * Accept valid adverb placements (e.g. before or after participle where idiomatic).
+  * Accept a valid subject pronoun (il / elle / ils / elles / on / nous / vous / tu) that correctly replaces a named NP subject (e.g. "Elles" for "Claire et Sophie", "Ils" for "Les étudiants"). This is NOT an extra/wrong word.
   * Ignore minor trailing punctuation or capitalization differences.
 - STRICTLY ENFORCE target French syntax mechanics:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
   * Required elisions (l', s', d', n', m', t') and accents that change conjugation/participle (é vs e).
+  * Word order relative to the canonical, especially adverb vs past participle: if canonical has "ont immédiatement monté", then "ont monté immédiatement" is NOT fully correct. Do not mark the line as pass.
 
 Targeted Credit Assignment Rules (CRITICAL):
 - You will be given a strict whitelist of "candidate_node_ids" involved in this drill.
 - ONLY return node IDs from "candidate_node_ids" in error_nodes and mastered_nodes!
 - Put ONLY the specific failing mechanic/grammar node(s) in error_nodes (never blame every node in the sentence when only one rule failed!).
 - Put cleanly executed nodes from candidate_node_ids into mastered_nodes.
-- error_nodes and mastered_nodes must be disjoint.`;
+- error_nodes and mastered_nodes must be disjoint.
+- Never put a line in error solely because the learner used the matching subject pronoun instead of the named NP.`;
 
-function normalizeForComparison(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[’']/g, "'")
-    .replace(/[.!?]+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+const REVIEW_SYSTEM_INSTRUCTION = `You are a senior French tutor doing a final review of an automated drill grade.
+You will receive the canonical lines, the learner's lines, a mechanical analysis, and the current grade.
+
+Adjust the grade when needed:
+- If the learner used a grammatically correct subject pronoun (elles, ils, elle, il, …) in place of the named NP subject, that substitution is acceptable. Do not fail a line for that reason alone, and do not describe it as an extra/wrong word.
+- If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
+- Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
+- Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
+- Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).`;
 
 function collectCandidateNodeIds(roll: RollResult): string[] {
   const set = new Set<string>([
@@ -74,7 +82,26 @@ function collectCandidateNodeIds(roll: RollResult): string[] {
     ...roll.active_mechanics,
   ]);
   if (roll.complement_noun) set.add(roll.complement_noun.node_id);
+  if (roll.modifier_adverb) set.add(roll.modifier_adverb.node_id);
   return Array.from(set);
+}
+
+function whitelistGrade(raw: GradeOutput, candidateNodeIds: string[]): GradeOutput {
+  const validSet = new Set(candidateNodeIds);
+  const cleanedErrors = Array.from(new Set(raw.error_nodes.filter((id) => validSet.has(id))));
+  const errorSet = new Set(cleanedErrors);
+  const cleanedMastered = Array.from(
+    new Set(
+      (raw.mastered_nodes.length > 0 ? raw.mastered_nodes : candidateNodeIds).filter(
+        (id) => validSet.has(id) && !errorSet.has(id)
+      )
+    )
+  );
+  return {
+    ...raw,
+    error_nodes: cleanedErrors,
+    mastered_nodes: cleanedMastered,
+  };
 }
 
 function fallbackGrade(params: {
@@ -83,22 +110,17 @@ function fallbackGrade(params: {
   userLine1: string;
   userLine2: string;
   candidateNodeIds: string[];
+  analysis: MechanicalAnalysis;
 }): GradeOutput {
-  const { roll, prompt, userLine1, userLine2, candidateNodeIds } = params;
-  const u1 = normalizeForComparison(userLine1);
-  const c1 = normalizeForComparison(prompt.expected_line1_canonical);
-  const u2 = normalizeForComparison(userLine2);
-  const c2 = normalizeForComparison(prompt.expected_line2_canonical);
-
-  // Also allow user to enter just the blank verb phrase on Line 1
-  const line1Correct = u1.length > 0 && (u1 === c1 || (u1.length >= 4 && c1.includes(u1)));
-  const line2Correct = u2.length > 0 && u2 === c2;
+  const { roll, prompt, candidateNodeIds, analysis } = params;
+  const line1Correct = analysis.line1Correct;
+  const line2Correct = analysis.line2Correct;
   const isCorrect = line1Correct && line2Correct;
 
   const errorNodes = new Set<string>();
 
   if (!isCorrect) {
-    const combinedUser = `${u1} ${u2}`;
+    const combinedUser = `${params.userLine1} ${params.userLine2}`.toLowerCase();
     const wantsAvoir = roll.locked_auxiliary === "avoir";
     const usedEtre = /\b(suis|es|est|sommes|êtes|sont|étais|était|étions|étiez|étaient|être)\b/.test(
       combinedUser
@@ -112,8 +134,8 @@ function fallbackGrade(params: {
       errorNodes.add(roll.verb.node_id);
     }
 
-    // Check target clitics on line 2
-    if (!line2Correct && roll.target_clitics.length > 0) {
+    if (!line2Correct && roll.target_clitics.length > 0 && !analysis.line2.orderMismatch) {
+      const u2 = params.userLine2.toLowerCase();
       const missingClitic = roll.target_clitics.some((cl) => {
         if (cl === "se") return !/\b(me|m'|te|t'|se|s'|nous|vous)\b/.test(u2);
         if (cl === "le" || cl === "la") return !/(^|\s)(le|la|l')/.test(u2);
@@ -127,7 +149,6 @@ function fallbackGrade(params: {
           errorNodes.add("clitic_order");
         }
       } else {
-        // Clitic present, likely agreement error
         if (candidateNodeIds.includes("direct_object_agreement")) {
           errorNodes.add("direct_object_agreement");
         }
@@ -143,22 +164,19 @@ function fallbackGrade(params: {
       }
     }
 
+    if (analysis.line1.orderMismatch || analysis.line2.orderMismatch) {
+      const adverbId = roll.modifier_adverb?.node_id;
+      if (adverbId && candidateNodeIds.includes(adverbId)) errorNodes.add(adverbId);
+      else errorNodes.add(roll.clause_form.node_id);
+    }
+
     if (errorNodes.size === 0) {
-      // Fallback: assign to first active mechanic or the verb node
       errorNodes.add(roll.active_mechanics[0] ?? roll.verb.node_id);
     }
   }
 
   const errorList = Array.from(errorNodes).filter((id) => candidateNodeIds.includes(id));
   const masteredList = candidateNodeIds.filter((id) => !errorNodes.has(id));
-
-  const feedbackSummary = isCorrect
-    ? "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target."
-    : !line1Correct && !line2Correct
-    ? `Both lines need adjustment. Check the ${roll.locked_auxiliary} auxiliary, agreement, and target clitics (${roll.target_clitics.join(" + ")}).`
-    : !line1Correct
-    ? `Line 2 looks great, but check Line 1 conjugation and auxiliary selection (${roll.locked_auxiliary}).`
-    : `Line 1 is solid! Check Line 2 clitic pronoun placement (${roll.target_clitics.join(" + ")}) and past participle agreement.`;
 
   return GradeOutputSchema.parse({
     is_correct: isCorrect,
@@ -167,10 +185,83 @@ function fallbackGrade(params: {
     canonical_correction: `${prompt.expected_line1_canonical}  →  ${prompt.expected_line2_canonical}`,
     canonical_line1: prompt.expected_line1_canonical,
     canonical_line2: prompt.expected_line2_canonical,
-    feedback_summary: feedbackSummary,
+    feedback_summary: buildMechanicalFeedback(analysis),
     error_nodes: errorList,
     mastered_nodes: masteredList,
   });
+}
+
+function needsHighLevelReview(grade: GradeOutput, analysis: MechanicalAnalysis): boolean {
+  if (analysis.line1.subjectPronounAccepted || analysis.line2.subjectPronounAccepted) return true;
+  if (analysis.line1.orderMismatch || analysis.line2.orderMismatch) return true;
+  if (analysis.line1.adverbParticipleOrderMismatch || analysis.line2.adverbParticipleOrderMismatch) {
+    return true;
+  }
+  if (grade.line1_correct !== analysis.line1Correct) return true;
+  if (grade.line2_correct !== analysis.line2Correct) return true;
+  return false;
+}
+
+async function reviewGradeWithLlm(params: {
+  roll: RollResult;
+  prompt: PromptRenderOutput;
+  userLine1: string;
+  userLine2: string;
+  candidateNodeIds: string[];
+  analysis: MechanicalAnalysis;
+  grade: GradeOutput;
+}): Promise<GradeOutput> {
+  const reviewContext = {
+    subject: {
+      named: params.roll.subject.lemma,
+      pronoun: params.analysis.alias.pronoun,
+    },
+    prompt_shown: {
+      line1_prompt: params.prompt.line1_prompt,
+      line2_instruction: params.prompt.line2_instruction,
+    },
+    canonical: {
+      line1: params.grade.canonical_line1,
+      line2: params.grade.canonical_line2,
+    },
+    user_submission: {
+      line1: params.userLine1,
+      line2: params.userLine2,
+    },
+    mechanical_analysis: {
+      line1: params.analysis.line1,
+      line2: params.analysis.line2,
+      line1_should_pass: params.analysis.line1Correct,
+      line2_should_pass: params.analysis.line2Correct,
+    },
+    current_grade: {
+      is_correct: params.grade.is_correct,
+      line1_correct: params.grade.line1_correct,
+      line2_correct: params.grade.line2_correct,
+      feedback_summary: params.grade.feedback_summary,
+      error_nodes: params.grade.error_nodes,
+      mastered_nodes: params.grade.mastered_nodes,
+    },
+    candidate_node_ids: params.candidateNodeIds,
+  };
+
+  const raw = await generateStructuredJson({
+    systemInstruction: REVIEW_SYSTEM_INSTRUCTION,
+    prompt: `Review and adjust this French drill grade. Accept valid subject-pronoun substitutions; reject adverb/participle order that slipped through as PASS:\n${JSON.stringify(reviewContext, null, 2)}`,
+    responseSchema: GRADE_RESPONSE_SCHEMA,
+    zodSchema: GradeOutputSchema,
+    temperature: 0.1,
+  });
+
+  return whitelistGrade(
+    {
+      ...raw,
+      canonical_line1: params.grade.canonical_line1,
+      canonical_line2: params.grade.canonical_line2,
+      canonical_correction: params.grade.canonical_correction,
+    },
+    params.candidateNodeIds
+  );
 }
 
 export async function gradeDrillResponse(params: {
@@ -180,10 +271,22 @@ export async function gradeDrillResponse(params: {
   userLine2: string;
 }): Promise<{ data: GradeOutput; provider: "gemini" | "fallback" }> {
   const candidateNodeIds = collectCandidateNodeIds(params.roll);
+  const analysis = analyzeDrillSubmission({
+    roll: params.roll,
+    canonicalLine1: params.prompt.expected_line1_canonical,
+    canonicalLine2: params.prompt.expected_line2_canonical,
+    userLine1: params.userLine1,
+    userLine2: params.userLine2,
+  });
+
+  const applyGuards = (grade: GradeOutput) =>
+    applyMechanicalGuards(grade, analysis, candidateNodeIds, params.roll);
 
   if (!isGeminiConfigured()) {
     return {
-      data: fallbackGrade({ ...params, candidateNodeIds }),
+      data: applyGuards(
+        fallbackGrade({ ...params, candidateNodeIds, analysis })
+      ),
       provider: "fallback",
     };
   }
@@ -201,6 +304,8 @@ export async function gradeDrillResponse(params: {
         determiner_mode: params.roll.determiner_mode,
         target_clitics: params.roll.target_clitics,
         subject: params.roll.subject.lemma,
+        subject_pronoun: analysis.alias.pronoun,
+        modifier_adverb: params.roll.modifier_adverb?.lemma ?? null,
       },
       prompt_shown: {
         line1_prompt: params.prompt.line1_prompt,
@@ -211,6 +316,10 @@ export async function gradeDrillResponse(params: {
       user_submission: {
         line1: params.userLine1,
         line2: params.userLine2,
+      },
+      mechanical_precheck: {
+        line1: analysis.line1,
+        line2: analysis.line2,
       },
       candidate_node_ids: candidateNodeIds,
     };
@@ -223,30 +332,28 @@ export async function gradeDrillResponse(params: {
       temperature: 0.1,
     });
 
-    // Enforce whitelist strictly so hallucinated node IDs never pollute the DB
-    const validSet = new Set(candidateNodeIds);
-    const cleanedErrors = Array.from(new Set(raw.error_nodes.filter((id) => validSet.has(id))));
-    const errorSet = new Set(cleanedErrors);
-    const cleanedMastered = Array.from(
-      new Set(
-        (raw.mastered_nodes.length > 0 ? raw.mastered_nodes : candidateNodeIds).filter(
-          (id) => validSet.has(id) && !errorSet.has(id)
-        )
-      )
-    );
+    let grade = whitelistGrade(raw, candidateNodeIds);
 
-    return {
-      data: {
-        ...raw,
-        error_nodes: cleanedErrors,
-        mastered_nodes: cleanedMastered,
-      },
-      provider: "gemini",
-    };
+    if (needsHighLevelReview(grade, analysis)) {
+      try {
+        grade = await reviewGradeWithLlm({
+          ...params,
+          candidateNodeIds,
+          analysis,
+          grade,
+        });
+      } catch (err) {
+        console.error("[gradeDrillResponse] Gemini review error, keeping guarded grade:", err);
+      }
+    }
+
+    return { data: applyGuards(grade), provider: "gemini" };
   } catch (err) {
     console.error("[gradeDrillResponse] Gemini error, using fallback:", err);
     return {
-      data: fallbackGrade({ ...params, candidateNodeIds }),
+      data: applyGuards(
+        fallbackGrade({ ...params, candidateNodeIds, analysis })
+      ),
       provider: "fallback",
     };
   }

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
+import { getSubjectMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
 
@@ -541,10 +542,13 @@ export function DrillWorkspace() {
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                 <span>Line 1 Diff</span>
-                <InfoTooltip text="Red strikethrough marks words that differed from the reference answer; green highlights the expected canonical form." />
+                <InfoTooltip text="Red strikethrough marks words that differed from the reference answer; green highlights the expected canonical form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
-                {diffFrenchWords(userLine1, result.grade.canonical_line1).map((tok, idx) => (
+                {diffFrenchWords(userLine1, result.grade.canonical_line1, {
+                  subjectLemma: drill?.roll.subject.lemma,
+                  subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
+                }).map((tok, idx) => (
                   <span
                     key={idx}
                     className={
@@ -570,7 +574,10 @@ export function DrillWorkspace() {
                 <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
-                {diffFrenchWords(userLine2, result.grade.canonical_line2).map((tok, idx) => (
+                {diffFrenchWords(userLine2, result.grade.canonical_line2, {
+                  subjectLemma: drill?.roll.subject.lemma,
+                  subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
+                }).map((tok, idx) => (
                   <span
                     key={idx}
                     className={
