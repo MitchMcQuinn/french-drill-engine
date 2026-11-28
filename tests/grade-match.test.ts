@@ -1,0 +1,290 @@
+import { describe, expect, it } from "vitest";
+import { SEED_NODES } from "@/db/seed-data";
+import { diffFrenchWords } from "@/lib/diff";
+import {
+  analyzeDrillSubmission,
+  analyzeLineMatch,
+  applyMechanicalGuards,
+  subjectAliasFromLemma,
+} from "@/lib/grade-match";
+import { gradeDrillResponse } from "@/lib/llm/grader";
+import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
+
+const CLAIRE_SOPHIE = subjectAliasFromLemma("Claire et Sophie", "elles");
+const ETUDIANTS = subjectAliasFromLemma("Les étudiants", "ils");
+
+const SCREENSHOT = {
+  canonicalLine1: "Claire et Sophie ont immédiatement monté les cartons.",
+  userLine1: "Claire et Sophie ont monté immédiatement les cartons.",
+  canonicalLine2: "Claire et Sophie les ont immédiatement montés.",
+  userLine2: "Elles les ont montés immédiatement.",
+};
+
+function node(id: string) {
+  const found = SEED_NODES.find((n) => n.node_id === id);
+  if (!found) throw new Error(`Missing seed node ${id}`);
+  return found;
+}
+
+function screenshotRoll(): RollResult {
+  return {
+    roll_id: "test-elles-grading",
+    mode_used: "static",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_passe_compose"),
+    syntactic_frame: node("frame_standard_transitive"),
+    verb: node("verb_monter"),
+    locked_auxiliary: "avoir",
+    locked_preposition: null,
+    complement_noun: node("noun_cartons"),
+    determiner_mode: "definite",
+    determiner_surface: "les",
+    complement_phrase: "les cartons",
+    modifier_adverb: node("adv_immediatement"),
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["les"],
+    subject: node("subj_claire_et_sophie"),
+    active_mechanics: ["direct_object_agreement", "fem_plural_agreement"],
+    stage_audits: [],
+  };
+}
+
+function screenshotPrompt(): PromptRenderOutput {
+  return {
+    target_verb_display: "monter — Passé composé • Standard Transitive",
+    line1_prompt: "Claire et Sophie _______ les cartons immédiatement.",
+    line2_instruction: "Remplacez le sujet et « les cartons » par des pronoms (elles + les).",
+    context_hint: "",
+    expected_line1_canonical: SCREENSHOT.canonicalLine1,
+    expected_line2_canonical: SCREENSHOT.canonicalLine2,
+  };
+}
+
+describe("Mechanical French drill matching (subject pronouns + word order)", () => {
+  it("does not mark L1 fully correct when the adverb follows the participle", () => {
+    const match = analyzeLineMatch(
+      SCREENSHOT.userLine1,
+      SCREENSHOT.canonicalLine1,
+      CLAIRE_SOPHIE,
+      { allowPartial: true }
+    );
+    expect(match.equivalent).toBe(false);
+    expect(match.orderMismatch).toBe(true);
+    expect(match.adverbParticipleOrderMismatch).toBe(true);
+  });
+
+  it("accepts Elles for Claire et Sophie but still flags L2 adverb/participle order", () => {
+    const match = analyzeLineMatch(
+      SCREENSHOT.userLine2,
+      SCREENSHOT.canonicalLine2,
+      CLAIRE_SOPHIE
+    );
+    expect(match.subjectPronounAccepted).toBe(true);
+    expect(match.orderMismatch).toBe(true);
+    expect(match.equivalent).toBe(false);
+  });
+
+  it("passes L2 when Elles replaces Claire et Sophie with canonical word order", () => {
+    const match = analyzeLineMatch(
+      "Elles les ont immédiatement montés.",
+      SCREENSHOT.canonicalLine2,
+      CLAIRE_SOPHIE
+    );
+    expect(match.subjectPronounAccepted).toBe(true);
+    expect(match.orderMismatch).toBe(false);
+    expect(match.equivalent).toBe(true);
+  });
+
+  it("rejects a mismatched subject pronoun (ils for Claire et Sophie)", () => {
+    const match = analyzeLineMatch(
+      "Ils les ont immédiatement montés.",
+      SCREENSHOT.canonicalLine2,
+      CLAIRE_SOPHIE
+    );
+    expect(match.subjectPronounAccepted).toBe(false);
+    expect(match.equivalent).toBe(false);
+  });
+
+  it("accepts ils as a replacement for Les étudiants", () => {
+    const match = analyzeLineMatch(
+      "Ils les ont immédiatement montés.",
+      "Les étudiants les ont immédiatement montés.",
+      ETUDIANTS
+    );
+    expect(match.subjectPronounAccepted).toBe(true);
+    expect(match.equivalent).toBe(true);
+  });
+
+  it("accepts a Line 1 verb-phrase fill-in when order matches the canonical", () => {
+    const match = analyzeLineMatch(
+      "ont immédiatement monté",
+      SCREENSHOT.canonicalLine1,
+      CLAIRE_SOPHIE,
+      { allowPartial: true }
+    );
+    expect(match.equivalent).toBe(true);
+    expect(match.orderMismatch).toBe(false);
+  });
+
+  it("rejects a Line 1 fill-in whose adverb/participle order is reversed", () => {
+    const match = analyzeLineMatch(
+      "ont monté immédiatement",
+      SCREENSHOT.canonicalLine1,
+      CLAIRE_SOPHIE,
+      { allowPartial: true }
+    );
+    expect(match.equivalent).toBe(false);
+    expect(match.orderMismatch).toBe(true);
+  });
+
+  it("does not pass Line 1 just because the object NP is a substring of the canonical", () => {
+    const match = analyzeLineMatch(
+      "monté les cartons",
+      SCREENSHOT.canonicalLine1,
+      CLAIRE_SOPHIE,
+      { allowPartial: true }
+    );
+    expect(match.equivalent).toBe(false);
+  });
+
+  it("grades the reported screenshot attempt as L1 FIX / L2 FIX with pronoun credit", () => {
+    const analysis = analyzeDrillSubmission({
+      roll: screenshotRoll(),
+      canonicalLine1: SCREENSHOT.canonicalLine1,
+      canonicalLine2: SCREENSHOT.canonicalLine2,
+      userLine1: SCREENSHOT.userLine1,
+      userLine2: SCREENSHOT.userLine2,
+    });
+    expect(analysis.line1Correct).toBe(false);
+    expect(analysis.line2Correct).toBe(false);
+    expect(analysis.line2.subjectPronounAccepted).toBe(true);
+    expect(analysis.line1.orderMismatch).toBe(true);
+    expect(analysis.line2.orderMismatch).toBe(true);
+  });
+});
+
+describe("Token diff subject-pronoun alignment", () => {
+  const opts = { subjectLemma: "Claire et Sophie", subjectPronoun: "elles" };
+
+  it("does not mark Elles as extra/wrong against Claire et Sophie", () => {
+    const tokens = diffFrenchWords(
+      "Elles les ont immédiatement montés.",
+      SCREENSHOT.canonicalLine2,
+      opts
+    );
+    const elles = tokens.find((t) => /^elles\.?$/i.test(t.text));
+    expect(elles).toBeDefined();
+    expect(elles?.status).toBe("equal");
+    expect(tokens.some((t) => t.status !== "equal" && /claire|sophie/i.test(t.text))).toBe(
+      false
+    );
+  });
+
+  it("still highlights adverb/participle order on the reported L2 attempt", () => {
+    const tokens = diffFrenchWords(SCREENSHOT.userLine2, SCREENSHOT.canonicalLine2, opts);
+    const elles = tokens.find((t) => /^elles\.?$/i.test(t.text));
+    expect(elles?.status).toBe("equal");
+    const mismatched = tokens.filter((t) => t.status !== "equal").map((t) => t.text.toLowerCase());
+    expect(mismatched.some((t) => t.startsWith("monté"))).toBe(true);
+  });
+
+  it("still marks a wrong subject pronoun as extra", () => {
+    const tokens = diffFrenchWords(
+      "Ils les ont immédiatement montés.",
+      SCREENSHOT.canonicalLine2,
+      opts
+    );
+    const ils = tokens.find((t) => /^ils\.?$/i.test(t.text));
+    expect(ils?.status).toBe("removed");
+  });
+});
+
+describe("Mechanical guards vs over-lenient model PASS", () => {
+  it("flips a full PASS when adverb/participle order is wrong and keeps pronoun credit in feedback", () => {
+    const analysis = analyzeDrillSubmission({
+      roll: screenshotRoll(),
+      canonicalLine1: SCREENSHOT.canonicalLine1,
+      canonicalLine2: SCREENSHOT.canonicalLine2,
+      userLine1: SCREENSHOT.userLine1,
+      userLine2: SCREENSHOT.userLine2,
+    });
+    const geminiPass: GradeOutput = {
+      is_correct: true,
+      line1_correct: true,
+      line2_correct: true,
+      canonical_correction: `${SCREENSHOT.canonicalLine1}  →  ${SCREENSHOT.canonicalLine2}`,
+      canonical_line1: SCREENSHOT.canonicalLine1,
+      canonical_line2: SCREENSHOT.canonicalLine2,
+      feedback_summary:
+        "Excellente réponse ! Le passé composé, le choix de l'auxiliaire avoir, l'accord du participe passé avec le pronom COD direct placé avant l'auxiliaire, ainsi que la syntaxe générale sont parfaitement maîtrisés.",
+      error_nodes: [],
+      mastered_nodes: [
+        "clause_declarative",
+        "tense_passe_compose",
+        "frame_standard_transitive",
+        "verb_monter",
+        "direct_object_agreement",
+        "fem_plural_agreement",
+        "noun_cartons",
+        "adv_immediatement",
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiPass,
+      analysis,
+      geminiPass.mastered_nodes,
+      screenshotRoll()
+    );
+
+    expect(guarded.is_correct).toBe(false);
+    expect(guarded.line1_correct).toBe(false);
+    expect(guarded.line2_correct).toBe(false);
+    expect(guarded.error_nodes).toContain("adv_immediatement");
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/elles/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/immédiatement|word order|participle/);
+  });
+});
+
+describe("Fallback grader (no Gemini key)", () => {
+  it("grades the reported screenshot attempt without marking it fully correct", async () => {
+    const previous = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const { data, provider } = await gradeDrillResponse({
+        roll: screenshotRoll(),
+        prompt: screenshotPrompt(),
+        userLine1: SCREENSHOT.userLine1,
+        userLine2: SCREENSHOT.userLine2,
+      });
+      expect(provider).toBe("fallback");
+      expect(data.is_correct).toBe(false);
+      expect(data.line1_correct).toBe(false);
+      expect(data.line2_correct).toBe(false);
+      expect(data.feedback_summary.toLowerCase()).toMatch(/elles/);
+    } finally {
+      if (previous === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previous;
+    }
+  });
+
+  it("accepts Elles with canonical order on Line 2 in fallback mode", async () => {
+    const previous = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const { data } = await gradeDrillResponse({
+        roll: screenshotRoll(),
+        prompt: screenshotPrompt(),
+        userLine1: SCREENSHOT.canonicalLine1,
+        userLine2: "Elles les ont immédiatement montés.",
+      });
+      expect(data.line1_correct).toBe(true);
+      expect(data.line2_correct).toBe(true);
+      expect(data.is_correct).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previous;
+    }
+  });
+});
