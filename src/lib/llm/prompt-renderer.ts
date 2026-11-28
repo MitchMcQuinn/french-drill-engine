@@ -1,0 +1,431 @@
+import { Type, type Schema } from "@google/genai";
+import {
+  PromptRenderOutputSchema,
+  type PromptRenderOutput,
+  type RollResult,
+} from "@/lib/types";
+import {
+  getClauseCode,
+  getFrameCode,
+  getNounMeta,
+  getSubjectMeta,
+  getTenseCode,
+  getVerbMeta,
+} from "@/lib/engine/constraints";
+import { generateStructuredJson, isGeminiConfigured } from "./client";
+
+const PROMPT_RENDER_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    target_verb_display: { type: Type.STRING },
+    line1_prompt: { type: Type.STRING },
+    line2_instruction: { type: Type.STRING },
+    context_hint: { type: Type.STRING },
+    expected_line1_canonical: { type: Type.STRING },
+    expected_line2_canonical: { type: Type.STRING },
+  },
+  required: [
+    "target_verb_display",
+    "line1_prompt",
+    "line2_instruction",
+    "expected_line1_canonical",
+    "expected_line2_canonical",
+  ],
+};
+
+const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering an intermediate-to-advanced syntax & conjugation drill from a deterministic 6-stage grammatical roll specification.
+
+Your output must strictly obey every constraint in the rolled JSON specification:
+1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "descendre — Passé composé • Labile-Transitive").
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence containing a blank (_______) where the learner must conjugate the target verb (including reflexive pronoun and negation if required) with the given Subject, Complement Phrase, and optional adverb. Do NOT reveal the conjugated auxiliary or past participle inside line1_prompt.
+3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s) (and applying the clause transformation if needed, e.g. negation/interrogation/imperative).
+4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
+5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence).
+6. expected_line2_canonical: The exact natural French canonical Line 2 transformation with correct clitic ordering, elision, auxiliary selection, and past participle agreement.
+
+Double-check French grammar meticulously:
+- Labile-Transitive (e.g. descendre les valises): uses AVOIR! Participle agrees ONLY when COD precedes avoir (e.g. "Elle les a descendues"), NOT with "en" ("Elle en a descendu").
+- Labile-Intransitive (e.g. descendre de l'escalier): uses ÊTRE! Participle agrees with subject ("Elle est descendue de l'escalier" -> "Elle en est descendue").
+- Reflexive + Preposition: uses ÊTRE! "se rendre compte" has an invariable participle ("Elles s'en sont rendu compte"). "se souvenir de" agrees with subject ("Elles s'en sont souvenues").
+- Infinitif passé: frame with "Après _______ ..." (e.g. "Après avoir descendu les valises, elle est partie." -> "Après les avoir descendues, elle est partie.").
+- Imperative: use tu/nous/vous without explicit subject pronoun, hyphenated post-verbal clitics in affirmative ("Descends-les !", "Souviens-t'en !").
+- Passive: promote the complement noun to subject with passive être + participle agreement.`;
+
+// =========================================================================
+// Deterministic French Fallback Renderer (for zero-key / offline demo mode)
+// =========================================================================
+function agreeParticiple(
+  basePp: string,
+  gender: "M" | "F",
+  number: "sg" | "pl",
+  invariable = false
+): string {
+  if (invariable) return basePp;
+  let result = basePp;
+  if (gender === "F") result += "e";
+  if (number === "pl" && !result.endsWith("s")) result += "s";
+  return result;
+}
+
+function conjugateAux(
+  aux: "être" | "avoir",
+  tenseCode: string,
+  person: 1 | 2 | 3,
+  number: "sg" | "pl"
+): string {
+  const key = `${person}_${number}`;
+  if (tenseCode === "infinitif_passe") {
+    return aux;
+  }
+  if (tenseCode === "plus_que_parfait") {
+    const etreImp: Record<string, string> = {
+      "1_sg": "étais",
+      "2_sg": "étais",
+      "3_sg": "était",
+      "1_pl": "étions",
+      "2_pl": "étiez",
+      "3_pl": "étaient",
+    };
+    const avoirImp: Record<string, string> = {
+      "1_sg": "avais",
+      "2_sg": "avais",
+      "3_sg": "avait",
+      "1_pl": "avions",
+      "2_pl": "aviez",
+      "3_pl": "avaient",
+    };
+    return aux === "être" ? etreImp[key] ?? "était" : avoirImp[key] ?? "avait";
+  }
+  // passé composé (present auxiliary)
+  const etrePres: Record<string, string> = {
+    "1_sg": "suis",
+    "2_sg": "es",
+    "3_sg": "est",
+    "1_pl": "sommes",
+    "2_pl": "êtes",
+    "3_pl": "sont",
+  };
+  const avoirPres: Record<string, string> = {
+    "1_sg": "ai",
+    "2_sg": "as",
+    "3_sg": "a",
+    "1_pl": "avons",
+    "2_pl": "avez",
+    "3_pl": "ont",
+  };
+  return aux === "être" ? etrePres[key] ?? "est" : avoirPres[key] ?? "a";
+}
+
+function reflexivePronoun(person: 1 | 2 | 3, number: "sg" | "pl", elide: boolean): string {
+  if (person === 1 && number === "sg") return elide ? "m'" : "me ";
+  if (person === 2 && number === "sg") return elide ? "t'" : "te ";
+  if (person === 1 && number === "pl") return "nous ";
+  if (person === 2 && number === "pl") return "vous ";
+  return elide ? "s'" : "se ";
+}
+
+function startsWithVowel(word: string): boolean {
+  return /^[aeiouyhàâéèêëîïôùûœ]/i.test(word);
+}
+
+function conjugateSimpleFallback(
+  infinitive: string,
+  tenseCode: string,
+  person: 1 | 2 | 3,
+  number: "sg" | "pl"
+): string {
+  const clean = infinitive.replace(/^(se\s+|s')/i, "").split(" ")[0];
+  const rest = infinitive.replace(/^(se\s+|s')/i, "").split(" ").slice(1).join(" ");
+  const suffix = rest ? ` ${rest}` : "";
+  const key = `${person}_${number}`;
+
+  if (tenseCode === "imparfait") {
+    const stem = clean.endsWith("er")
+      ? clean.slice(0, -2)
+      : clean.endsWith("re")
+      ? clean.slice(0, -2)
+      : clean.slice(0, -2);
+    const endings: Record<string, string> = {
+      "1_sg": "ais",
+      "2_sg": "ais",
+      "3_sg": "ait",
+      "1_pl": "ions",
+      "2_pl": "iez",
+      "3_pl": "aient",
+    };
+    return `${stem}${endings[key] ?? "ait"}${suffix}`;
+  }
+
+  // indicatif présent or impératif présent
+  if (clean.endsWith("er")) {
+    const stem = clean.slice(0, -2);
+    const endings: Record<string, string> = {
+      "1_sg": "e",
+      "2_sg": tenseCode === "imperatif_present" ? "e" : "es",
+      "3_sg": "e",
+      "1_pl": "ons",
+      "2_pl": "ez",
+      "3_pl": "ent",
+    };
+    return `${stem}${endings[key] ?? "e"}${suffix}`;
+  }
+
+  // Basic -re / -ir fallback
+  const stem = clean.slice(0, -2);
+  const endings: Record<string, string> = {
+    "1_sg": "s",
+    "2_sg": "s",
+    "3_sg": clean.endsWith("dre") ? "" : "t",
+    "1_pl": "ons",
+    "2_pl": "ez",
+    "3_pl": "ent",
+  };
+  return `${stem}${endings[key] ?? ""}${suffix}`;
+}
+
+function capitalize(str: string): string {
+  if (!str) return str;
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
+  const clauseCode = getClauseCode(roll.clause_form);
+  const tenseCode = getTenseCode(roll.tense_mood);
+  const frameCode = getFrameCode(roll.syntactic_frame);
+  const verbMeta = getVerbMeta(roll.verb);
+  const subjMeta = getSubjectMeta(roll.subject);
+  const nounMeta = roll.complement_noun ? getNounMeta(roll.complement_noun) : null;
+  const complement = roll.complement_phrase ?? "";
+  const adv = roll.modifier_adverb ? ` ${roll.modifier_adverb.lemma}` : "";
+  const basePp = verbMeta.past_participle ?? "fait";
+  const isCompound = ["passe_compose", "plus_que_parfait", "infinitif_passe"].includes(tenseCode);
+  const isReflexive = frameCode === "reflexive_preposition";
+  const isInvariableReflexive = roll.verb.lemma === "se rendre compte";
+
+  const targetVerbDisplay = `${roll.verb.lemma} — ${roll.tense_mood.lemma} • ${roll.clause_form.lemma}`;
+  const subjSurface = roll.subject.lemma.replace(" (impersonnel)", "");
+  const subjPronoun = capitalize(subjMeta.pronoun);
+
+  // Build Line 1 Prompt & Canonical
+  let line1Prompt = "";
+  let canonicalLine1 = "";
+  let canonicalLine2 = "";
+  let line2Instruction = "";
+
+  if (clauseCode === "imperative") {
+    const verbForm = conjugateSimpleFallback(
+      roll.verb.lemma,
+      "imperatif_present",
+      subjMeta.person,
+      subjMeta.number
+    );
+    const personCue = subjMeta.pronoun;
+    line1Prompt = `(${personCue}) _______ ${complement} !`;
+
+    if (isReflexive) {
+      const reflPost =
+        subjMeta.person === 2 && subjMeta.number === "sg"
+          ? "toi"
+          : subjMeta.person === 1
+          ? "nous"
+          : "vous";
+      const clitic = roll.target_clitics[1] ?? "y";
+      canonicalLine1 = `${capitalize(verbForm)}-${reflPost} ${complement} !`;
+      canonicalLine2 =
+        subjMeta.person === 2 && subjMeta.number === "sg"
+          ? `${capitalize(verbForm)}-t'${clitic} !`
+          : `${capitalize(verbForm)}-${reflPost}-${clitic} !`;
+    } else {
+      const clitic = roll.target_clitics[0] ?? "le";
+      canonicalLine1 = `${capitalize(verbForm)} ${complement} !`;
+      canonicalLine2 = `${capitalize(verbForm)}-${clitic} !`;
+    }
+    line2Instruction = `Transformez avec le(s) pronom(s) clitique(s) à l'impératif (${roll.target_clitics.join(" + ")}).`;
+  } else if (tenseCode === "infinitif_passe") {
+    const aux = roll.locked_auxiliary;
+    const ppLine1 = agreeParticiple(
+      basePp,
+      subjMeta.gender,
+      subjMeta.number,
+      aux === "avoir" || isInvariableReflexive
+    );
+    const refl = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, true) : "";
+    const extraTail = roll.verb.lemma === "se rendre compte" ? " compte" : "";
+
+    line1Prompt = `Après _______ ${complement}, ${subjMeta.pronoun} a souri.`;
+    canonicalLine1 = `Après ${refl}${aux} ${ppLine1}${extraTail} ${complement}, ${subjMeta.pronoun} a souri.`;
+
+    // Line 2 with clitic before infinitive auxiliary
+    const clitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "le";
+    const cliticPrefix =
+      (clitic === "le" || clitic === "la") && startsWithVowel(aux) ? "l'" : `${clitic} `;
+    const ppLine2 =
+      aux === "avoir" && roll.determiner_mode === "definite" && nounMeta
+        ? agreeParticiple(basePp, nounMeta.gender, nounMeta.number, false)
+        : ppLine1;
+
+    if (isReflexive) {
+      const reflShort = reflexivePronoun(subjMeta.person, subjMeta.number, true);
+      canonicalLine2 = `Après ${reflShort}${clitic} ${aux} ${ppLine2}${extraTail}, ${subjMeta.pronoun} a souri.`;
+    } else {
+      canonicalLine2 = `Après ${cliticPrefix}${aux} ${ppLine2}, ${subjMeta.pronoun} a souri.`;
+    }
+    line2Instruction = `Remplacez "${complement}" par le pronom clitique (${roll.target_clitics.join(" + ")}) dans l'infinitif passé.`;
+  } else if (clauseCode === "passive" && roll.complement_noun && nounMeta) {
+    const passiveSubj = capitalize(complement);
+    const auxForm = isCompound
+      ? `${conjugateAux("avoir", tenseCode, 3, nounMeta.number)} été`
+      : conjugateAux("être", "passe_compose", 3, nounMeta.number);
+    const pp = agreeParticiple(basePp, nounMeta.gender, nounMeta.number, false);
+    line1Prompt = `${passiveSubj} _______ par ${subjSurface.toLowerCase()}.`;
+    canonicalLine1 = `${passiveSubj} ${auxForm} ${pp} par ${subjSurface.toLowerCase()}.`;
+    const subjPron = nounMeta.number === "pl" ? (nounMeta.gender === "F" ? "Elles" : "Ils") : nounMeta.gender === "F" ? "Elle" : "Il";
+    canonicalLine2 = `${subjPron} ${auxForm} ${pp} par ${subjSurface.toLowerCase()}.`;
+    line2Instruction = `Remplacez le sujet passif par le pronom sujet correspondant (${subjPron.toLowerCase()}).`;
+  } else if (isCompound) {
+    const aux = roll.locked_auxiliary;
+    const auxForm = conjugateAux(aux, tenseCode, subjMeta.person, subjMeta.number);
+    const ppLine1 = agreeParticiple(
+      basePp,
+      subjMeta.gender,
+      subjMeta.number,
+      aux === "avoir" || isInvariableReflexive
+    );
+    const extraTail = roll.verb.lemma === "se rendre compte" ? " compte" : "";
+    const negPrefix = clauseCode === "negative" ? "n'" : "";
+    const negSuffix = clauseCode === "negative" ? " pas" : "";
+    const questPrefix = clauseCode === "interrogative" ? "Est-ce que " : "";
+    const endPunct = clauseCode === "interrogative" ? " ?" : ".";
+    const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
+    const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
+
+    const refl1 = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, startsWithVowel(auxForm)) : "";
+    const verbChunk1 =
+      clauseCode === "negative"
+        ? isReflexive
+          ? `ne ${refl1}${auxForm} pas ${ppLine1}${extraTail}`
+          : `${startsWithVowel(auxForm) ? "n'" : "ne "}${auxForm} pas ${ppLine1}${extraTail}`
+        : `${refl1}${auxForm} ${ppLine1}${extraTail}`;
+
+    line1Prompt = `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
+    canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${adv}${endPunct}`;
+
+    // Line 2 with clitics
+    const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "y";
+    const ppLine2 =
+      aux === "avoir" && roll.determiner_mode === "definite" && nounMeta
+        ? agreeParticiple(basePp, nounMeta.gender, nounMeta.number, false)
+        : ppLine1;
+
+    let cliticAuxChunk = "";
+    if (isReflexive) {
+      const reflElided = reflexivePronoun(subjMeta.person, subjMeta.number, true);
+      cliticAuxChunk =
+        clauseCode === "negative"
+          ? `ne ${reflElided}${mainClitic} ${auxForm} pas ${ppLine2}${extraTail}`
+          : `${reflElided}${mainClitic} ${auxForm} ${ppLine2}${extraTail}`;
+    } else {
+      const cliticStr =
+        (mainClitic === "le" || mainClitic === "la") && startsWithVowel(auxForm)
+          ? "l'"
+          : `${mainClitic} `;
+      const nePart =
+        clauseCode === "negative"
+          ? startsWithVowel(cliticStr)
+            ? "n'"
+            : "ne "
+          : "";
+      cliticAuxChunk = `${nePart}${cliticStr}${auxForm}${negSuffix} ${ppLine2}`;
+    }
+
+    canonicalLine2 = `${questPrefix}${line2Subj} ${cliticAuxChunk}${adv}${endPunct}`;
+    line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")})${negPrefix ? " à la forme négative" : ""}.`;
+  } else {
+    // Simple tenses (indicatif présent / imparfait)
+    const verbForm = conjugateSimpleFallback(
+      roll.verb.lemma,
+      tenseCode,
+      subjMeta.person,
+      subjMeta.number
+    );
+    const refl = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, startsWithVowel(verbForm)) : "";
+    const questPrefix = clauseCode === "interrogative" ? "Est-ce que " : "";
+    const endPunct = clauseCode === "interrogative" ? " ?" : ".";
+    const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
+    const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
+
+    line1Prompt = `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
+    canonicalLine1 =
+      clauseCode === "negative"
+        ? `${questPrefix}${line1Subj} ne ${refl}${verbForm} pas ${complement}${adv}${endPunct}`
+        : `${questPrefix}${line1Subj} ${refl}${verbForm} ${complement}${adv}${endPunct}`;
+
+    const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "le";
+    const cliticPrefix =
+      (mainClitic === "le" || mainClitic === "la") && startsWithVowel(verbForm)
+        ? "l'"
+        : `${mainClitic} `;
+    const verbChunk2 = isReflexive
+      ? `${reflexivePronoun(subjMeta.person, subjMeta.number, true)}${mainClitic} ${verbForm}`
+      : `${cliticPrefix}${verbForm}`;
+
+    canonicalLine2 =
+      clauseCode === "negative"
+        ? `${questPrefix}${line2Subj} ne ${verbChunk2} pas${adv}${endPunct}`
+        : `${questPrefix}${line2Subj} ${verbChunk2}${adv}${endPunct}`;
+
+    line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")}).`;
+  }
+
+  return PromptRenderOutputSchema.parse({
+    target_verb_display: targetVerbDisplay,
+    line1_prompt: line1Prompt,
+    line2_instruction: line2Instruction,
+    context_hint: `Auxiliary: ${roll.locked_auxiliary} • Frame: ${roll.syntactic_frame.lemma} • Active mechanics: ${roll.active_mechanics.join(", ") || "core syntax"}`,
+    expected_line1_canonical: canonicalLine1,
+    expected_line2_canonical: canonicalLine2,
+  });
+}
+
+export async function renderDrillPrompt(
+  roll: RollResult
+): Promise<{ data: PromptRenderOutput; provider: "gemini" | "fallback" }> {
+  if (!isGeminiConfigured()) {
+    return { data: buildFallbackPrompt(roll), provider: "fallback" };
+  }
+
+  try {
+    const compactSpec = {
+      clause_form: { id: roll.clause_form.node_id, label: roll.clause_form.lemma, code: roll.clause_form.metadata.code },
+      tense_mood: { id: roll.tense_mood.node_id, label: roll.tense_mood.lemma, code: roll.tense_mood.metadata.code },
+      syntactic_frame: { id: roll.syntactic_frame.node_id, label: roll.syntactic_frame.lemma, code: roll.syntactic_frame.metadata.code },
+      verb: { lemma: roll.verb.lemma, metadata: roll.verb.metadata },
+      locked_auxiliary: roll.locked_auxiliary,
+      locked_preposition: roll.locked_preposition,
+      complement_noun: roll.complement_noun ? { lemma: roll.complement_noun.lemma, metadata: roll.complement_noun.metadata } : null,
+      determiner_mode: roll.determiner_mode,
+      complement_phrase: roll.complement_phrase,
+      modifier_adverb: roll.modifier_adverb?.lemma ?? null,
+      modifier_adjective: roll.modifier_adjective?.lemma ?? null,
+      relative_or_demo_pronoun: roll.relative_or_demo_pronoun?.lemma ?? null,
+      target_clitics: roll.target_clitics,
+      subject: { surface: roll.subject.lemma, metadata: roll.subject.metadata },
+      active_mechanics: roll.active_mechanics,
+    };
+
+    const prompt = `Render a natural, idiomatic French 2-line drill from this exact 6-stage syntactic roll:\n${JSON.stringify(compactSpec, null, 2)}`;
+
+    const data = await generateStructuredJson({
+      systemInstruction: SYSTEM_INSTRUCTION,
+      prompt,
+      responseSchema: PROMPT_RENDER_SCHEMA,
+      zodSchema: PromptRenderOutputSchema,
+      temperature: 0.35,
+    });
+
+    return { data, provider: "gemini" };
+  } catch (err) {
+    console.error("[renderDrillPrompt] Gemini error, using fallback:", err);
+    return { data: buildFallbackPrompt(roll), provider: "fallback" };
+  }
+}

@@ -1,0 +1,180 @@
+import { Type, type Schema } from "@google/genai";
+import { AutoTagOutputSchema, type AutoTagOutput } from "@/lib/types";
+import { generateStructuredJson, isGeminiConfigured } from "./client";
+
+const AUTO_TAG_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    category: {
+      type: Type.STRING,
+      enum: ["verb", "noun", "adjective", "adverb", "preposition", "determiner", "pronoun"],
+    },
+    lemma: { type: Type.STRING },
+    gloss: { type: Type.STRING },
+    gender: { type: Type.STRING, enum: ["M", "F"], nullable: true },
+    number: { type: Type.STRING, enum: ["sg", "pl"], nullable: true },
+    elision: { type: Type.BOOLEAN },
+    plural_form: { type: Type.STRING, nullable: true },
+    valency: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.STRING,
+        enum: [
+          "intransitive_motion",
+          "transitive_direct",
+          "transitive_indirect",
+          "reflexive",
+          "impersonal",
+        ],
+      },
+    },
+    aux_intransitive: { type: Type.STRING, enum: ["être", "avoir"], nullable: true },
+    aux_transitive: { type: Type.STRING, enum: ["avoir", "être"], nullable: true },
+    past_participle: { type: Type.STRING, nullable: true },
+    prepositions: { type: Type.ARRAY, items: { type: Type.STRING } },
+    semantic_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+    required_object_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+    required_location_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+  },
+  required: ["category", "lemma", "gloss", "elision", "prepositions", "semantic_tags"],
+};
+
+const SYSTEM_INSTRUCTION = `You are a French computational linguist auto-tagging vocabulary items for an adaptive French syntax & conjugation drill engine.
+Given a raw French word or short expression (e.g. "la cuisinière", "descendre", "s'éloigner", "prudemment"), return clean grammatical metadata.
+
+Rules:
+- Strip leading articles ("le ", "la ", "l'", "les ", "un ", "une ", "des ") from the noun's lemma, while using them to accurately determine gender and number.
+- Set elision = true if the lemma starts with a vowel (a, e, i, o, u, y, é, è, ê, à, ô, î, œ) or an h muet (like hôtel, heure, habiter), false for h aspiré (like haricot, hasard, hibou).
+- For verbs: detect labile verbs (both intransitive_motion with être and transitive_direct with avoir, e.g., descendre, monter, sortir, rentrer, passer, retourner), reflexive verbs (se / s'), transitive_direct, transitive_indirect, or impersonal. Provide exact past_participle and compatible prepositions (à, de, dans, sur, par, vers).
+- Use semantic tags prefixed with '#' from this vocabulary when relevant: #human, #location, #portable_object, #stairs_path, #vehicle, #food, #event, #topic, #abstract, #tool, #pet. You may include additional specific #tags if helpful.
+- For verbs, populate required_object_tags and/or required_location_tags using the same #tag vocabulary so the constraint engine can match semantically coherent complements.`;
+
+function fallbackAutoTag(rawWord: string, categoryHint?: string): AutoTagOutput {
+  const trimmed = rawWord.trim();
+  const lower = trimmed.toLowerCase();
+
+  let gender: "M" | "F" | null = null;
+  let number: "sg" | "pl" | null = "sg";
+  let lemma = trimmed;
+  let category: AutoTagOutput["category"] = "noun";
+
+  if (lower.startsWith("la ") || lower.startsWith("une ")) {
+    gender = "F";
+    lemma = trimmed.replace(/^(la|une)\s+/i, "");
+    category = "noun";
+  } else if (lower.startsWith("le ") || lower.startsWith("un ")) {
+    gender = "M";
+    lemma = trimmed.replace(/^(le|un)\s+/i, "");
+    category = "noun";
+  } else if (lower.startsWith("les ") || lower.startsWith("des ")) {
+    gender = lower.endsWith("es") ? "F" : "M";
+    number = "pl";
+    lemma = trimmed.replace(/^(les|des)\s+/i, "");
+    category = "noun";
+  } else if (lower.startsWith("l'")) {
+    gender = lower.endsWith("e") ? "F" : "M";
+    lemma = trimmed.replace(/^l'/i, "");
+    category = "noun";
+  } else if (lower.startsWith("se ") || lower.startsWith("s'")) {
+    category = "verb";
+  } else if (/(er|ir|re|oir)$/.test(lower) && !lower.endsWith("eur") && !lower.endsWith("ière")) {
+    category = "verb";
+  } else if (lower.endsWith("ment")) {
+    category = "adverb";
+  }
+
+  if (
+    categoryHint &&
+    ["verb", "noun", "adjective", "adverb", "preposition", "determiner", "pronoun"].includes(
+      categoryHint
+    )
+  ) {
+    category = categoryHint as AutoTagOutput["category"];
+  }
+
+  const checkElisionWord = lemma.replace(/^(se\s+|s')/i, "");
+  const elision = /^[aeiouyhàâéèêëîïôùûœ]/i.test(checkElisionWord);
+
+  if (category === "verb") {
+    const isReflexive = /^(se\s+|s')/i.test(lemma);
+    const stem = lemma.replace(/^(se\s+|s')/i, "");
+    const pp = stem.endsWith("er")
+      ? stem.slice(0, -2) + "é"
+      : stem.endsWith("ir")
+      ? stem.slice(0, -2) + "i"
+      : stem.endsWith("re")
+      ? stem.slice(0, -2) + "u"
+      : stem;
+
+    return AutoTagOutputSchema.parse({
+      category: "verb",
+      lemma,
+      gloss: `(auto-tagged verb: ${lemma})`,
+      gender: null,
+      number: null,
+      elision,
+      plural_form: null,
+      valency: isReflexive ? ["reflexive"] : ["transitive_direct"],
+      aux_intransitive: isReflexive ? "être" : "avoir",
+      aux_transitive: "avoir",
+      past_participle: pp,
+      prepositions: isReflexive ? ["de"] : [],
+      semantic_tags: [],
+      required_object_tags: ["#portable_object", "#abstract"],
+      required_location_tags: ["#location"],
+    });
+  }
+
+  const inferredGender = gender ?? (lemma.endsWith("e") || lemma.endsWith("ion") ? "F" : "M");
+  const inferredPlural = number === "pl" ? lemma : lemma.endsWith("s") ? lemma : `${lemma}s`;
+
+  return AutoTagOutputSchema.parse({
+    category,
+    lemma,
+    gloss: `(auto-tagged ${category}: ${lemma})`,
+    gender: category === "noun" ? inferredGender : null,
+    number: category === "noun" ? number : null,
+    elision,
+    plural_form: category === "noun" ? inferredPlural : null,
+    valency: [],
+    aux_intransitive: null,
+    aux_transitive: null,
+    past_participle: null,
+    prepositions: [],
+    semantic_tags: category === "noun" ? ["#portable_object"] : [],
+    required_object_tags: [],
+    required_location_tags: [],
+  });
+}
+
+export async function autoTagVocabulary(params: {
+  rawWord: string;
+  categoryHint?: string;
+}): Promise<{ data: AutoTagOutput; provider: "gemini" | "fallback" }> {
+  if (!isGeminiConfigured()) {
+    return {
+      data: fallbackAutoTag(params.rawWord, params.categoryHint),
+      provider: "fallback",
+    };
+  }
+
+  try {
+    const prompt = `Analyze this French lexicon entry and return structured grammatical metadata:
+Raw input: "${params.rawWord}"${params.categoryHint ? `\nUser category hint: ${params.categoryHint}` : ""}`;
+
+    const data = await generateStructuredJson({
+      systemInstruction: SYSTEM_INSTRUCTION,
+      prompt,
+      responseSchema: AUTO_TAG_RESPONSE_SCHEMA,
+      zodSchema: AutoTagOutputSchema,
+      temperature: 0.1,
+    });
+    return { data, provider: "gemini" };
+  } catch (err) {
+    console.error("[autoTagVocabulary] Gemini error, using fallback:", err);
+    return {
+      data: fallbackAutoTag(params.rawWord, params.categoryHint),
+      provider: "fallback",
+    };
+  }
+}

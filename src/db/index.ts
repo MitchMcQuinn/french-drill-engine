@@ -1,0 +1,141 @@
+import fs from "fs";
+import path from "path";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { count } from "drizzle-orm";
+import * as schema from "./schema";
+import { SEED_NODES } from "./seed-data";
+
+const globalForDb = globalThis as unknown as {
+  __frenchDrillSqlite?: Database.Database;
+  __frenchDrillDb?: ReturnType<typeof drizzle<typeof schema>>;
+  __frenchDrillBootstrapped?: boolean;
+};
+
+function getDbPath(): string {
+  const configured = process.env.DATABASE_URL ?? "./data/french-drill.db";
+  return path.isAbsolute(configured)
+    ? configured
+    : path.resolve(process.cwd(), configured);
+}
+
+function createTables(sqlite: Database.Database) {
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS nodes (
+      node_id TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
+      lemma TEXT NOT NULL,
+      metadata_json TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      static_weight REAL NOT NULL DEFAULT 50,
+      dynamic_weight REAL NOT NULL DEFAULT 50,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      errors INTEGER NOT NULL DEFAULT 0,
+      last_seen TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_nodes_category ON nodes(category);
+
+    CREATE TABLE IF NOT EXISTS engine_config (
+      id TEXT PRIMARY KEY,
+      mode TEXT NOT NULL DEFAULT 'static',
+      dynamic_floor_pct REAL NOT NULL DEFAULT 5,
+      dynamic_ceiling_pct REAL NOT NULL DEFAULT 40,
+      decay_alpha REAL NOT NULL DEFAULT 0.35,
+      active_phase INTEGER NOT NULL DEFAULT 3,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS drill_attempts (
+      id TEXT PRIMARY KEY,
+      roll_json TEXT NOT NULL,
+      prompt_json TEXT NOT NULL,
+      user_line1 TEXT NOT NULL,
+      user_line2 TEXT NOT NULL,
+      is_correct INTEGER NOT NULL,
+      canonical_correction TEXT NOT NULL,
+      feedback_summary TEXT NOT NULL,
+      error_nodes_json TEXT NOT NULL,
+      mastered_nodes_json TEXT NOT NULL,
+      mode_used TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS node_weight_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      node_id TEXT NOT NULL,
+      dynamic_weight REAL NOT NULL,
+      error_rate REAL NOT NULL,
+      event_type TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_weight_history_node ON node_weight_history(node_id);
+  `);
+}
+
+export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {
+  const now = new Date().toISOString();
+
+  const existingConfig = db.select({ total: count() }).from(schema.engineConfig).get();
+  if (!existingConfig || existingConfig.total === 0) {
+    db.insert(schema.engineConfig)
+      .values({
+        id: "default",
+        mode: "static",
+        dynamicFloorPct: 5,
+        dynamicCeilingPct: 40,
+        decayAlpha: 0.35,
+        activePhase: 3,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .run();
+  }
+
+  const existingNodes = db.select({ total: count() }).from(schema.nodes).get();
+  if (!existingNodes || existingNodes.total === 0) {
+    for (const node of SEED_NODES) {
+      db.insert(schema.nodes)
+        .values({
+          nodeId: node.node_id,
+          category: node.category,
+          lemma: node.lemma,
+          metadataJson: JSON.stringify(node.metadata),
+          enabled: node.config.enabled,
+          staticWeight: node.config.static_weight,
+          dynamicWeight: node.config.dynamic_weight,
+          attempts: node.stats.attempts,
+          errors: node.stats.errors,
+          lastSeen: node.stats.last_seen,
+          createdAt: now,
+        })
+        .onConflictDoNothing()
+        .run();
+    }
+  }
+}
+
+export function getDb() {
+  if (!globalForDb.__frenchDrillDb) {
+    const dbPath = getDbPath();
+    const dir = path.dirname(dbPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+
+    const sqlite = new Database(dbPath);
+    sqlite.pragma("journal_mode = WAL");
+    createTables(sqlite);
+
+    const db = drizzle(sqlite, { schema });
+    seedDatabaseIfEmpty(db);
+
+    globalForDb.__frenchDrillSqlite = sqlite;
+    globalForDb.__frenchDrillDb = db;
+    globalForDb.__frenchDrillBootstrapped = true;
+  }
+
+  return globalForDb.__frenchDrillDb;
+}
