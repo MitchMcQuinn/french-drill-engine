@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,6 +13,7 @@ import {
   Loader2,
   RefreshCw,
   Send,
+  X,
   XCircle,
 } from "lucide-react";
 import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
@@ -43,14 +45,64 @@ export function DrillWorkspace() {
 
   const [userLine1, setUserLine1] = useState("");
   const [userLine2, setUserLine2] = useState("");
-  const [activeField, setActiveField] = useState<"line1" | "line2">("line1");
+  const [focusedField, setFocusedField] = useState<"line1" | "line2" | null>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const [mounted, setMounted] = useState(false);
   const line1Ref = useRef<HTMLInputElement>(null);
   const line2Ref = useRef<HTMLInputElement>(null);
+  const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [result, setResult] = useState<GradeResponse | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
+
+  useEffect(() => {
+    setMounted(true);
+    return () => {
+      if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+    };
+  }, []);
+
+  // Keep the sticky accents bar docked directly above mobile soft keyboards
+  useEffect(() => {
+    if (!focusedField || typeof window === "undefined") {
+      setKeyboardOffset(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const updateOffset = () => {
+      const offset = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+      setKeyboardOffset(offset);
+    };
+    updateOffset();
+    vv.addEventListener("resize", updateOffset);
+    vv.addEventListener("scroll", updateOffset);
+    return () => {
+      vv.removeEventListener("resize", updateOffset);
+      vv.removeEventListener("scroll", updateOffset);
+    };
+  }, [focusedField]);
+
+  const handleFieldFocus = (field: "line1" | "line2") => {
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+      blurTimeoutRef.current = null;
+    }
+    setFocusedField(field);
+  };
+
+  const handleFieldBlur = () => {
+    if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+    blurTimeoutRef.current = setTimeout(() => {
+      const active = document.activeElement;
+      if (active !== line1Ref.current && active !== line2Ref.current) {
+        setFocusedField(null);
+      }
+    }, 140);
+  };
 
   const loadNextExercise = useCallback(async () => {
     setLoadingExercise(true);
@@ -71,7 +123,6 @@ export function DrillWorkspace() {
         throw new Error(data.error || "Failed to generate exercise.");
       }
       setDrill(data as GeneratedDrillPayload);
-      setTimeout(() => line1Ref.current?.focus(), 60);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
     } finally {
@@ -84,9 +135,14 @@ export function DrillWorkspace() {
   }, [loadNextExercise]);
 
   const insertAccent = (char: string) => {
-    const ref = activeField === "line1" ? line1Ref.current : line2Ref.current;
-    const value = activeField === "line1" ? userLine1 : userLine2;
-    const setter = activeField === "line1" ? setUserLine1 : setUserLine2;
+    if (!focusedField) return;
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+      blurTimeoutRef.current = null;
+    }
+    const ref = focusedField === "line1" ? line1Ref.current : line2Ref.current;
+    const value = focusedField === "line1" ? userLine1 : userLine2;
+    const setter = focusedField === "line1" ? setUserLine1 : setUserLine2;
 
     if (!ref) {
       setter(value + char);
@@ -137,7 +193,7 @@ export function DrillWorkspace() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${focusedField ? "pb-20" : ""}`}>
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -269,29 +325,8 @@ export function DrillWorkspace() {
               )}
             </div>
 
-            {/* Dual Input Form + French Accent Quick-Keys */}
+            {/* Dual Input Form */}
             <form onSubmit={submitAnswer} className="space-y-4">
-              {/* Accent Quick-Keys */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-xs text-zinc-400 mr-1 font-mono uppercase tracking-wider">
-                  Accents
-                  <InfoTooltip text="Tap or click any accented character to insert it at your cursor in whichever answer box is active." />
-                </span>
-                {FRENCH_ACCENTS.map((char) => (
-                  <button
-                    key={char}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      insertAccent(char);
-                    }}
-                    className="h-8 min-w-8 px-2 rounded border border-zinc-800 bg-black hover:bg-white hover:text-black hover:border-white text-sm font-medium text-zinc-100 transition-colors cursor-pointer"
-                  >
-                    {char}
-                  </button>
-                ))}
-              </div>
-
               <div className="grid gap-4">
                 <div>
                   <label
@@ -306,7 +341,8 @@ export function DrillWorkspace() {
                     id="line1-input"
                     type="text"
                     value={userLine1}
-                    onFocus={() => setActiveField("line1")}
+                    onFocus={() => handleFieldFocus("line1")}
+                    onBlur={handleFieldBlur}
                     onChange={(e) => setUserLine1(e.target.value)}
                     placeholder="Ex: Marie a descendu les valises."
                     disabled={grading}
@@ -330,7 +366,8 @@ export function DrillWorkspace() {
                     id="line2-input"
                     type="text"
                     value={userLine2}
-                    onFocus={() => setActiveField("line2")}
+                    onFocus={() => handleFieldFocus("line2")}
+                    onBlur={handleFieldBlur}
                     onChange={(e) => setUserLine2(e.target.value)}
                     placeholder="Ex: Elle les a descendues."
                     disabled={grading}
@@ -576,6 +613,65 @@ export function DrillWorkspace() {
           </div>
         </div>
       )}
+
+      {/* Sticky Bottom French Accents Bar — visible only while a response input is focused */}
+      {mounted &&
+        focusedField &&
+        createPortal(
+          <div
+            role="toolbar"
+            aria-label="French accent quick-keys"
+            onMouseDown={(e) => e.preventDefault()}
+            style={{
+              bottom: `${keyboardOffset}px`,
+              paddingBottom:
+                keyboardOffset === 0
+                  ? "max(0.625rem, env(safe-area-inset-bottom))"
+                  : "0.625rem",
+            }}
+            className="fixed inset-x-0 z-40 border-t border-zinc-800 bg-black/95 backdrop-blur pt-2.5 px-3 sm:px-6 shadow-2xl shadow-black"
+          >
+            <div className="mx-auto max-w-5xl flex items-center gap-2">
+              <div className="hidden sm:inline-flex items-center gap-1.5 shrink-0 pr-2 border-r border-zinc-800">
+                <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-white uppercase">
+                  {focusedField === "line1" ? "L1" : "L2"}
+                </span>
+                <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                  Accents
+                </span>
+                <InfoTooltip text="Tap or click any accented character to insert it at your cursor in the active response box." />
+              </div>
+
+              <div className="flex-1 flex items-center gap-1.5 overflow-x-auto py-0.5">
+                {FRENCH_ACCENTS.map((char) => (
+                  <button
+                    key={char}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertAccent(char)}
+                    className="h-9 min-w-9 px-2.5 shrink-0 rounded-md border border-zinc-800 bg-zinc-950 hover:bg-white hover:text-black hover:border-white active:bg-white active:text-black text-base font-medium text-white transition-colors cursor-pointer"
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                aria-label="Dismiss accents bar"
+                onClick={() => {
+                  line1Ref.current?.blur();
+                  line2Ref.current?.blur();
+                  setFocusedField(null);
+                }}
+                className="h-9 w-9 shrink-0 rounded-md border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white hover:border-zinc-600 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
