@@ -17,12 +17,16 @@ interface Coords {
 }
 
 export function InfoTooltip({ text, label = "More info", className = "" }: InfoTooltipProps) {
-  const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [coords, setCoords] = useState<Coords>({ top: 0, left: 0, ready: false });
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
+  const lastPointerTypeRef = useRef<string>("mouse");
+
+  const open = hovered || pinned;
 
   useEffect(() => {
     setMounted(true);
@@ -54,7 +58,6 @@ export function InfoTooltip({ text, label = "More info", className = "" }: InfoT
       if (above >= margin) {
         top = above;
       } else {
-        // Fallback: clamp inside viewport height
         top = Math.max(margin, Math.min(vh - tipH - margin, top));
       }
     }
@@ -80,7 +83,7 @@ export function InfoTooltip({ text, label = "More info", className = "" }: InfoT
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (e: MouseEvent | TouchEvent) => {
+    const handleOutside = (e: PointerEvent) => {
       const target = e.target as Node;
       if (
         triggerRef.current?.contains(target) ||
@@ -88,17 +91,19 @@ export function InfoTooltip({ text, label = "More info", className = "" }: InfoT
       ) {
         return;
       }
-      setOpen(false);
+      setHovered(false);
+      setPinned(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setHovered(false);
+        setPinned(false);
+      }
     };
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("touchstart", handleOutside, { passive: true });
+    document.addEventListener("pointerdown", handleOutside);
     document.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("pointerdown", handleOutside);
       document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
@@ -110,16 +115,39 @@ export function InfoTooltip({ text, label = "More info", className = "" }: InfoT
         type="button"
         aria-label={label}
         aria-expanded={open}
+        onPointerDown={(e) => {
+          lastPointerTypeRef.current = e.pointerType;
+        }}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") {
+            setHovered(true);
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") {
+            setHovered(false);
+          }
+        }}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setOpen((v) => !v);
+          setPinned((prev) => !prev);
+          if (lastPointerTypeRef.current !== "mouse") {
+            setHovered(false);
+          }
         }}
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        className="inline-flex items-center justify-center rounded-full p-0.5 text-zinc-500 hover:text-white focus:text-white focus:outline-none transition-colors cursor-pointer"
+        onKeyUp={(e) => {
+          if (e.key === "Tab") {
+            setHovered(true);
+          }
+        }}
+        onBlur={() => {
+          setHovered(false);
+          setPinned(false);
+        }}
+        className={`inline-flex items-center justify-center rounded-full p-0.5 transition-colors cursor-pointer focus:outline-none ${
+          open ? "text-white" : "text-zinc-500 hover:text-white"
+        }`}
       >
         <HelpCircle className="h-3.5 w-3.5" />
       </button>

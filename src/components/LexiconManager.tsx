@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { AutoTagOutput, NodeCategory, NodeRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { getSemanticTagTitle, SEMANTIC_TAG_OPTIONS } from "@/lib/semantic-tags";
 
 interface TabDef {
   id: string;
@@ -397,37 +398,84 @@ export function LexiconManager() {
                 </div>
               ) : null}
 
-              <div className="sm:col-span-2">
-                <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
+              <div className="sm:col-span-2 md:col-span-4 space-y-2 pt-1">
+                <label className="flex items-center gap-1 text-zinc-400 font-medium">
                   <span>
                     {taggedDraft.category === "verb"
-                      ? "Required Object Tags"
-                      : "Semantic Tags"}
+                      ? "Compatible Complement Categories"
+                      : "Word Categories"}
                   </span>
-                  <InfoTooltip text="Comma-separated #tags (like #portable_object, #location, #food) used to pair verbs only with logically compatible nouns." />
+                  <InfoTooltip text="Toggle the categories that apply. Verbs only pair with nouns sharing at least one checked category so every generated sentence makes logical sense." />
                 </label>
-                <input
-                  value={(taggedDraft.category === "verb"
-                    ? taggedDraft.required_object_tags
-                    : taggedDraft.semantic_tags
-                  ).join(", ")}
-                  onChange={(e) => {
-                    const tags = e.target.value
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean);
+
+                {(() => {
+                  const selectedTags =
+                    taggedDraft.category === "verb"
+                      ? taggedDraft.required_object_tags
+                      : taggedDraft.semantic_tags;
+
+                  const knownSet = new Set(SEMANTIC_TAG_OPTIONS.map((o) => o.tag));
+                  const extraTags = selectedTags.filter((t) => !knownSet.has(t));
+
+                  const allOptions = [
+                    ...SEMANTIC_TAG_OPTIONS,
+                    ...extraTags.map((tag) => ({
+                      tag,
+                      title: getSemanticTagTitle(tag),
+                      description: "Custom tag suggested by auto-tagger.",
+                      example: tag,
+                    })),
+                  ];
+
+                  const toggleTag = (tag: string) => {
+                    const next = selectedTags.includes(tag)
+                      ? selectedTags.filter((t) => t !== tag)
+                      : [...selectedTags, tag];
                     if (taggedDraft.category === "verb") {
-                      setTaggedDraft({ ...taggedDraft, required_object_tags: tags });
+                      setTaggedDraft({ ...taggedDraft, required_object_tags: next });
                     } else {
-                      setTaggedDraft({ ...taggedDraft, semantic_tags: tags });
+                      setTaggedDraft({ ...taggedDraft, semantic_tags: next });
                     }
-                  }}
-                  className="w-full rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-white focus:border-white focus:outline-none"
-                />
+                  };
+
+                  return (
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {allOptions.map((opt) => {
+                        const checked = selectedTags.includes(opt.tag);
+                        return (
+                          <label
+                            key={opt.tag}
+                            className={`flex items-start gap-2.5 rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                              checked
+                                ? "border-white bg-zinc-900"
+                                : "border-zinc-800 bg-zinc-950 hover:border-zinc-600"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleTag(opt.tag)}
+                              className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-600 bg-black accent-white shrink-0 cursor-pointer"
+                            />
+                            <div className="min-w-0 leading-snug">
+                              <div className="font-semibold text-white">{opt.title}</div>
+                              <div className="text-[11px] text-zinc-400 mt-0.5">
+                                {opt.description}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 italic mt-0.5">
+                                Ex: {opt.example}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               {taggedDraft.category === "verb" && (
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 md:col-span-4">
                   <label className="flex items-center gap-1 text-zinc-400 font-medium mb-1">
                     <span>Valency &amp; Prepositions</span>
                     <InfoTooltip text="Grammatical patterns this verb supports (e.g., transitive_direct, intransitive_motion, reflexive) and the preposition glue it requires (à, de, dans)." />
