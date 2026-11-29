@@ -13,6 +13,11 @@ import {
   getVerbMeta,
 } from "@/lib/engine/constraints";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
+import {
+  adverbGoesBetweenAuxAndParticiple,
+  adverbSlots,
+  getAdverbPosition,
+} from "./adverb-position";
 import { applyNaturalnessCheck } from "./naturalness-filter";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { subjectGenderCue, subjectPromptSurface } from "./visible-subject-gender";
@@ -42,7 +47,7 @@ const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering 
 Your output must strictly obey every constraint in the rolled JSON specification:
 0. Clause polarity is mandatory and must match clause_form.code. Declarative = affirmative: NEVER insert ne / n' / pas. Negative = the cloze AND both canonicals MUST wrap the verb with ne … pas (e.g. "Vous ne ______ pas ______ dans l'hôtel."). Do not render a negative cloze for a declarative roll, and do not omit ne … pas for a negative roll.
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "arriver — Passé composé • Négative" or "arriver — Passé composé • Déclarative").
-2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ dans l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. If modifier_adverb.cloze_placement is between_the_blanks_between_aux_and_pp, print that adverb BETWEEN the blanks (e.g. "ne ______ pas immédiatement ______") and never after the object. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ dans l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
 3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s). Apply the rolled clause_form only — do not add negation, interrogation, or imperative unless that is the rolled code. Name the complement NP if it is a specific object (e.g. « sa valise »).
 4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
 5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
@@ -56,7 +61,8 @@ Double-check French grammar meticulously:
 - Reflexive + Preposition: uses ÊTRE! "se rendre compte" has an invariable participle ("Elles s'en sont rendu compte"). "se souvenir de" agrees with subject ("Elles s'en sont souvenues").
 - Infinitif passé: frame with "Après _______ ..." (e.g. "Après avoir descendu les valises, elle est partie." -> "Après les avoir descendues, elle est partie.").
 - Imperative: use tu/nous/vous without explicit subject pronoun, hyphenated post-verbal clitics in affirmative ("Descends-les !", "Souviens-t'en !").
-- Passive: promote the complement noun to subject with passive être + participle agreement.`;
+- Passive: promote the complement noun to subject with passive être + participle agreement.
+- Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. Put the adverb BETWEEN the cloze blanks, never after the object: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.`;
 
 // =========================================================================
 // Deterministic French Fallback Renderer (for zero-key / offline demo mode)
@@ -203,7 +209,7 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
   const subjMeta = getSubjectMeta(roll.subject);
   const nounMeta = roll.complement_noun ? getNounMeta(roll.complement_noun) : null;
   const complement = roll.complement_phrase ?? "";
-  const adv = roll.modifier_adverb ? ` ${roll.modifier_adverb.lemma}` : "";
+  const { mid: midAdv, tail: tailAdv } = adverbSlots(roll);
   const basePp = verbMeta.past_participle ?? "fait";
   const isCompound = ["passe_compose", "plus_que_parfait", "infinitif_passe"].includes(tenseCode);
   const isReflexive = frameCode === "reflexive_preposition";
@@ -259,8 +265,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     const refl = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, true) : "";
     const extraTail = roll.verb.lemma === "se rendre compte" ? " compte" : "";
 
-    line1Prompt = `Après _______ ${complement}, ${subjMeta.pronoun} a souri.`;
-    canonicalLine1 = `Après ${refl}${aux} ${ppLine1}${extraTail} ${complement}, ${subjMeta.pronoun} a souri.`;
+    line1Prompt = midAdv
+      ? `Après ______${midAdv} ______ ${complement}, ${subjMeta.pronoun} a souri.`
+      : `Après _______ ${complement}${tailAdv}, ${subjMeta.pronoun} a souri.`;
+    canonicalLine1 = `Après ${refl}${aux}${midAdv} ${ppLine1}${extraTail} ${complement}${tailAdv}, ${subjMeta.pronoun} a souri.`;
 
     // Line 2 with clitic before infinitive auxiliary
     const clitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "le";
@@ -273,9 +281,9 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
 
     if (isReflexive) {
       const reflShort = reflexivePronoun(subjMeta.person, subjMeta.number, true);
-      canonicalLine2 = `Après ${reflShort}${clitic} ${aux} ${ppLine2}${extraTail}, ${subjMeta.pronoun} a souri.`;
+      canonicalLine2 = `Après ${reflShort}${clitic} ${aux}${midAdv} ${ppLine2}${extraTail}${tailAdv}, ${subjMeta.pronoun} a souri.`;
     } else {
-      canonicalLine2 = `Après ${cliticPrefix}${aux} ${ppLine2}, ${subjMeta.pronoun} a souri.`;
+      canonicalLine2 = `Après ${cliticPrefix}${aux}${midAdv} ${ppLine2}${tailAdv}, ${subjMeta.pronoun} a souri.`;
     }
     line2Instruction = `Remplacez "${complement}" par le pronom clitique (${roll.target_clitics.join(" + ")}) dans l'infinitif passé.`;
   } else if (clauseCode === "passive" && roll.complement_noun && nounMeta) {
@@ -310,15 +318,17 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     const verbChunk1 =
       clauseCode === "negative"
         ? isReflexive
-          ? `ne ${refl1}${auxForm} pas ${ppLine1}${extraTail}`
-          : `${startsWithVowel(auxForm) ? "n'" : "ne "}${auxForm} pas ${ppLine1}${extraTail}`
-        : `${refl1}${auxForm} ${ppLine1}${extraTail}`;
+          ? `ne ${refl1}${auxForm} pas${midAdv} ${ppLine1}${extraTail}`
+          : `${startsWithVowel(auxForm) ? "n'" : "ne "}${auxForm} pas${midAdv} ${ppLine1}${extraTail}`
+        : `${refl1}${auxForm}${midAdv} ${ppLine1}${extraTail}`;
 
     line1Prompt =
       clauseCode === "negative"
-        ? `${questPrefix}${line1Subj} ne ______ pas ______ ${complement}${adv}${endPunct}`
-        : `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
-    canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${adv}${endPunct}`;
+        ? `${questPrefix}${line1Subj} ne ______ pas${midAdv} ______ ${complement}${tailAdv}${endPunct}`
+        : midAdv
+          ? `${questPrefix}${line1Subj} ______${midAdv} ______ ${complement}${tailAdv}${endPunct}`
+          : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
+    canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${tailAdv}${endPunct}`;
 
     // Line 2 with clitics
     const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "y";
@@ -332,8 +342,8 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
       const reflElided = reflexivePronoun(subjMeta.person, subjMeta.number, true);
       cliticAuxChunk =
         clauseCode === "negative"
-          ? `ne ${reflElided}${mainClitic} ${auxForm} pas ${ppLine2}${extraTail}`
-          : `${reflElided}${mainClitic} ${auxForm} ${ppLine2}${extraTail}`;
+          ? `ne ${reflElided}${mainClitic} ${auxForm} pas${midAdv} ${ppLine2}${extraTail}`
+          : `${reflElided}${mainClitic} ${auxForm}${midAdv} ${ppLine2}${extraTail}`;
     } else {
       const cliticStr =
         (mainClitic === "le" || mainClitic === "la") && startsWithVowel(auxForm)
@@ -345,10 +355,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
             ? "n'"
             : "ne "
           : "";
-      cliticAuxChunk = `${nePart}${cliticStr}${auxForm}${negSuffix} ${ppLine2}`;
+      cliticAuxChunk = `${nePart}${cliticStr}${auxForm}${negSuffix}${midAdv} ${ppLine2}`;
     }
 
-    canonicalLine2 = `${questPrefix}${line2Subj} ${cliticAuxChunk}${adv}${endPunct}`;
+    canonicalLine2 = `${questPrefix}${line2Subj} ${cliticAuxChunk}${tailAdv}${endPunct}`;
     line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")})${negPrefix ? " à la forme négative" : ""}.`;
   } else {
     // Simple tenses (indicatif présent / imparfait)
@@ -366,12 +376,12 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
 
     line1Prompt =
       clauseCode === "negative"
-        ? `${questPrefix}${line1Subj} ne ______ pas ${complement}${adv}${endPunct}`
-        : `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
+        ? `${questPrefix}${line1Subj} ne ______ pas ${complement}${tailAdv}${endPunct}`
+        : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
     canonicalLine1 =
       clauseCode === "negative"
-        ? `${questPrefix}${line1Subj} ne ${refl}${verbForm} pas ${complement}${adv}${endPunct}`
-        : `${questPrefix}${line1Subj} ${refl}${verbForm} ${complement}${adv}${endPunct}`;
+        ? `${questPrefix}${line1Subj} ne ${refl}${verbForm} pas ${complement}${tailAdv}${endPunct}`
+        : `${questPrefix}${line1Subj} ${refl}${verbForm} ${complement}${tailAdv}${endPunct}`;
 
     const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "le";
     const cliticPrefix =
@@ -384,8 +394,8 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
 
     canonicalLine2 =
       clauseCode === "negative"
-        ? `${questPrefix}${line2Subj} ne ${verbChunk2} pas${adv}${endPunct}`
-        : `${questPrefix}${line2Subj} ${verbChunk2}${adv}${endPunct}`;
+        ? `${questPrefix}${line2Subj} ne ${verbChunk2} pas${tailAdv}${endPunct}`
+        : `${questPrefix}${line2Subj} ${verbChunk2}${tailAdv}${endPunct}`;
 
     line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")}).`;
   }
@@ -440,7 +450,15 @@ export async function renderDrillPrompt(
         note:
           "Countable direct objects take un/une or le/la, never du/de la. descendre du dictionnaire is unnatural as a COD. After ne … pas, keep complement_phrase verbatim: des/du/de la have already become de/d' (de cartons, not des cartons).",
       },
-      modifier_adverb: roll.modifier_adverb?.lemma ?? null,
+      modifier_adverb: roll.modifier_adverb
+        ? {
+            lemma: roll.modifier_adverb.lemma,
+            position: getAdverbPosition(roll.modifier_adverb),
+            cloze_placement: adverbGoesBetweenAuxAndParticiple(roll)
+              ? "between_the_blanks_between_aux_and_pp"
+              : getAdverbPosition(roll.modifier_adverb),
+          }
+        : null,
       modifier_adjective: roll.modifier_adjective?.lemma ?? null,
       relative_or_demo_pronoun: roll.relative_or_demo_pronoun?.lemma ?? null,
       target_clitics: roll.target_clitics,
