@@ -39,9 +39,10 @@ const PROMPT_RENDER_SCHEMA: Schema = {
 const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering an intermediate-to-advanced syntax & conjugation drill from a deterministic 6-stage grammatical roll specification.
 
 Your output must strictly obey every constraint in the rolled JSON specification:
-1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "descendre — Passé composé • Labile-Transitive").
-2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article: "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." is correct; "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas.
-3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s) (and applying the clause transformation if needed, e.g. negation/interrogation/imperative). Name the complement NP if it is a specific object (e.g. « sa valise »).
+0. Clause polarity is mandatory and must match clause_form.code. Declarative = affirmative: NEVER insert ne / n' / pas. Negative = the cloze AND both canonicals MUST wrap the verb with ne … pas (e.g. "Vous ne ______ pas ______ dans l'hôtel."). Do not render a negative cloze for a declarative roll, and do not omit ne … pas for a negative roll.
+1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "arriver — Passé composé • Négative" or "arriver — Passé composé • Déclarative").
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas.
+3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s). Apply the rolled clause_form only — do not add negation, interrogation, or imperative unless that is the rolled code. Name the complement NP if it is a specific object (e.g. « sa valise »).
 4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
 5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
 6. expected_line2_canonical: The exact natural French canonical Line 2 transformation with correct clitic ordering, elision, auxiliary selection, and past participle agreement.
@@ -312,7 +313,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
           : `${startsWithVowel(auxForm) ? "n'" : "ne "}${auxForm} pas ${ppLine1}${extraTail}`
         : `${refl1}${auxForm} ${ppLine1}${extraTail}`;
 
-    line1Prompt = `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
+    line1Prompt =
+      clauseCode === "negative"
+        ? `${questPrefix}${line1Subj} ne ______ pas ______ ${complement}${adv}${endPunct}`
+        : `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
     canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${adv}${endPunct}`;
 
     // Line 2 with clitics
@@ -359,7 +363,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
     const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
 
-    line1Prompt = `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
+    line1Prompt =
+      clauseCode === "negative"
+        ? `${questPrefix}${line1Subj} ne ______ pas ${complement}${adv}${endPunct}`
+        : `${questPrefix}${line1Subj} _______ ${complement}${adv}${endPunct}`;
     canonicalLine1 =
       clauseCode === "negative"
         ? `${questPrefix}${line1Subj} ne ${refl}${verbForm} pas ${complement}${adv}${endPunct}`
@@ -403,8 +410,15 @@ export async function renderDrillPrompt(
   }
 
   try {
+    const clauseCode = getClauseCode(roll.clause_form);
     const compactSpec = {
       clause_form: { id: roll.clause_form.node_id, label: roll.clause_form.lemma, code: roll.clause_form.metadata.code },
+      clause_polarity:
+        clauseCode === "negative"
+          ? "must_use_ne_pas"
+          : clauseCode === "declarative"
+            ? "affirmative_no_ne_pas"
+            : clauseCode,
       tense_mood: { id: roll.tense_mood.node_id, label: roll.tense_mood.lemma, code: roll.tense_mood.metadata.code },
       syntactic_frame: { id: roll.syntactic_frame.node_id, label: roll.syntactic_frame.lemma, code: roll.syntactic_frame.metadata.code },
       verb: { lemma: roll.verb.lemma, metadata: roll.verb.metadata },
