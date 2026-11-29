@@ -1,4 +1,4 @@
-import { getSubjectMeta } from "@/lib/engine/constraints";
+import { getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
 import {
   coerceNegatedObjectArticle,
   learnerUsedArticleOfNegation,
@@ -18,6 +18,10 @@ export interface LineMatch {
   orderMismatch: boolean;
   adverbParticipleOrderMismatch: boolean;
   negatedArticleAccepted: boolean;
+  /** Canonical spellings whose diacritics the learner omitted (lexical; not a fail). */
+  missingAccents: string[];
+  /** é vs e on the rolled past participle — conjugation, still a fail. */
+  participleAccentMismatch: boolean;
 }
 
 export interface MechanicalAnalysis {
@@ -73,6 +77,105 @@ export function normToken(s: string): string {
     .trim();
 }
 
+/** Strip diacritics so immediatement matches immédiatement for A2 grading. */
+export function foldAccents(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/œ/gi, "oe")
+    .replace(/æ/gi, "ae");
+}
+
+const AUXILIARIES_FOLDED = new Set(Array.from(AUXILIARIES, foldAccents));
+
+export function sameFrenchToken(a: string, b: string): boolean {
+  return foldAccents(normToken(a)) === foldAccents(normToken(b));
+}
+
+export function participleAgreementForms(pastParticiple: string): string[] {
+  const n = normToken(pastParticiple);
+  if (/é$/.test(n)) {
+    const stem = n.slice(0, -1);
+    return [`${stem}é`, `${stem}ée`, `${stem}és`, `${stem}ées`];
+  }
+  return [n, `${n}e`, `${n}s`, `${n}es`];
+}
+
+export function isRolledParticipleForm(token: string, pastParticiple?: string): boolean {
+  if (!pastParticiple) return false;
+  const key = foldAccents(normToken(token));
+  return participleAgreementForms(pastParticiple).some((form) => foldAccents(form) === key);
+}
+
+export function isParticipleAccentMismatch(
+  user: string,
+  canonical: string,
+  pastParticiple?: string
+): boolean {
+  if (!pastParticiple) return false;
+  if (!sameFrenchToken(user, canonical)) return false;
+  if (normToken(user) === normToken(canonical)) return false;
+  return isRolledParticipleForm(canonical, pastParticiple) || isRolledParticipleForm(user, pastParticiple);
+}
+
+export function collectLexicalAccentMisses(
+  user: string[],
+  canonical: string[],
+  pastParticiple?: string
+): { missingAccents: string[]; participleAccentMismatch: boolean } {
+  const missingAccents: string[] = [];
+  let participleAccentMismatch = false;
+  const used = new Set<number>();
+
+  for (const rawUser of user) {
+    const u = normToken(rawUser);
+    const j = canonical.findIndex(
+      (rawCanon, idx) => !used.has(idx) && sameFrenchToken(rawCanon, u)
+    );
+    if (j < 0) continue;
+    used.add(j);
+    const c = normToken(canonical[j] ?? "");
+    if (u === c) continue;
+    if (isParticipleAccentMismatch(u, c, pastParticiple)) {
+      participleAccentMismatch = true;
+    } else {
+      missingAccents.push(c);
+    }
+  }
+
+  return { missingAccents: Array.from(new Set(missingAccents)), participleAccentMismatch };
+}
+
+export function formatMissingAccentNote(words: string[]): string | null {
+  const uniq = Array.from(new Set(words.map((w) => normToken(w)).filter(Boolean)));
+  if (uniq.length === 0) return null;
+  if (uniq.length === 1) return `Note: missing accent on « ${uniq[0]} ».`;
+  if (uniq.length === 2) return `Note: missing accents on « ${uniq[0]} » and « ${uniq[1]} ».`;
+  const head = uniq.slice(0, -1).map((w) => `« ${w} »`).join(", ");
+  return `Note: missing accents on ${head}, and « ${uniq[uniq.length - 1]} ».`;
+}
+
+function emptyLineMatch(): LineMatch {
+  return {
+    equivalent: false,
+    subjectPronounAccepted: false,
+    orderMismatch: false,
+    adverbParticipleOrderMismatch: false,
+    negatedArticleAccepted: false,
+    missingAccents: [],
+    participleAccentMismatch: false,
+  };
+}
+
+function indexFolded(arr: string[], token: string): number {
+  return arr.findIndex((t) => sameFrenchToken(t, token));
+}
+
+function isAuxiliaryToken(token: string): boolean {
+  const n = normToken(token);
+  return AUXILIARIES.has(n) || AUXILIARIES_FOLDED.has(foldAccents(n));
+}
+
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
   return subjectAliasFromLemma(
     roll.subject.lemma,
@@ -98,14 +201,14 @@ export function findSubjectSpan(
   if (n > 0 && i + n <= tokens.length) {
     let namedHit = true;
     for (let k = 0; k < n; k++) {
-      if (normToken(tokens[i + k] ?? "") !== alias.namedTokens[k]) {
+      if (!sameFrenchToken(tokens[i + k] ?? "", alias.namedTokens[k] ?? "")) {
         namedHit = false;
         break;
       }
     }
     if (namedHit) return { length: n, form: "named" };
   }
-  if (normToken(tokens[i] ?? "") === alias.pronoun) {
+  if (sameFrenchToken(tokens[i] ?? "", alias.pronoun)) {
     return { length: 1, form: "pronoun" };
   }
   return null;
@@ -156,13 +259,13 @@ export function collapseSubjectTokens(
 }
 
 function tokensEqual(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((t, i) => t === b[i]);
+  return a.length === b.length && a.every((t, i) => sameFrenchToken(t, b[i] ?? ""));
 }
 
 function sameMultiset(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
-  const sa = [...a].sort();
-  const sb = [...b].sort();
+  const sa = [...a].map(foldAccents).sort();
+  const sb = [...b].map(foldAccents).sort();
   return sa.every((t, i) => t === sb[i]);
 }
 
@@ -170,7 +273,7 @@ export function isContiguousSubsequence(small: string[], large: string[]): boole
   if (small.length === 0 || small.length > large.length) return false;
   outer: for (let i = 0; i <= large.length - small.length; i++) {
     for (let k = 0; k < small.length; k++) {
-      if (small[k] !== large[i + k]) continue outer;
+      if (!sameFrenchToken(small[k] ?? "", large[i + k] ?? "")) continue outer;
     }
     return true;
   }
@@ -179,34 +282,34 @@ export function isContiguousSubsequence(small: string[], large: string[]): boole
 
 function reversedAdjacentPair(user: string[], canonical: string[]): boolean {
   for (let i = 0; i < canonical.length - 1; i++) {
-    const left = canonical[i];
-    const right = canonical[i + 1];
-    if (left === right) continue;
-    const ui = user.indexOf(left);
-    const uj = user.indexOf(right);
+    const left = canonical[i] ?? "";
+    const right = canonical[i + 1] ?? "";
+    if (sameFrenchToken(left, right)) continue;
+    const ui = indexFolded(user, left);
+    const uj = indexFolded(user, right);
     if (ui >= 0 && uj >= 0 && uj < ui) return true;
   }
   return false;
 }
 
 function adverbParticipleOrderMismatch(user: string[], canonical: string[]): boolean {
-  const auxC = canonical.findIndex((t) => AUXILIARIES.has(t));
-  const auxU = user.findIndex((t) => AUXILIARIES.has(t));
+  const auxC = canonical.findIndex((t) => isAuxiliaryToken(t));
+  const auxU = user.findIndex((t) => isAuxiliaryToken(t));
   if (auxC < 0 || auxU < 0) return reversedAdjacentPair(user, canonical);
 
   const afterC = canonical.slice(auxC + 1);
   const afterU = user.slice(auxU + 1);
   if (afterC.length < 2 || afterU.length < 2) return reversedAdjacentPair(user, canonical);
 
-  const maybeAdv = afterC[0];
-  const maybePp = afterC[1];
-  if (AUXILIARIES.has(maybeAdv) || maybeAdv === maybePp) {
+  const maybeAdv = afterC[0] ?? "";
+  const maybePp = afterC[1] ?? "";
+  if (isAuxiliaryToken(maybeAdv) || sameFrenchToken(maybeAdv, maybePp)) {
     return reversedAdjacentPair(user, canonical);
   }
 
-  const ppAt = afterU.indexOf(maybePp);
-  const advAt = afterU.indexOf(maybeAdv);
-  if (ppAt >= 0 && advAt >= 0 && ppAt < advAt && auxC + 1 < canonical.indexOf(maybePp)) {
+  const ppAt = indexFolded(afterU, maybePp);
+  const advAt = indexFolded(afterU, maybeAdv);
+  if (ppAt >= 0 && advAt >= 0 && ppAt < advAt && auxC + 1 < indexFolded(canonical, maybePp)) {
     return true;
   }
   return reversedAdjacentPair(user, canonical);
@@ -215,8 +318,8 @@ function adverbParticipleOrderMismatch(user: string[], canonical: string[]): boo
 function isValidLine1Partial(user: string[], canonical: string[]): boolean {
   if (user.length < 2) return false;
   if (!isContiguousSubsequence(user, canonical)) return false;
-  const canonicalHasAux = canonical.some((t) => AUXILIARIES.has(t));
-  if (canonicalHasAux) return user.some((t) => AUXILIARIES.has(t));
+  const canonicalHasAux = canonical.some((t) => isAuxiliaryToken(t));
+  if (canonicalHasAux) return user.some((t) => isAuxiliaryToken(t));
   return true;
 }
 
@@ -228,10 +331,12 @@ export function analyzeLineMatch(
     allowPartial?: boolean;
     complementNoun?: RollResult["complement_noun"];
     articleOfNegation?: boolean;
+    pastParticiple?: string;
   }
 ): LineMatch {
   const applyNegationArticle = Boolean(opts?.articleOfNegation && opts.complementNoun);
   const noun = opts?.complementNoun ?? null;
+  const pastParticiple = opts?.pastParticiple;
   const compareUser = applyNegationArticle
     ? coerceNegatedObjectArticle(userText, noun, "user")
     : userText;
@@ -252,21 +357,17 @@ export function analyzeLineMatch(
     userCollapsed.usedPronoun && canonicalCollapsed.usedNamed && u.length > 0;
 
   if (u.length === 0) {
-    return {
-      equivalent: false,
-      subjectPronounAccepted: false,
-      orderMismatch: false,
-      adverbParticipleOrderMismatch: false,
-      negatedArticleAccepted: false,
-    };
+    return emptyLineMatch();
   }
 
+  const accentInfo = collectLexicalAccentMisses(u, c, pastParticiple);
   const equivalentExact = tokensEqual(u, c);
   const bagEqual = sameMultiset(u, c);
   const advPp = adverbParticipleOrderMismatch(u, c);
   const orderMismatch = (!equivalentExact && bagEqual) || advPp;
   const partialOk = Boolean(opts?.allowPartial) && isValidLine1Partial(u, c);
-  const equivalent = equivalentExact || (partialOk && !orderMismatch);
+  const equivalent =
+    (equivalentExact || (partialOk && !orderMismatch)) && !accentInfo.participleAccentMismatch;
 
   return {
     equivalent,
@@ -274,6 +375,8 @@ export function analyzeLineMatch(
     orderMismatch,
     adverbParticipleOrderMismatch: advPp,
     negatedArticleAccepted,
+    missingAccents: accentInfo.missingAccents,
+    participleAccentMismatch: accentInfo.participleAccentMismatch,
   };
 }
 
@@ -288,6 +391,7 @@ export function analyzeDrillSubmission(params: {
   const articleOpts = {
     complementNoun: params.roll.complement_noun,
     articleOfNegation: shouldApplyArticleOfNegation(params.roll),
+    pastParticiple: getVerbMeta(params.roll.verb).past_participle,
   };
   const line1 = analyzeLineMatch(params.userLine1, params.canonicalLine1, alias, {
     allowPartial: true,
@@ -307,6 +411,17 @@ export function analyzeDrillSubmission(params: {
   };
 }
 
+function allMissingAccents(analysis: MechanicalAnalysis): string[] {
+  return Array.from(new Set([...analysis.line1.missingAccents, ...analysis.line2.missingAccents]));
+}
+
+export function appendAccentNote(feedback: string, analysis: MechanicalAnalysis): string {
+  const note = formatMissingAccentNote(allMissingAccents(analysis));
+  if (!note) return feedback;
+  if (/missing accent/i.test(feedback)) return feedback.trim();
+  return `${feedback.trim()} ${note}`;
+}
+
 export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
   const { alias, line1, line2, line1Correct, line2Correct } = analysis;
   const pronounNote = line1.subjectPronounAccepted || line2.subjectPronounAccepted
@@ -314,8 +429,14 @@ export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
     : null;
   const orderNote =
     "In compound tenses, a short adverb such as « immédiatement » belongs between the auxiliary and the past participle (ont immédiatement monté), not after the participle.";
+  const accentNote = formatMissingAccentNote(allMissingAccents(analysis));
 
   if (line1Correct && line2Correct) {
+    if (accentNote) {
+      const bits = [pronounNote, "Auxiliary choice, clitic ordering, and agreement are all on target.", accentNote]
+        .filter(Boolean);
+      return bits.join(" ");
+    }
     return pronounNote
       ? `Exact match. ${pronounNote} Auxiliary choice, clitic ordering, and agreement are all on target.`
       : "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target.";
@@ -327,12 +448,16 @@ export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
   const orderLines: string[] = [];
   if (!line1Correct && (line1.orderMismatch || line1.adverbParticipleOrderMismatch)) {
     orderLines.push("Line 1");
+  } else if (!line1Correct && line1.participleAccentMismatch) {
+    parts.push("Line 1 still needs the expected past participle (é vs e changes the conjugation).");
   } else if (!line1Correct) {
     parts.push("Line 1 still needs the expected conjugation, auxiliary, or complement.");
   }
 
   if (!line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
     orderLines.push("Line 2");
+  } else if (!line2Correct && line2.participleAccentMismatch) {
+    parts.push("Line 2 still needs the expected past participle (é vs e changes the conjugation).");
   } else if (!line2Correct) {
     parts.push("Line 2 still needs the expected clitic transformation and agreement.");
   }
@@ -342,6 +467,8 @@ export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
   } else if (orderLines.length === 1) {
     parts.push(`${orderLines[0]} word order is not quite right. ${orderNote}`);
   }
+
+  if (accentNote) parts.push(accentNote);
 
   return parts.join(" ");
 }
@@ -355,6 +482,8 @@ function capitalize(str: string): string {
  * Hard constraints the LLM is not allowed to override:
  * - a valid subject pronoun replacing the named NP cannot by itself fail a line
  * - adverb/participle (or other same-token) reorder cannot pass a line
+ * - missing lexical accents cannot by themselves fail a line (note only)
+ * - é vs e on the rolled past participle cannot pass a line
  */
 export function applyMechanicalGuards(
   grade: GradeOutput,
@@ -373,6 +502,8 @@ export function applyMechanicalGuards(
   if (analysis.line2.orderMismatch || analysis.line2.adverbParticipleOrderMismatch) {
     line2Correct = false;
   }
+  if (analysis.line1.participleAccentMismatch) line1Correct = false;
+  if (analysis.line2.participleAccentMismatch) line2Correct = false;
 
   const isCorrect = line1Correct && line2Correct;
   const errorNodes = new Set(grade.error_nodes.filter((id) => candidateNodeIds.includes(id)));
@@ -418,14 +549,28 @@ export function applyMechanicalGuards(
     (analysis.line2Correct && !grade.line2_correct) ||
     ((analysis.line1.negatedArticleAccepted || analysis.line2.negatedArticleAccepted) &&
       /\bde\b.{0,24}\bdes\b|\binstead of ['']des['']/i.test(grade.feedback_summary));
+  const modelMissedAccentPolicy =
+    /missing accent|accent(s)? (on|for)|diacritic/i.test(grade.feedback_summary) &&
+    (line1Correct || line2Correct) &&
+    allMissingAccents(analysis).length > 0 &&
+    !analysis.line1.participleAccentMismatch &&
+    !analysis.line2.participleAccentMismatch;
 
   let feedback = grade.feedback_summary;
-  if (modelMissedOrder || modelMissedPronoun || modelMissedNegatedArticle || !feedback.trim()) {
+  if (
+    modelMissedOrder ||
+    modelMissedPronoun ||
+    modelMissedNegatedArticle ||
+    modelMissedAccentPolicy ||
+    !feedback.trim()
+  ) {
     feedback = buildMechanicalFeedback({
       ...analysis,
       line1Correct,
       line2Correct,
     });
+  } else {
+    feedback = appendAccentNote(feedback, analysis);
   }
 
   return {

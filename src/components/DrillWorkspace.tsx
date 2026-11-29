@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
-import { getSubjectMeta } from "@/lib/engine/constraints";
+import { getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
@@ -564,7 +564,7 @@ export function DrillWorkspace() {
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                 <span>Line 1 Diff</span>
-                <InfoTooltip text="Red strikethrough marks words that differed from the reference answer; green highlights the expected canonical form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject." />
+                <InfoTooltip text="Red strikethrough marks words that differed from the reference answer; green highlights the expected canonical form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents are not painted here; they are noted in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
                 {diffFrenchWords(userLine1, result.grade.canonical_line1, {
@@ -572,6 +572,7 @@ export function DrillWorkspace() {
                   subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
                   complementNoun: drill?.roll.complement_noun,
                   articleOfNegation: drill ? shouldApplyArticleOfNegation(drill.roll) : false,
+                  pastParticiple: drill ? getVerbMeta(drill.roll.verb).past_participle : undefined,
                 }).map((tok, idx) => (
                   <span
                     key={idx}
@@ -595,7 +596,7 @@ export function DrillWorkspace() {
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                 <span>Line 2 Diff</span>
-                <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference." />
+                <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference. Missing lexical accents are not painted here; they are noted in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
                 {diffFrenchWords(userLine2, result.grade.canonical_line2, {
@@ -603,6 +604,7 @@ export function DrillWorkspace() {
                   subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
                   complementNoun: drill?.roll.complement_noun,
                   articleOfNegation: drill ? shouldApplyArticleOfNegation(drill.roll) : false,
+                  pastParticiple: drill ? getVerbMeta(drill.roll.verb).past_participle : undefined,
                 }).map((tok, idx) => (
                   <span
                     key={idx}

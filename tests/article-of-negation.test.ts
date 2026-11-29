@@ -311,7 +311,7 @@ describe("Grader accepts de cartons after pas", () => {
       roll,
       canonicalLine1: "Julien n'a pas sorti des cartons immédiatement.",
       canonicalLine2: "Il n'en a pas sorti immédiatement.",
-      userLine1: "Julien n'a pas sorti de cartons immediatement.",
+      userLine1: "Julien n'est pas sorti de cartons immédiatement.",
       userLine2: "Il n'en a pas sorti immédiatement.",
     });
     expect(analysis.line1Correct).toBe(false);

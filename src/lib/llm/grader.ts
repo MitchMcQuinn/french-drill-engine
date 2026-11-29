@@ -49,11 +49,13 @@ Fuzzy Multi-Answer Validation Rules:
   * Accept a valid subject pronoun (il / elle / ils / elles / on / nous / vous / tu) that correctly replaces a named NP subject (e.g. "Elles" for "Claire et Sophie", "Ils" for "Les étudiants"). This is NOT an extra/wrong word.
   * After negation (ne … pas / plus / jamais), indefinite and partitive des / du / de la / de l' MUST become de / d' (n'a pas sorti de cartons, NOT des cartons). If the learner used de/d' and the canonical still has des/du/de la, the learner is correct. Do NOT fail the line and do NOT put the complement noun (e.g. noun_cartons) in error_nodes for that.
   * Ignore minor trailing punctuation or capitalization differences.
+  * Missing lexical diacritics (immediatement / immédiatement, bibliotheque / bibliothèque) do NOT fail a line. PASS the line if grammar is otherwise correct, and add a short note: "missing accent on X". Apply this to EVERY line — never PASS one line and FIX another for the same missing-accent miss.
 - STRICTLY ENFORCE target French syntax mechanics:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
-  * Required elisions (l', s', d', n', m', t') and accents that change conjugation/participle (é vs e).
+  * Required elisions (l', s', d', n', m', t').
+  * Accents that change a past participle / conjugation (monté vs monte, arrivé vs arrive) ARE conjugation errors and fail the line. Other missing diacritics do not.
   * Word order relative to the canonical, especially adverb vs past participle: if canonical has "ont immédiatement monté", then "ont monté immédiatement" is NOT fully correct. Do not mark the line as pass.
 
 Targeted Credit Assignment Rules (CRITICAL):
@@ -70,6 +72,7 @@ You will receive the canonical lines, the learner's lines, a mechanical analysis
 Adjust the grade when needed:
 - If the learner used a grammatically correct subject pronoun (elles, ils, elle, il, …) in place of the named NP subject, that substitution is acceptable. Do not fail a line for that reason alone, and do not describe it as an extra/wrong word.
 - After ne … pas, de/d' is the correct article of negation for rolled des/du/de la. "n'a pas sorti de cartons" is right; do not require "des cartons" and do not blame the noun node.
+- Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS both lines for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
 - Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
