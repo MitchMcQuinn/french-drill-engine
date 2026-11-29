@@ -6,14 +6,58 @@ export const PRACTICE_INPUT_AUTOCAPITALIZE = "none" as const;
 
 export const PRACTICE_INPUT_AUTOCORRECT = "off" as const;
 
+export type PracticeTaskStep = "line1" | "line2";
+
 export interface PracticeChromeAfterNext {
   showHint: boolean;
   showBreakdown: boolean;
+  taskStep: PracticeTaskStep;
 }
 
 /** Collapse Hint and Grammar Breakdown when the learner presses Next / New Exercise. */
 export function resetPracticeChromeOnNext(): PracticeChromeAfterNext {
-  return { showHint: false, showBreakdown: false };
+  return { showHint: false, showBreakdown: false, taskStep: "line1" };
+}
+
+/** Line 1 first. Line 2 only after Check. */
+export function shouldShowPracticeLine2(step: PracticeTaskStep): boolean {
+  return step === "line2";
+}
+
+/** First Check advances to Line 2. Second Check grades both lines. */
+export function practiceCheckGradesAnswer(step: PracticeTaskStep): boolean {
+  return step === "line2";
+}
+
+export function advancePracticeTaskStep(step: PracticeTaskStep): PracticeTaskStep {
+  return step === "line1" ? "line2" : step;
+}
+
+export function practiceSubmitEnabled(
+  step: PracticeTaskStep,
+  line1: string,
+  line2: string
+): boolean {
+  if (step === "line1") return line1.trim().length > 0;
+  return line2.trim().length > 0;
+}
+
+/** Compact cloze underscores so the input placeholder is this drill, not a suitcase example. */
+export function practiceClozePlaceholder(line1Prompt: string): string {
+  return line1Prompt.replace(/_{2,}/g, "___").replace(/\s+/g, " ").trim();
+}
+
+export function practiceLine1Placeholder(line1Prompt: string): string {
+  return practiceClozePlaceholder(line1Prompt);
+}
+
+export function practiceLine2Placeholder(line1Prompt: string): string {
+  return practiceClozePlaceholder(line1Prompt);
+}
+
+/** Engine weight chips (`aux_eviction 76.8→87.6`) stay on Analytics, not Practice. */
+export function shouldShowPracticeWeightChips(): boolean {
+  return false;
 }
 
 /** Scroll the new cloze into view after Next (sticky nav sits above the card). */

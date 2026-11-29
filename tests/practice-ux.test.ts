@@ -8,16 +8,24 @@ import {
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
+  advancePracticeTaskStep,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
+  practiceCheckGradesAnswer,
+  practiceClozePlaceholder,
+  practiceLine1Placeholder,
+  practiceLine2Placeholder,
   practiceLineFieldName,
   practiceLinePredictiveTextProps,
   practicePassFixLabel,
   practiceStickyGradeSummary,
+  practiceSubmitEnabled,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
   shouldShowPracticeAccentBar,
+  shouldShowPracticeLine2,
+  shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
 } from "@/lib/practice-ux";
 
@@ -50,6 +58,7 @@ describe("Practice UX chrome", () => {
     expect(resetPracticeChromeOnNext()).toEqual({
       showHint: false,
       showBreakdown: false,
+      taskStep: "line1",
     });
   });
 
@@ -166,6 +175,61 @@ describe("Practice UX chrome", () => {
     expect(src).toContain(
       'className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"'
     );
+    expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+});
+
+describe("Practice one line at a time", () => {
+  it("hides Line 2 until after Line 1 Check", () => {
+    expect(shouldShowPracticeLine2("line1")).toBe(false);
+    expect(shouldShowPracticeLine2("line2")).toBe(true);
+    expect(practiceCheckGradesAnswer("line1")).toBe(false);
+    expect(practiceCheckGradesAnswer("line2")).toBe(true);
+    expect(advancePracticeTaskStep("line1")).toBe("line2");
+    expect(advancePracticeTaskStep("line2")).toBe("line2");
+  });
+
+  it("enables Check on the active line only", () => {
+    expect(practiceSubmitEnabled("line1", "", "")).toBe(false);
+    expect(practiceSubmitEnabled("line1", "Les voyageuses sont descendues.", "")).toBe(true);
+    expect(practiceSubmitEnabled("line2", "Les voyageuses sont descendues.", "")).toBe(false);
+    expect(
+      practiceSubmitEnabled(
+        "line2",
+        "Les voyageuses sont descendues.",
+        "Elles en sont descendues."
+      )
+    ).toBe(true);
+  });
+
+  it("uses this cloze as the placeholder instead of a suitcase example", () => {
+    const cloze = "Les voyageuses ______ de l'escalier.";
+    expect(practiceClozePlaceholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
+    expect(practiceLine1Placeholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
+    expect(practiceLine2Placeholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
+    expect(practiceLine1Placeholder("Claire et Sophie ne ______ pas ______ de l'escalier.")).toBe(
+      "Claire et Sophie ne ___ pas ___ de l'escalier."
+    );
+    expect(practiceLine1Placeholder("Tu ______ descendu une clé.")).not.toMatch(/valises/i);
+  });
+
+  it("hides engine weight chips from Practice learners", () => {
+    expect(shouldShowPracticeWeightChips()).toBe(false);
+  });
+
+  it("wires sequential Line 2, matching placeholders, and hidden weight chips", () => {
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("shouldShowPracticeLine2");
+    expect(src).toContain("practiceCheckGradesAnswer");
+    expect(src).toContain("practiceLine1Placeholder");
+    expect(src).toContain("practiceLine2Placeholder");
+    expect(src).toContain("shouldShowPracticeWeightChips");
+    expect(src).toContain('data-practice-task={taskStep}');
+    expect(src).toContain('data-practice-chrome="line2-task"');
+    expect(src).toContain("setTaskStep(chrome.taskStep)");
+    expect(src).not.toContain("Marie a descendu les valises");
+    expect(src).not.toContain("Elle les a descendues");
+    expect(src).toContain("shouldShowPracticeWeightChips()");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 });
