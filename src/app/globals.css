@@ -52,3 +52,22 @@ input[type="range"]::-moz-range-thumb {
   background: #ffffff;
   border: 2px solid #000000;
 }
+
+@keyframes practiceFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.practice-exercise-fade {
+  animation: practiceFadeIn 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .practice-exercise-fade {
+    animation: none;
+  }
+}
