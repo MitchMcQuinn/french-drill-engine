@@ -33,6 +33,8 @@ import {
 } from "@/lib/llm/visible-subject-gender";
 import {
   PRACTICE_INPUT_AUTOCOMPLETE,
+  createPracticeFieldNonce,
+  practiceLinePredictiveTextProps,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
 } from "@/lib/practice-ux";
@@ -70,6 +72,7 @@ export function DrillWorkspace() {
   const promptAnchorRef = useRef<HTMLDivElement>(null);
   const pendingPromptScrollRef = useRef(false);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const practiceFieldNonceRef = useRef(createPracticeFieldNonce());
 
   const [result, setResult] = useState<GradeResponse | null>(null);
   const [showHint, setShowHint] = useState(false);
@@ -483,10 +486,7 @@ export function DrillWorkspace() {
                     onChange={(e) => setUserLine1(e.target.value)}
                     placeholder="Ex: Marie a descendu les valises."
                     disabled={grading}
-                    autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
-                    autoCapitalize="sentences"
-                    autoCorrect="off"
-                    spellCheck={false}
+                    {...practiceLinePredictiveTextProps(1, practiceFieldNonceRef.current)}
                     className="w-full rounded-lg border border-zinc-700 bg-black px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
                   />
                 </div>
@@ -509,10 +509,7 @@ export function DrillWorkspace() {
                     onChange={(e) => setUserLine2(e.target.value)}
                     placeholder="Ex: Elle les a descendues."
                     disabled={grading}
-                    autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
-                    autoCapitalize="sentences"
-                    autoCorrect="off"
-                    spellCheck={false}
+                    {...practiceLinePredictiveTextProps(2, practiceFieldNonceRef.current)}
                     className="w-full rounded-lg border border-zinc-700 bg-black px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
                   />
                 </div>
