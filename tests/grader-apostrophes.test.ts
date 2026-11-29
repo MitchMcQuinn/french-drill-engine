@@ -188,7 +188,7 @@ describe("unescapeGradeOutput", () => {
 describe("Practice render wiring", () => {
   it("unescapes grader apostrophes in DrillWorkspace and keeps the accent bar hidden on mobile", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
-    expect(src).toContain("unescapeGraderApostrophes(result.grade.feedback_summary)");
+    expect(src).toContain("formatGradeFeedback");
     expect(src).toContain("hidden md:block");
     expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);

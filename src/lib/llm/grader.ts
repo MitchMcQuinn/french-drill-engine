@@ -60,7 +60,7 @@ Fuzzy Multi-Answer Validation Rules:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
-  * Required elisions (l', s', d', n', m', t'). Write them with a plain apostrophe (n'a, l'a). Never backslash-escape apostrophes in any field (n'a, not n\\'a).
+  * Required elisions (l', s', d', n', m', t') apply only to the auxiliary that is actually required. Write them with a plain apostrophe (n'a, l'a). Never backslash-escape apostrophes in any field (n'a, not n\\'a). If locked_auxiliary is être, do NOT tell the learner to write n'a or n'ont — "ne sont" does not elide, and "ne ont" is the wrong auxiliary (sont), not a missing elision. Only mention n'a / n'ont when the required auxiliary is avoir. Only mention n'est when the required form is est. Never put elision_liaison in error_nodes for eliding the wrong auxiliary.
   * Accents that change a past participle / conjugation (monté vs monte, arrivé vs arrive) ARE conjugation errors and fail the line. Other missing diacritics do not.
   * Word order relative to the canonical, especially adverb vs past participle: if canonical has "ont immédiatement monté", then "ont monté immédiatement" is NOT fully correct. Do not mark the line as pass.
 
@@ -83,6 +83,7 @@ Adjust the grade when needed:
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
 - Write French elisions with a plain apostrophe (n'a, l'a, d'escalier). Never backslash-escape apostrophes in feedback_summary or canonical sentences.
+- Elision feedback only for the required auxiliary. If canonical is être (ne sont), do not tell the learner to write n'ont. "ne ont" on an être drill is an auxiliary error, not an elision error. Do not put elision_liaison in error_nodes in that case.
 - Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
 - Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).
 - canonical_correction MUST be the two canonical French sentences joined by " → ", never feedback prose.`;

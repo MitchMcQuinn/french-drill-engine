@@ -31,7 +31,7 @@ import {
   practicePromptGenderCaption,
   practicePromptGenderChip,
 } from "@/lib/llm/visible-subject-gender";
-import { unescapeGraderApostrophes } from "@/lib/grader-text";
+import { formatGradeFeedback } from "@/lib/grade-match";
 import {
   PRACTICE_INPUT_AUTOCOMPLETE,
   createPracticeFieldNonce,
@@ -590,7 +590,10 @@ export function DrillWorkspace() {
                     : "Grammar Bottleneck Detected"}
                 </h2>
                 <p className="text-sm text-zinc-300 mt-1">
-                  {unescapeGraderApostrophes(result.grade.feedback_summary)}
+                  {formatGradeFeedback(
+                    result.grade.feedback_summary,
+                    drill?.roll.locked_auxiliary
+                  )}
                 </p>
               </div>
             </div>
