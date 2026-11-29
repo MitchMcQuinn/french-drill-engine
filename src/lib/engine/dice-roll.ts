@@ -21,7 +21,11 @@ import {
   pruneVerbsForFrame,
 } from "./constraints";
 import { computeCandidateProbabilities, weightedSample } from "./weighting";
-import { resolveTransitiveDeterminerMode } from "./naturalness";
+import {
+  nounAllowsLocativePP,
+  resolveLocativePreposition,
+  resolveTransitiveDeterminerMode,
+} from "./naturalness";
 
 export interface DiceRollOptions {
   rng?: () => number;
@@ -224,15 +228,14 @@ export function executeSixStageRoll(
     lockedAuxiliary = verbMeta.aux_intransitive ?? "être";
   }
 
-  // Lock preposition glue
+  // Lock preposition glue. Locative PPs wait for the noun so we do not lock
+  // "dans" onto marches / hôtel before Stage 4.
   let lockedPreposition: string | null = null;
   if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
     lockedPreposition = null;
-  } else if (verbMeta.prepositions.length > 0) {
+  } else if (frameCode === "reflexive_preposition" && verbMeta.prepositions.length > 0) {
     const prepIdx = Math.floor(rng() * verbMeta.prepositions.length);
     lockedPreposition = verbMeta.prepositions[prepIdx] ?? verbMeta.prepositions[0];
-  } else if (frameCode === "standard_intransitive" || frameCode === "labile_intransitive") {
-    lockedPreposition = "à";
   }
 
   stageAudits.push({
@@ -248,7 +251,11 @@ export function executeSixStageRoll(
   // =========================================================================
   // ROLL 4: Complement, Article & Modifiers
   // =========================================================================
-  const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode);
+  const isIntransitiveLocative =
+    frameCode === "labile_intransitive" || frameCode === "standard_intransitive";
+  const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode).filter((n) =>
+    isIntransitiveLocative ? nounAllowsLocativePP(n) : true
+  );
   const nounPool = compatibleNouns.length > 0 ? compatibleNouns : enabledNouns;
   let complementNoun: NodeRecord;
   let sampledNounProbability = 1;
@@ -265,6 +272,18 @@ export function executeSixStageRoll(
     const sampledNoun = weightedSample(nounPool, nounProbs, rng);
     complementNoun = sampledNoun.item;
     sampledNounProbability = sampledNoun.probability;
+  }
+
+  if (isIntransitiveLocative) {
+    lockedPreposition = resolveLocativePreposition({
+      verb,
+      noun: complementNoun,
+      rng,
+    });
+    const verbAudit = stageAudits.find((s) => s.stage === 3);
+    if (verbAudit) {
+      verbAudit.selected_label = `${verb.lemma} [aux: ${lockedAuxiliary}, prep: ${lockedPreposition}]`;
+    }
   }
 
   // Transitive frames: definite (le/la → agreement) vs en-triggering (un/une or attested partitive).

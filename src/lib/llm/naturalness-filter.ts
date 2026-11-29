@@ -48,7 +48,7 @@ Hard rules:
 - Countable direct objects take un/une or le/la/l'/les, never partitive du/de la/de l'. "descendre du dictionnaire" is unnatural (it reads as "come down from the dictionary"). Attested: "descendre un dictionnaire" / "descendre le dictionnaire".
 - After ne … pas, indefinite/partitive objects use de/d' ("de cartons", "de fromage", "d'architecture"). Never keep des/du/de la under pas. Do not rewrite locative PPs such as "de l'escalier".
 - Line 2 clitics MUST match target_clitics (le/la/l'/les for definite objects; en for un/une/du/des). Do not force "en" onto a definite object.
-- You MAY keep a locative PP (de la bibliothèque, dans la cave) AFTER the object NP.
+- You MAY keep a locative PP (de la bibliothèque, dans la cave) AFTER the object NP. Never invent "dans les marches". Prefer "à l'hôtel" over "dans l'hôtel". Countable CODs that are not mass/food stay definite ("les poubelles"), not partitive des.
 - Do not invent a new object noun. Do not blank the object.
 - Keep any subject gender tag on line1_prompt (e.g. "Vous [F/pl]"). Never copy it into the canonical sentences.
 
@@ -64,6 +64,12 @@ function collocationHint(roll: RollResult): string {
     if (!partitiveOk && meta.number === "sg") {
       return `The object "${noun.lemma}" is countable. Use "${roll.complement_phrase}", never "du/de la ${noun.lemma}" as a COD.`;
     }
+    if (!partitiveOk && meta.number === "pl") {
+      return `The object "${noun.lemma}" is a countable plural, not a mass/food partitive. Use definite "${roll.complement_phrase}" (les poubelles), never des.`;
+    }
+  }
+  if (frameCode === "labile_intransitive" || frameCode === "standard_intransitive") {
+    return `Keep locative complement_phrase "${roll.complement_phrase}" verbatim. Prefer à l'hôtel, de l'escalier; never dans les marches.`;
   }
   return `Keep complement_phrase "${roll.complement_phrase}" verbatim.`;
 }

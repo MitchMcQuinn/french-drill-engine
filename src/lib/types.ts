@@ -65,6 +65,15 @@ export interface NounMetadata {
   countability?: "countable" | "mass";
   /** When true, partitive du/de la is an attested COD reading (du fromage, de la tarte). */
   partitive_ok?: boolean;
+  /**
+   * When false, the noun is a COD (descendre les marches) and must not be
+   * rolled as an intransitive locative PP (dans les marches).
+   */
+  locative_ok?: boolean;
+  /** Locative prepositions this noun actually takes (à l'hôtel, dans la cave). */
+  locative_prepositions?: string[];
+  /** Preferred locative prep when the verb allows it (arriver à l'hôtel). */
+  preferred_locative_prep?: string;
 }
 
 export interface SubjectMetadata {
@@ -233,6 +242,9 @@ export const AutoTagOutputSchema = z.object({
   countability: z.enum(["countable", "mass"]).nullable().optional(),
   partitive_ok: z.boolean().nullable().optional(),
   forbids_partitive_object: z.boolean().nullable().optional(),
+  locative_ok: z.boolean().nullable().optional(),
+  locative_prepositions: z.array(z.string()).optional(),
+  preferred_locative_prep: z.string().nullable().optional(),
 });
 
 export type AutoTagOutput = z.infer<typeof AutoTagOutputSchema>;

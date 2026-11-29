@@ -4,7 +4,13 @@ import type {
   RollResult,
   SyntacticFrameMetadata,
 } from "@/lib/types";
-import { getClauseCode, getFrameCode, getNounMeta, getVerbMeta } from "./constraints";
+import {
+  formatFrenchComplement,
+  getClauseCode,
+  getFrameCode,
+  getNounMeta,
+  getVerbMeta,
+} from "./constraints";
 
 export type TransitiveDeterminerMode = "definite" | "indefinite" | "indefinite_partitive";
 
@@ -73,9 +79,9 @@ export function allowsPartitiveDirectObject(
   if (frameCode !== "labile_transitive" && frameCode !== "standard_transitive") {
     return false;
   }
-  const nounMeta = getNounMeta(noun);
-  if (nounMeta.number === "pl") return true;
-  if (getVerbMeta(verb).forbids_partitive_object) return false;
+  if (getVerbMeta(verb).forbids_partitive_object && !nounAllowsPartitiveReading(noun)) {
+    return false;
+  }
   return nounAllowsPartitiveReading(noun);
 }
 
@@ -89,7 +95,93 @@ export function resolveTransitiveDeterminerMode(params: {
   if (allowsPartitiveDirectObject(params.verb, params.noun, params.frameCode)) {
     return "indefinite_partitive";
   }
+  // Countable plural that is not a mass/food partitive (poubelles, cartons)
+  // takes definite les, not des. Singular countables still use un/une → en.
+  if (getNounMeta(params.noun).number === "pl") return "definite";
   return "indefinite";
+}
+
+function normalizeFrenchLemma(lemma: string): string {
+  return lemma
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/['’]/g, "'");
+}
+
+const DESTINATION_VERBS = new Set(["arriver", "aller", "rester", "retourner"]);
+const SOURCE_MOTION_VERBS = new Set([
+  "descendre",
+  "monter",
+  "sortir",
+  "partir",
+  "venir",
+  "tomber",
+]);
+const INSTITUTION_NOUNS = new Set(["hotel", "gare"]);
+const STAIRS_NOUNS = new Set(["escalier", "marches"]);
+
+/**
+ * Stairs like marches are a COD (descendre les marches), not a "dans" locative.
+ */
+export function nounAllowsLocativePP(noun: NodeRecord): boolean {
+  const meta = getNounMeta(noun);
+  if (meta.locative_ok === false) return false;
+  if (normalizeFrenchLemma(noun.lemma) === "marches") return false;
+  return true;
+}
+
+/**
+ * Verb+noun locative glue. Stage 3 used to pick a random verb prep before the
+ * noun, which locked descendre+dans+marches and arriver+dans+hôtel.
+ */
+export function resolveLocativePreposition(params: {
+  verb: NodeRecord;
+  noun: NodeRecord;
+  rng: () => number;
+}): string {
+  const verbLemma = normalizeFrenchLemma(params.verb.lemma);
+  const nounLemma = normalizeFrenchLemma(params.noun.lemma);
+  const verbPreps = getVerbMeta(params.verb).prepositions;
+  const nounMeta = getNounMeta(params.noun);
+
+  if (DESTINATION_VERBS.has(verbLemma) && INSTITUTION_NOUNS.has(nounLemma)) {
+    return "à";
+  }
+  if (SOURCE_MOTION_VERBS.has(verbLemma) && STAIRS_NOUNS.has(nounLemma)) {
+    return "de";
+  }
+  if (SOURCE_MOTION_VERBS.has(verbLemma) && INSTITUTION_NOUNS.has(nounLemma) && verbPreps.includes("de")) {
+    return "de";
+  }
+  if (verbLemma === "entrer") {
+    return verbPreps.includes("dans") ? "dans" : (verbPreps[0] ?? "dans");
+  }
+
+  const pool = verbPreps.length > 0 ? verbPreps : ["à"];
+  const allowed = nounMeta.locative_prepositions;
+  const filtered = allowed && allowed.length > 0 ? pool.filter((p) => allowed.includes(p)) : pool;
+  const usable = filtered.length > 0 ? filtered : pool;
+  const preferred = nounMeta.preferred_locative_prep;
+  if (preferred && usable.includes(preferred)) return preferred;
+  if (usable.length === 1) return usable[0] ?? "à";
+  const idx = Math.floor(params.rng() * usable.length);
+  return usable[idx] ?? usable[0] ?? "à";
+}
+
+function locativePhraseLooksUnnatural(params: {
+  verb: NodeRecord;
+  noun: NodeRecord | null;
+  phrase: string;
+}): boolean {
+  const phrase = params.phrase.toLowerCase().replace(/’/g, "'");
+  if (/\bdans les marches\b/.test(phrase)) return true;
+  const verbLemma = normalizeFrenchLemma(params.verb.lemma);
+  if (DESTINATION_VERBS.has(verbLemma) && /\bdans l'hôtel\b/.test(phrase)) return true;
+  if (params.noun && STAIRS_NOUNS.has(normalizeFrenchLemma(params.noun.lemma))) {
+    if (/\bdans l'escalier\b/.test(phrase) || /\bdans les marches\b/.test(phrase)) return true;
+  }
+  return false;
 }
 
 export function indefiniteArticleForNoun(noun: NodeRecord): string {
@@ -202,15 +294,41 @@ export interface NaturalnessIssue {
 export function evaluateRollNaturalness(roll: RollResult): NaturalnessIssue[] {
   const issues: NaturalnessIssue[] = [];
   const frameCode = getFrameCode(roll.syntactic_frame);
+  const noun = roll.complement_noun;
   if (
     (frameCode === "labile_transitive" || frameCode === "standard_transitive") &&
-    roll.complement_noun &&
+    noun &&
     roll.determiner_mode === "indefinite_partitive" &&
-    !allowsPartitiveDirectObject(roll.verb, roll.complement_noun, frameCode)
+    !allowsPartitiveDirectObject(roll.verb, noun, frameCode)
   ) {
     issues.push({
       code: "partitive_cod_on_countable",
-      detail: `${roll.verb.lemma} + ${roll.complement_phrase ?? roll.complement_noun.lemma}`,
+      detail: `${roll.verb.lemma} + ${roll.complement_phrase ?? noun.lemma}`,
+    });
+  }
+  if (
+    (frameCode === "labile_transitive" || frameCode === "standard_transitive") &&
+    noun &&
+    getNounMeta(noun).number === "pl" &&
+    !nounAllowsPartitiveReading(noun) &&
+    (roll.determiner_mode === "indefinite" || roll.determiner_mode === "indefinite_partitive")
+  ) {
+    issues.push({
+      code: "indefinite_cod_on_countable_plural",
+      detail: `${roll.verb.lemma} + ${roll.complement_phrase ?? noun.lemma}`,
+    });
+  }
+  if (
+    roll.complement_phrase &&
+    locativePhraseLooksUnnatural({
+      verb: roll.verb,
+      noun,
+      phrase: roll.complement_phrase,
+    })
+  ) {
+    issues.push({
+      code: "unnatural_locative",
+      detail: roll.complement_phrase,
     });
   }
   return issues;
@@ -223,6 +341,25 @@ export function evaluatePromptNaturalness(
   const issues = evaluateRollNaturalness(roll);
   const frameCode = getFrameCode(roll.syntactic_frame);
   const noun = roll.complement_noun;
+  const surfaces = [
+    prompt.line1_prompt,
+    prompt.expected_line1_canonical,
+    prompt.line2_instruction,
+  ];
+  for (const text of surfaces) {
+    if (
+      locativePhraseLooksUnnatural({
+        verb: roll.verb,
+        noun,
+        phrase: text,
+      })
+    ) {
+      issues.push({
+        code: "unnatural_locative",
+        detail: text,
+      });
+    }
+  }
   if (
     !noun ||
     (frameCode !== "labile_transitive" && frameCode !== "standard_transitive")
@@ -230,17 +367,15 @@ export function evaluatePromptNaturalness(
     return issues;
   }
 
-  const surfaces = [
-    prompt.line1_prompt,
-    prompt.expected_line1_canonical,
-    prompt.line2_instruction,
-  ];
   const partitiveForbidden = !allowsPartitiveDirectObject(roll.verb, noun, frameCode);
 
-  if (partitiveForbidden) {
+  if (partitiveForbidden || roll.determiner_mode === "definite") {
     for (const text of surfaces) {
       const article = extractObjectArticle(text, noun);
-      if (article && isPartitiveArticle(article)) {
+      if (!article) continue;
+      const key = normalizeArticleKey(article);
+      const indefiniteOnDefinite = roll.determiner_mode === "definite" && key === "des";
+      if ((partitiveForbidden && isPartitiveArticle(article)) || indefiniteOnDefinite) {
         issues.push({
           code: "prompt_partitive_cod",
           detail: `«${article} ${noun.lemma}» in "${text}"`,
@@ -284,6 +419,52 @@ function replaceObjectClitic(text: string, clitic: string): string {
     );
 }
 
+function naturalLocativePhrase(roll: RollResult): string | null {
+  const noun = roll.complement_noun;
+  if (!noun) return null;
+  const frameCode = getFrameCode(roll.syntactic_frame);
+  if (frameCode !== "labile_intransitive" && frameCode !== "standard_intransitive") {
+    return roll.complement_phrase?.trim() ?? null;
+  }
+  const prep = resolveLocativePreposition({
+    verb: roll.verb,
+    noun,
+    rng: () => 0,
+  });
+  return formatFrenchComplement({
+    noun,
+    preposition: prep,
+    determinerMode: "definite",
+  }).complementPhrase;
+}
+
+function rewriteUnnaturalLocatives(text: string, roll: RollResult): string {
+  const noun = roll.complement_noun;
+  const rolled = roll.complement_phrase?.trim();
+  const natural = naturalLocativePhrase(roll);
+  const replacement = natural && !locativePhraseLooksUnnatural({
+    verb: roll.verb,
+    noun,
+    phrase: natural,
+  })
+    ? natural
+    : rolled;
+  let next = text;
+  if (replacement) {
+    next = next.replace(/\bdans les marches\b/gi, replacement);
+    if (/^à l['’]hôtel$/i.test(replacement.replace(/’/g, "'"))) {
+      next = next.replace(/\bdans l['’]hôtel\b/gi, replacement);
+    }
+    if (replacement.toLowerCase().replace(/’/g, "'").includes("de l'escalier")) {
+      next = next.replace(/\bdans l['’]escalier\b/gi, replacement);
+    }
+  }
+  if (!noun || normalizeFrenchLemma(noun.lemma) !== "marches") {
+    next = next.replace(/\s+dans les marches\b/gi, "");
+  }
+  return next;
+}
+
 /**
  * Rewrites rendered Line 1/2 so a countable COD never surfaces as partitive du/de la.
  * Keeps the rolled complement_phrase and target clitics as source of truth.
@@ -295,21 +476,33 @@ export function repairPromptNaturalness(
   const noun = roll.complement_noun;
   const frameCode = getFrameCode(roll.syntactic_frame);
   const phrase = roll.complement_phrase?.trim();
+
+  let next: PromptRenderOutput = {
+    ...prompt,
+    line1_prompt: rewriteUnnaturalLocatives(prompt.line1_prompt, roll),
+    expected_line1_canonical: rewriteUnnaturalLocatives(prompt.expected_line1_canonical, roll),
+    expected_line2_canonical: rewriteUnnaturalLocatives(prompt.expected_line2_canonical, roll),
+    line2_instruction: rewriteUnnaturalLocatives(prompt.line2_instruction, roll),
+  };
+
   if (
     !noun ||
     !phrase ||
     (frameCode !== "labile_transitive" && frameCode !== "standard_transitive")
   ) {
-    return prompt;
+    return next;
   }
 
   const partitiveForbidden = !allowsPartitiveDirectObject(roll.verb, noun, frameCode);
-  let next: PromptRenderOutput = { ...prompt };
 
   const rewriteIfPartitive = (text: string): string => {
-    if (!partitiveForbidden) return text;
     const article = extractObjectArticle(text, noun);
-    if (article && isPartitiveArticle(article)) {
+    if (!article) return text;
+    const key = normalizeArticleKey(article);
+    if (roll.determiner_mode === "definite" && (isPartitiveArticle(article) || key === "des")) {
+      return replaceObjectNp(text, noun, phrase);
+    }
+    if (partitiveForbidden && isPartitiveArticle(article)) {
       return replaceObjectNp(text, noun, phrase);
     }
     return text;

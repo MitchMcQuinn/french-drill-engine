@@ -141,6 +141,9 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         "partitive_ok",
         "forbids_partitive_object",
         "position",
+        "locative_ok",
+        "locative_prepositions",
+        "preferred_locative_prep",
       ] as const) {
         if (seed.metadata[field] !== undefined && parsed[field] === undefined) {
           parsed[field] = seed.metadata[field];
@@ -152,6 +155,36 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         parsed.position !== "between_aux_and_pp"
       ) {
         parsed.position = "between_aux_and_pp";
+        changed = true;
+      }
+      if (seed.metadata.locative_ok === false && parsed.locative_ok !== false) {
+        parsed.locative_ok = false;
+        changed = true;
+      }
+      if (
+        typeof seed.metadata.preferred_locative_prep === "string" &&
+        parsed.preferred_locative_prep !== seed.metadata.preferred_locative_prep
+      ) {
+        parsed.preferred_locative_prep = seed.metadata.preferred_locative_prep;
+        changed = true;
+      }
+      if (
+        Array.isArray(seed.metadata.locative_prepositions) &&
+        JSON.stringify(parsed.locative_prepositions) !==
+          JSON.stringify(seed.metadata.locative_prepositions)
+      ) {
+        parsed.locative_prepositions = seed.metadata.locative_prepositions;
+        changed = true;
+      }
+      if (
+        (seed.node_id === "verb_descendre" ||
+          seed.node_id === "verb_monter" ||
+          seed.node_id === "verb_tomber") &&
+        Array.isArray(seed.metadata.required_location_tags) &&
+        JSON.stringify(parsed.required_location_tags) !==
+          JSON.stringify(seed.metadata.required_location_tags)
+      ) {
+        parsed.required_location_tags = seed.metadata.required_location_tags;
         changed = true;
       }
 
