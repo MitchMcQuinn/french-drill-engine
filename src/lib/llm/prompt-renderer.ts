@@ -13,6 +13,7 @@ import {
   getVerbMeta,
 } from "@/lib/engine/constraints";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
+import { ensureRequiredComplementVisible } from "./visible-complement";
 
 const PROMPT_RENDER_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -37,10 +38,10 @@ const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering 
 
 Your output must strictly obey every constraint in the rolled JSON specification:
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "descendre — Passé composé • Labile-Transitive").
-2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence containing a blank (_______) where the learner must conjugate the target verb (including reflexive pronoun and negation if required) with the given Subject, Complement Phrase, and optional adverb. Do NOT reveal the conjugated auxiliary or past participle inside line1_prompt.
-3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s) (and applying the clause transformation if needed, e.g. negation/interrogation/imperative).
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise"). You MAY add a locative PP for naturalness (e.g. "de la maison"), but the object NP must still be visible: "Nous ne ______ pas ______ sa valise de la maison." is correct; "Nous ne ______ pas ______ de la maison." is FORBIDDEN because the learner cannot know the object.
+3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s) (and applying the clause transformation if needed, e.g. negation/interrogation/imperative). Name the complement NP if it is a specific object (e.g. « sa valise »).
 4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
-5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence).
+5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
 6. expected_line2_canonical: The exact natural French canonical Line 2 transformation with correct clitic ordering, elision, auxiliary selection, and past participle agreement.
 
 Double-check French grammar meticulously:
@@ -391,7 +392,7 @@ export async function renderDrillPrompt(
   roll: RollResult
 ): Promise<{ data: PromptRenderOutput; provider: "gemini" | "fallback" }> {
   if (!isGeminiConfigured()) {
-    return { data: buildFallbackPrompt(roll), provider: "fallback" };
+    return { data: ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), provider: "fallback" };
   }
 
   try {
@@ -423,9 +424,9 @@ export async function renderDrillPrompt(
       temperature: 0.35,
     });
 
-    return { data, provider: "gemini" };
+    return { data: ensureRequiredComplementVisible(data, roll), provider: "gemini" };
   } catch (err) {
     console.error("[renderDrillPrompt] Gemini error, using fallback:", err);
-    return { data: buildFallbackPrompt(roll), provider: "fallback" };
+    return { data: ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), provider: "fallback" };
   }
 }
