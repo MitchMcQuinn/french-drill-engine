@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAllNodes, getEngineConfig } from "@/db/repository";
-import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
-import { executeSixStageRoll } from "@/lib/engine/dice-roll";
-import { renderDrillPrompt } from "@/lib/llm/prompt-renderer";
+import { generateApprovedDrill } from "@/lib/llm/generate-drill";
+import { parseForceNaturalGateDenies } from "@/lib/llm/natural-french-gate";
 
 const GenerateRequestSchema = z
   .object({
@@ -15,6 +13,7 @@ const GenerateRequestSchema = z
     forceSubjectNodeId: z.string().optional(),
     forceAdverbNodeId: z.string().optional(),
     forceDeterminerMode: z.enum(["definite", "indefinite", "indefinite_partitive"]).optional(),
+    forceNaturalGateDenies: z.union([z.number(), z.string()]).optional(),
   })
   .optional();
 
@@ -30,17 +29,19 @@ export async function POST(request: Request) {
 
     const parsed = GenerateRequestSchema.safeParse(body);
     const options = parsed.success ? parsed.data : undefined;
-
-    const allNodes = getAllNodes();
-    const config = getEngineConfig();
-    const roll = executeSixStageRoll(allNodes, config, options);
-    const { data: prompt, provider } = await renderDrillPrompt(roll);
-    const aligned = alignDrillToClozePolarity(roll, prompt, allNodes);
+    const gated = await generateApprovedDrill(
+      options
+        ? {
+            ...options,
+            forceNaturalGateDenies: parseForceNaturalGateDenies(options.forceNaturalGateDenies),
+          }
+        : undefined
+    );
 
     return NextResponse.json({
-      roll: aligned.roll,
-      prompt: aligned.prompt,
-      llm_provider: provider,
+      roll: gated.payload.roll,
+      prompt: gated.payload.prompt,
+      llm_provider: gated.payload.llm_provider,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to generate drill.";

@@ -50,6 +50,7 @@ import {
   practiceLine2Placeholder,
   practiceLinePredictiveTextProps,
   practiceStickyGradeSummary,
+  practiceStreakAfterGradedAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
@@ -103,6 +104,9 @@ export function DrillWorkspace() {
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
+    null
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -176,6 +180,7 @@ export function DrillWorkspace() {
         "forceSubjectNodeId",
         "forceAdverbNodeId",
         "forceDeterminerMode",
+        "forceNaturalGateDenies",
       ] as const) {
         const value = params.get(key);
         if (value) forceBody[key] = value;
@@ -215,6 +220,14 @@ export function DrillWorkspace() {
         roll: aligned.roll,
         prompt: aligned.prompt,
       });
+      setQaCanonicals(
+        forceBody.forceNaturalGateDenies
+          ? {
+              line1: aligned.prompt.expected_line1_canonical,
+              line2: aligned.prompt.expected_line2_canonical,
+            }
+          : null
+      );
       pendingPromptScrollRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
@@ -329,7 +342,7 @@ export function DrillWorkspace() {
       }
       const graded = data as GradeResponse;
       setResult(graded);
-      setStreak((prev) => (graded.grade.is_correct ? prev + 1 : 0));
+      setStreak((prev) => practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to grade answer.");
     } finally {
@@ -361,7 +374,11 @@ export function DrillWorkspace() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div
+          className="flex items-center gap-2.5"
+          data-practice-streak={streak}
+          data-practice-loading={loadingExercise}
+        >
           {streak > 0 && (
             <div className="px-3 py-1.5 rounded-md bg-zinc-950 border border-emerald-500/40 text-emerald-300 font-mono text-xs">
               STREAK {streak}
@@ -395,7 +412,10 @@ export function DrillWorkspace() {
 
       {/* Main Exercise Card */}
       {loadingExercise && !drill ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-12 flex flex-col items-center justify-center text-zinc-400 gap-3">
+        <div
+          data-practice-generating
+          className="rounded-xl border border-zinc-800 bg-zinc-950 p-12 flex flex-col items-center justify-center text-zinc-400 gap-3"
+        >
           <Loader2 className="h-6 w-6 animate-spin text-white" />
           <p className="text-sm">Generating your next exercise...</p>
         </div>
@@ -453,7 +473,16 @@ export function DrillWorkspace() {
                     </span>
                   </div>
                 </div>
-                <p className="text-xl sm:text-2xl font-medium text-white leading-relaxed">
+                <p
+                  className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                  data-practice-cloze
+                  {...(qaCanonicals
+                    ? {
+                        "data-qa-canonical-line1": qaCanonicals.line1,
+                        "data-qa-canonical-line2": qaCanonicals.line2,
+                      }
+                    : {})}
+                >
                   {drill.prompt.line1_prompt}
                 </p>
                 {practicePromptGenderCaption(drill.prompt, drill.roll) && (

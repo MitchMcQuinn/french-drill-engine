@@ -20,6 +20,8 @@ import {
   practiceLinePredictiveTextProps,
   practicePassFixLabel,
   practiceStickyGradeSummary,
+  practiceStreakAfterGradedAttempt,
+  practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
@@ -52,6 +54,12 @@ describe("Practice UX chrome", () => {
     expect(props.autoCorrect).toBe("off");
     expect(props.spellCheck).toBe(false);
     expect(props.name).toBe(`fd-l1-${nonce}`);
+  });
+
+  it("counts streak only on graded attempts", () => {
+    expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
+    expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
+    expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
   });
 
   it("collapses Hint and Grammar Breakdown on Next", () => {
