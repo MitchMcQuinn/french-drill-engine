@@ -31,6 +31,7 @@ export interface DiceRollOptions {
   forceVerbNodeId?: string;
   forceNounNodeId?: string;
   forceSubjectNodeId?: string;
+  forceAdverbNodeId?: string;
   forceDeterminerMode?: "definite" | "indefinite" | "indefinite_partitive";
 }
 
@@ -330,14 +331,20 @@ export function executeSixStageRoll(
   });
 
   // Optional adverb (~40% chance if enabled)
-  const modifierAdverb =
-    enabledAdverbs.length > 0 && rng() < 0.4
-      ? weightedSample(
-          enabledAdverbs,
-          computeCandidateProbabilities(enabledAdverbs, mode, guardrails),
-          rng
-        ).item
-      : null;
+  let modifierAdverb: NodeRecord | null = null;
+  if (options?.forceAdverbNodeId) {
+    const forced = enabledAdverbs.find((adv) => adv.node_id === options.forceAdverbNodeId);
+    if (!forced) {
+      throw new Error(`Forced adverb '${options.forceAdverbNodeId}' is not enabled.`);
+    }
+    modifierAdverb = forced;
+  } else if (enabledAdverbs.length > 0 && rng() < 0.4) {
+    modifierAdverb = weightedSample(
+      enabledAdverbs,
+      computeCandidateProbabilities(enabledAdverbs, mode, guardrails),
+      rng
+    ).item;
+  }
 
   // Optional semantically compatible adjective (~30% chance)
   const nounTags = getNounMeta(complementNoun).semantic_tags;

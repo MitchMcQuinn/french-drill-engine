@@ -799,7 +799,7 @@ export const SEED_NODES: NodeRecord[] = [
   makeNode("adv_vite", "adverb", "vite", { position: "after_verb", gloss: "quickly" }),
   makeNode("adv_toujours", "adverb", "toujours", { position: "between_aux_and_pp", gloss: "always / still" }),
   makeNode("adv_hier", "adverb", "hier soir", { position: "sentence_edge", gloss: "last night" }),
-  makeNode("adv_immediatement", "adverb", "immédiatement", { position: "after_verb", gloss: "immediately" }),
+  makeNode("adv_immediatement", "adverb", "immédiatement", { position: "between_aux_and_pp", gloss: "immediately" }),
   makeNode("adv_prudemment", "adverb", "prudemment", { position: "after_verb", gloss: "carefully" }),
 
   makeNode("adj_lourd", "adjective", "lourd", { feminine: "lourde", plural_m: "lourds", plural_f: "lourdes", tags: ["#portable_object"] }),

@@ -140,11 +140,19 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         "countability",
         "partitive_ok",
         "forbids_partitive_object",
+        "position",
       ] as const) {
         if (seed.metadata[field] !== undefined && parsed[field] === undefined) {
           parsed[field] = seed.metadata[field];
           changed = true;
         }
+      }
+      if (
+        seed.node_id === "adv_immediatement" &&
+        parsed.position !== "between_aux_and_pp"
+      ) {
+        parsed.position = "between_aux_and_pp";
+        changed = true;
       }
 
       if (changed) {

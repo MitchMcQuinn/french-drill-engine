@@ -23,6 +23,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
+import { ensureAdverbPositionLocked } from "@/lib/llm/adverb-position";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 import {
   ensureSubjectGenderVisible,
@@ -132,6 +133,7 @@ export function DrillWorkspace() {
         "forceVerbNodeId",
         "forceNounNodeId",
         "forceSubjectNodeId",
+        "forceAdverbNodeId",
         "forceDeterminerMode",
       ] as const) {
         const value = params.get(key);
@@ -147,9 +149,12 @@ export function DrillWorkspace() {
         throw new Error(data.error || "Failed to generate exercise.");
       }
       const payload = data as GeneratedDrillPayload;
-      const repairedPrompt = finalizeNaturalPrompt(
-        ensureSubjectGenderVisible(
-          ensureRequiredComplementVisible(payload.prompt, payload.roll),
+      const repairedPrompt = ensureAdverbPositionLocked(
+        finalizeNaturalPrompt(
+          ensureSubjectGenderVisible(
+            ensureRequiredComplementVisible(payload.prompt, payload.roll),
+            payload.roll
+          ),
           payload.roll
         ),
         payload.roll
