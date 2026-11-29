@@ -30,6 +30,7 @@ import {
   ensureIndefiniteCodCue,
   practicePromptIndefiniteCaption,
 } from "@/lib/llm/indefinite-cod-cue";
+import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
 import {
   ensureSubjectGenderVisible,
   practicePromptGenderCaption,
@@ -172,8 +173,11 @@ export function DrillWorkspace() {
         ensureClozeVerbBlanksConsistent(
           finalizeNaturalPrompt(
             ensureIndefiniteCodCue(
-              ensureSubjectGenderVisible(
-                ensureRequiredComplementVisible(payload.prompt, payload.roll),
+              ensureLine2InstructionMatchesGrade(
+                ensureSubjectGenderVisible(
+                  ensureRequiredComplementVisible(payload.prompt, payload.roll),
+                  payload.roll
+                ),
                 payload.roll
               ),
               payload.roll
