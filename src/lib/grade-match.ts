@@ -4,6 +4,7 @@ import {
   learnerUsedArticleOfNegation,
   shouldApplyArticleOfNegation,
 } from "@/lib/engine/naturalness";
+import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { GradeOutput, RollResult } from "@/lib/types";
 
 export interface SubjectAlias {
@@ -60,8 +61,7 @@ const AUXILIARIES = new Set([
 ]);
 
 export function tokenizeFrench(text: string): string[] {
-  return text
-    .trim()
+  return stripSubjectGenderTags(text)
     .replace(/[’']/g, "'")
     .split(/\s+/)
     .map((t) => t.replace(/^[«»""]+|[«»""]+$/g, ""))

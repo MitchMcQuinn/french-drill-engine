@@ -15,6 +15,7 @@ import {
 import { generateStructuredJson, isGeminiConfigured } from "./client";
 import { applyNaturalnessCheck } from "./naturalness-filter";
 import { ensureRequiredComplementVisible } from "./visible-complement";
+import { subjectGenderCue, subjectPromptSurface } from "./visible-subject-gender";
 import { allowsPartitiveDirectObject } from "@/lib/engine/naturalness";
 
 const PROMPT_RENDER_SCHEMA: Schema = {
@@ -41,7 +42,7 @@ const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering 
 Your output must strictly obey every constraint in the rolled JSON specification:
 0. Clause polarity is mandatory and must match clause_form.code. Declarative = affirmative: NEVER insert ne / n' / pas. Negative = the cloze AND both canonicals MUST wrap the verb with ne … pas (e.g. "Vous ne ______ pas ______ dans l'hôtel."). Do not render a negative cloze for a declarative roll, and do not omit ne … pas for a negative roll.
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "arriver — Passé composé • Négative" or "arriver — Passé composé • Déclarative").
-2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas.
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ dans l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
 3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s). Apply the rolled clause_form only — do not add negation, interrogation, or imperative unless that is the rolled code. Name the complement NP if it is a specific object (e.g. « sa valise »).
 4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
 5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
@@ -443,7 +444,12 @@ export async function renderDrillPrompt(
       modifier_adjective: roll.modifier_adjective?.lemma ?? null,
       relative_or_demo_pronoun: roll.relative_or_demo_pronoun?.lemma ?? null,
       target_clitics: roll.target_clitics,
-      subject: { surface: roll.subject.lemma, metadata: roll.subject.metadata },
+      subject: {
+        surface: roll.subject.lemma,
+        prompt_surface: subjectPromptSurface(roll),
+        metadata: roll.subject.metadata,
+        gender_must_be_visible_in_line1_prompt: Boolean(subjectGenderCue(roll)),
+      },
       active_mechanics: roll.active_mechanics,
     };
 

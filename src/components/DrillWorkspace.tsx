@@ -24,6 +24,11 @@ import { getMechanicInfo } from "@/lib/mechanics";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
+import {
+  ensureSubjectGenderVisible,
+  practicePromptGenderCaption,
+  practicePromptGenderChip,
+} from "@/lib/llm/visible-subject-gender";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
 
@@ -126,6 +131,7 @@ export function DrillWorkspace() {
         "forceFrameNodeId",
         "forceVerbNodeId",
         "forceNounNodeId",
+        "forceSubjectNodeId",
         "forceDeterminerMode",
       ] as const) {
         const value = params.get(key);
@@ -142,7 +148,10 @@ export function DrillWorkspace() {
       }
       const payload = data as GeneratedDrillPayload;
       const repairedPrompt = finalizeNaturalPrompt(
-        ensureRequiredComplementVisible(payload.prompt, payload.roll),
+        ensureSubjectGenderVisible(
+          ensureRequiredComplementVisible(payload.prompt, payload.roll),
+          payload.roll
+        ),
         payload.roll
       );
       const aligned = alignDrillToClozePolarity(payload.roll, repairedPrompt);
@@ -310,13 +319,25 @@ export function DrillWorkspace() {
                     </span>
                     <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                   </div>
-                  <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                    {drill.roll.verb.lemma}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {practicePromptGenderChip(drill.prompt, drill.roll) && (
+                      <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                        {practicePromptGenderChip(drill.prompt, drill.roll)}
+                      </span>
+                    )}
+                    <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                      {drill.roll.verb.lemma}
+                    </span>
+                  </div>
                 </div>
                 <p className="text-xl sm:text-2xl font-medium text-white leading-relaxed">
                   {drill.prompt.line1_prompt}
                 </p>
+                {practicePromptGenderCaption(drill.prompt, drill.roll) && (
+                  <p className="text-sm text-zinc-400">
+                    {practicePromptGenderCaption(drill.prompt, drill.roll)}
+                  </p>
+                )}
               </div>
 
               {/* Line 2 Cue */}
