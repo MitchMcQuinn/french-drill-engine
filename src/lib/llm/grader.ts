@@ -5,6 +5,7 @@ import {
   type PromptRenderOutput,
   type RollResult,
 } from "@/lib/types";
+import { pinGradeCanonicalSentences } from "@/lib/canonical-sentences";
 import {
   analyzeDrillSubmission,
   applyMechanicalGuards,
@@ -68,7 +69,8 @@ Targeted Credit Assignment Rules (CRITICAL):
 - Put ONLY the specific failing mechanic/grammar node(s) in error_nodes (never blame every node in the sentence when only one rule failed!).
 - Put cleanly executed nodes from candidate_node_ids into mastered_nodes.
 - error_nodes and mastered_nodes must be disjoint.
-- Never put a line in error solely because the learner used the matching subject pronoun instead of the named NP.`;
+- Never put a line in error solely because the learner used the matching subject pronoun instead of the named NP.
+- canonical_correction MUST be the two canonical French sentences joined by " → ", never feedback prose. Put explanations only in feedback_summary.`;
 
 const REVIEW_SYSTEM_INSTRUCTION = `You are a senior French tutor doing a final review of an automated drill grade.
 You will receive the canonical lines, the learner's lines, a mechanical analysis, and the current grade.
@@ -80,7 +82,8 @@ Adjust the grade when needed:
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
 - Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
-- Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).`;
+- Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).
+- canonical_correction MUST be the two canonical French sentences joined by " → ", never feedback prose.`;
 
 function collectCandidateNodeIds(roll: RollResult): string[] {
   const set = new Set<string>([
@@ -295,7 +298,10 @@ export async function gradeDrillResponse(params: {
   });
 
   const applyGuards = (grade: GradeOutput) =>
-    applyMechanicalGuards(grade, analysis, candidateNodeIds, roll);
+    pinGradeCanonicalSentences(
+      applyMechanicalGuards(grade, analysis, candidateNodeIds, roll),
+      prompt
+    );
 
   if (!isGeminiConfigured()) {
     return {

@@ -13,8 +13,12 @@ import {
   getAnalyticsSummary,
   getEngineConfig,
   getNodeById,
+  recordDrillAttempt,
   updateEngineConfig,
 } from "@/db/repository";
+import { formatCanonicalSentences } from "@/lib/canonical-sentences";
+import { SEED_NODES } from "@/db/seed-data";
+import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
 
 afterAll(() => {
   for (const suffix of ["", "-wal", "-shm"]) {
@@ -93,5 +97,72 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
 
     expect(deleteNode(created.node_id)).toBe(true);
     expect(getNodeById(created.node_id)).toBeNull();
+  });
+
+  it("Analytics Canonical uses prompt sentences when the stored field is grader prose", () => {
+    const seed = (id: string) => {
+      const found = SEED_NODES.find((n) => n.node_id === id);
+      if (!found) throw new Error(`Missing seed node ${id}`);
+      return found;
+    };
+    const line1 = "Marie a sorti sa valise de la chambre.";
+    const line2 = "Elle l'a sortie de la chambre.";
+    const prompt: PromptRenderOutput = {
+      target_verb_display: "sortir",
+      line1_prompt: "Marie ______ sa valise de la chambre.",
+      line2_instruction: "Pronominalisez.",
+      context_hint: "",
+      expected_line1_canonical: line1,
+      expected_line2_canonical: line2,
+    };
+    const roll: RollResult = {
+      roll_id: "test-analytics-canonical-row",
+      mode_used: "dynamic",
+      clause_form: seed("clause_declarative"),
+      tense_mood: seed("tense_passe_compose"),
+      syntactic_frame: seed("frame_labile_transitive"),
+      verb: seed("verb_sortir"),
+      locked_auxiliary: "avoir",
+      locked_preposition: "de",
+      complement_noun: seed("noun_valise"),
+      determiner_mode: "definite",
+      determiner_surface: "sa",
+      complement_phrase: "sa valise de la chambre",
+      modifier_adverb: null,
+      modifier_adjective: null,
+      relative_or_demo_pronoun: null,
+      target_clitics: ["la"],
+      subject: seed("subj_marie"),
+      active_mechanics: ["direct_object_agreement"],
+      stage_audits: [],
+    };
+    const grade: GradeOutput = {
+      is_correct: false,
+      line1_correct: true,
+      line2_correct: false,
+      canonical_correction:
+        "Line 2 should have past participle agreement with the preceding direct object clitic 'la' (f), resulting in 'Elle l'a sortie de la chambre.'",
+      canonical_line1: line1,
+      canonical_line2: line2,
+      feedback_summary:
+        "Line 2 should have past participle agreement with the preceding direct object clitic 'la' (f).",
+      error_nodes: ["direct_object_agreement"],
+      mastered_nodes: ["verb_sortir"],
+    };
+
+    recordDrillAttempt({
+      roll,
+      prompt,
+      userLine1: line1,
+      userLine2: "Elle l'a sorti de la chambre.",
+      grade,
+    });
+
+    const row = getAnalyticsSummary().recent_attempts.find(
+      (a) => a.user_line2 === "Elle l'a sorti de la chambre."
+    );
+    expect(row).toBeDefined();
+    expect(row!.canonical_correction).toBe(formatCanonicalSentences(line1, line2));
+    expect(row!.canonical_correction).not.toMatch(/should have/);
   });
 });

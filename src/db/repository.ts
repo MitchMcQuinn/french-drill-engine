@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import { drillAttempts, engineConfig, nodes, nodeWeightHistory } from "./schema";
 import { SEED_NODES } from "./seed-data";
+import { analyticsCanonicalFromAttempt } from "@/lib/canonical-sentences";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
   EngineConfigRecord,
@@ -385,7 +386,10 @@ export function getAnalyticsSummary() {
       user_line1: a.userLine1,
       user_line2: a.userLine2,
       is_correct: Boolean(a.isCorrect),
-      canonical_correction: a.canonicalCorrection,
+      canonical_correction: analyticsCanonicalFromAttempt({
+        storedCanonical: a.canonicalCorrection,
+        promptJson: a.promptJson,
+      }),
       feedback_summary: a.feedbackSummary,
       error_nodes: JSON.parse(a.errorNodesJson) as string[],
       mastered_nodes: JSON.parse(a.masteredNodesJson) as string[],
