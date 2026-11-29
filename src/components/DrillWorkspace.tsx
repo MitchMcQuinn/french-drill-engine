@@ -45,7 +45,11 @@ import {
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
+  PRACTICE_EXERCISE_CARD_CLASS,
+  PRACTICE_EXERCISE_FADE_CLASS,
+  PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   practiceCheckGradesAnswer,
+  practiceExerciseSurface,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
   practiceLinePredictiveTextProps,
@@ -159,6 +163,7 @@ export function DrillWorkspace() {
     setLoadingExercise(true);
     setError(null);
     setResult(null);
+    setFocusedField(null);
     setUserLine1("");
     setUserLine2("");
     const chrome = resetPracticeChromeOnNext();
@@ -356,6 +361,7 @@ export function DrillWorkspace() {
   const showLine2 = shouldShowPracticeLine2(taskStep);
   const line1Placeholder = drill ? practiceLine1Placeholder(drill.prompt.line1_prompt) : "";
   const line2Placeholder = drill ? practiceLine2Placeholder(drill.prompt.line1_prompt) : "";
+  const exerciseSurface = practiceExerciseSurface(loadingExercise, Boolean(drill));
 
   return (
     <div
@@ -411,19 +417,37 @@ export function DrillWorkspace() {
       )}
 
       {/* Main Exercise Card */}
-      {loadingExercise && !drill ? (
+      {exerciseSurface === "skeleton" ? (
         <div
+          key="practice-skeleton"
           data-practice-generating
-          className="rounded-xl border border-zinc-800 bg-zinc-950 p-12 flex flex-col items-center justify-center text-zinc-400 gap-3"
+          data-practice-exercise-surface="skeleton"
+          className={PRACTICE_EXERCISE_CARD_CLASS}
         >
-          <Loader2 className="h-6 w-6 animate-spin text-white" />
-          <p className="text-sm">Generating your next exercise...</p>
+          <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 bg-black space-y-2">
+            <div className={`h-3 w-28 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
+            <div className={`h-6 w-52 sm:w-72 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
+          </div>
+          <div className="p-5 sm:p-6 space-y-6">
+            <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-3">
+              <div className={`h-3 w-40 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
+              <div className={`h-8 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
+              <div className={`h-8 w-3/4 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
+            </div>
+            <div className="flex flex-col items-center justify-center gap-2 text-zinc-400 py-2">
+              <Loader2 className="h-5 w-5 animate-spin text-white" />
+              <p className="text-sm">Generating your next exercise...</p>
+            </div>
+            <div className={`h-12 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
+          </div>
         </div>
       ) : drill ? (
         <div
+          key={drill.roll.roll_id}
           ref={promptAnchorRef}
           data-practice-task={taskStep}
-          className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden scroll-mt-20"
+          data-practice-exercise-surface="drill"
+          className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
         >
           {/* Prompt Header Strip */}
           <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-black">

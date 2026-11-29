@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   PRACTICE_ACCENT_BAR_MD_MIN_WIDTH,
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
+  PRACTICE_EXERCISE_CARD_CLASS,
+  PRACTICE_EXERCISE_FADE_CLASS,
+  PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   PRACTICE_INPUT_AUTOCAPITALIZE,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
@@ -13,6 +16,7 @@ import {
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
   practiceCheckGradesAnswer,
+  practiceExerciseSurface,
   practiceClozePlaceholder,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
@@ -238,6 +242,47 @@ describe("Practice one line at a time", () => {
     expect(src).not.toContain("Marie a descendu les valises");
     expect(src).not.toContain("Elle les a descendues");
     expect(src).toContain("shouldShowPracticeWeightChips()");
+    expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+});
+
+describe("Next Exercise transition", () => {
+  const GLOBALS = path.resolve(process.cwd(), "src/app/globals.css");
+
+  it("shows a skeleton while generate is in flight even if the previous drill is still in memory", () => {
+    expect(practiceExerciseSurface(true, true)).toBe("skeleton");
+    expect(practiceExerciseSurface(true, false)).toBe("skeleton");
+    expect(practiceExerciseSurface(false, true)).toBe("drill");
+    expect(practiceExerciseSurface(false, false)).toBe("skeleton");
+  });
+
+  it("keeps card chrome, fades the swap, and never leaves an empty hole", () => {
+    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("rounded-xl");
+    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("border-zinc-800");
+    expect(PRACTICE_EXERCISE_FADE_CLASS).toBe("practice-exercise-fade");
+    expect(PRACTICE_EXERCISE_SKELETON_PULSE_CLASS).toContain("animate-pulse");
+    const css = fs.readFileSync(GLOBALS, "utf8");
+    expect(css).toContain("@keyframes practiceFadeIn");
+    expect(css).toContain(".practice-exercise-fade");
+    expect(css).toContain("prefers-reduced-motion");
+  });
+
+  it("wires the skeleton swap into DrillWorkspace and keeps the accent bar off mobile", () => {
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("practiceExerciseSurface(loadingExercise, Boolean(drill))");
+    expect(src).toContain('data-practice-exercise-surface="skeleton"');
+    expect(src).toContain('data-practice-exercise-surface="drill"');
+    expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(src).toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
+    const skeletonBlock = src.slice(
+      src.indexOf('data-practice-exercise-surface="skeleton"'),
+      src.indexOf('data-practice-exercise-surface="drill"')
+    );
+    expect(skeletonBlock).not.toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(src).toContain("setFocusedField(null)");
+    expect(src).not.toContain("loadingExercise && !drill");
+    expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
+    expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 });
