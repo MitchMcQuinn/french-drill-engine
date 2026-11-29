@@ -21,6 +21,7 @@ import { diffFrenchWords } from "@/lib/diff";
 import { getSubjectMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
+import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
 
@@ -124,7 +125,11 @@ export function DrillWorkspace() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate exercise.");
       }
-      setDrill(data as GeneratedDrillPayload);
+      const payload = data as GeneratedDrillPayload;
+      setDrill({
+        ...payload,
+        prompt: ensureRequiredComplementVisible(payload.prompt, payload.roll),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
     } finally {
