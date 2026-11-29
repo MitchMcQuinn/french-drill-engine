@@ -21,6 +21,39 @@ export function promptScrollIntoViewOptions(): ScrollIntoViewOptions {
   return { behavior: "smooth", block: "start" };
 }
 
+/**
+ * Grammar Breakdown mounts below the grade panel. Scroll it into view when
+ * the learner opens it so the chevron does not look like a no-op on mobile.
+ */
+export function breakdownScrollIntoViewOptions(): ScrollIntoViewOptions {
+  return { behavior: "smooth", block: "start" };
+}
+
+/**
+ * After Check Answer on a short mobile drill, keep Grammar Breakdown / Check
+ * above the sticky Next footer instead of under it.
+ */
+export function gradeActionsScrollIntoViewOptions(): ScrollIntoViewOptions {
+  return { behavior: "smooth", block: "end" };
+}
+
+export type PracticePassFixLabel = "PASS" | "FIX";
+
+export function practicePassFixLabel(correct: boolean): PracticePassFixLabel {
+  return correct ? "PASS" : "FIX";
+}
+
+/** One-line L1/L2 PASS/FIX for the mobile sticky grade footer. */
+export function practiceStickyGradeSummary(grade: {
+  line1_correct: boolean;
+  line2_correct: boolean;
+}): { line1: PracticePassFixLabel; line2: PracticePassFixLabel } {
+  return {
+    line1: practicePassFixLabel(grade.line1_correct),
+    line2: practicePassFixLabel(grade.line2_correct),
+  };
+}
+
 /** Per-mount token so Chrome cannot key previous-entry history on a stable field name. */
 export function createPracticeFieldNonce(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -48,6 +81,20 @@ export function shouldShowPracticeAccentBar(params: {
   if (params.hoverNoneAndCoarsePointer) return false;
   if (params.viewportWidth < PRACTICE_ACCENT_BAR_MD_MIN_WIDTH) return false;
   return true;
+}
+
+/**
+ * After Check Answer, park Next + PASS/FIX in a mobile-only sticky footer so
+ * they are not trapped above a long diff. Desktop keeps the inline Next.
+ */
+export const PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS = "md:hidden" as const;
+
+export function shouldShowStickyGradeFooter(params: {
+  hasGradeResult: boolean;
+  viewportWidth: number;
+}): boolean {
+  if (!params.hasGradeResult) return false;
+  return params.viewportWidth < PRACTICE_ACCENT_BAR_MD_MIN_WIDTH;
 }
 
 /** Native attrs that suppress autocomplete, autocapitalize, autocorrect, and spellcheck. */

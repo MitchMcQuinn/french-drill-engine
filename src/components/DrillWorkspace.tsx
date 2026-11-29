@@ -40,8 +40,12 @@ import { formatGradeFeedback } from "@/lib/grade-match";
 import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
+  PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
+  breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
+  gradeActionsScrollIntoViewOptions,
   practiceLinePredictiveTextProps,
+  practiceStickyGradeSummary,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
 } from "@/lib/practice-ux";
@@ -77,7 +81,10 @@ export function DrillWorkspace() {
   const line1Ref = useRef<HTMLInputElement>(null);
   const line2Ref = useRef<HTMLInputElement>(null);
   const promptAnchorRef = useRef<HTMLDivElement>(null);
+  const breakdownAnchorRef = useRef<HTMLDivElement>(null);
+  const formActionsRef = useRef<HTMLDivElement>(null);
   const pendingPromptScrollRef = useRef(false);
+  const pendingBreakdownScrollRef = useRef(false);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const practiceFieldNonceRef = useRef(createPracticeFieldNonce());
 
@@ -142,6 +149,7 @@ export function DrillWorkspace() {
     const chrome = resetPracticeChromeOnNext();
     setShowHint(chrome.showHint);
     setShowBreakdown(chrome.showBreakdown);
+    pendingBreakdownScrollRef.current = false;
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -212,6 +220,36 @@ export function DrillWorkspace() {
     promptAnchorRef.current?.scrollIntoView(promptScrollIntoViewOptions());
   }, [drill]);
 
+  const toggleBreakdown = () => {
+    setShowBreakdown((open) => {
+      const next = !open;
+      if (next) pendingBreakdownScrollRef.current = true;
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!showBreakdown || !pendingBreakdownScrollRef.current) return;
+    pendingBreakdownScrollRef.current = false;
+    const node = breakdownAnchorRef.current;
+    if (!node) return;
+    requestAnimationFrame(() => {
+      node.scrollIntoView(breakdownScrollIntoViewOptions());
+    });
+  }, [showBreakdown]);
+
+  useEffect(() => {
+    if (!result) return;
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches) {
+      return;
+    }
+    const node = formActionsRef.current;
+    if (!node) return;
+    requestAnimationFrame(() => {
+      node.scrollIntoView(gradeActionsScrollIntoViewOptions());
+    });
+  }, [result]);
+
   const insertAccent = (char: string) => {
     if (!focusedField) return;
     if (blurTimeoutRef.current) {
@@ -272,9 +310,14 @@ export function DrillWorkspace() {
 
   const practiceHint = drill ? buildPracticeHint(drill.roll, drill.prompt.context_hint) : null;
   const breakdownDump = drill ? grammarBreakdownFacts(drill.roll) : null;
+  const stickyGrade = result ? practiceStickyGradeSummary(result.grade) : null;
 
   return (
-    <div className={`space-y-6 ${focusedField ? "md:pb-20" : ""}`}>
+    <div
+      className={`space-y-6 ${focusedField ? "md:pb-20" : ""} ${
+        result ? "max-md:pb-24" : ""
+      }`}
+    >
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -533,11 +576,16 @@ export function DrillWorkspace() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div
+                ref={formActionsRef}
+                className={`flex flex-wrap items-center justify-between gap-3 pt-2 ${
+                  result ? "max-md:scroll-mb-24" : ""
+                }`}
+              >
                 <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setShowBreakdown((v) => !v)}
+                    onClick={toggleBreakdown}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
                   >
                     {showBreakdown ? (
@@ -555,7 +603,7 @@ export function DrillWorkspace() {
                     <button
                       type="button"
                       onClick={loadNextExercise}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"
+                      className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"
                     >
                       Next
                       <ArrowRight className="h-4 w-4" />
@@ -734,7 +782,10 @@ export function DrillWorkspace() {
 
       {/* Collapsible Grammar Constraints Panel */}
       {drill && showBreakdown && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6 space-y-4">
+        <div
+          ref={breakdownAnchorRef}
+          className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6 space-y-4 scroll-mt-32 md:scroll-mt-20"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
@@ -808,6 +859,59 @@ export function DrillWorkspace() {
           </div>
         </div>
       )}
+
+      {/* Mobile sticky Next + PASS/FIX — stays put when the learner scrolls into diffs */}
+      {mounted &&
+        result &&
+        stickyGrade &&
+        createPortal(
+          <div
+            role="status"
+            aria-label="Grade summary and next drill"
+            data-practice-chrome="sticky-grade-footer"
+            style={{
+              bottom: `${keyboardOffset}px`,
+              paddingBottom:
+                keyboardOffset === 0
+                  ? "max(0.625rem, env(safe-area-inset-bottom))"
+                  : "0.625rem",
+            }}
+            className={`${PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS} fixed inset-x-0 z-40 border-t border-zinc-800 bg-black/95 backdrop-blur pt-2.5 px-3 sm:px-6 shadow-2xl shadow-black`}
+          >
+            <div className="mx-auto max-w-5xl flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-mono min-w-0">
+                <span
+                  className={`px-2.5 py-1 rounded border ${
+                    result.grade.line1_correct
+                      ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
+                      : "border-rose-500/40 bg-rose-950/40 text-rose-300"
+                  }`}
+                >
+                  L1: {stickyGrade.line1}
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded border ${
+                    result.grade.line2_correct
+                      ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
+                      : "border-rose-500/40 bg-rose-950/40 text-rose-300"
+                  }`}
+                >
+                  L2: {stickyGrade.line2}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={loadNextExercise}
+                disabled={loadingExercise}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                Next
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Sticky Bottom French Accents Bar — visible only while a response input is focused */}
       {mounted &&
