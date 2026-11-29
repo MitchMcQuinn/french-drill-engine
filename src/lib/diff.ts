@@ -1,6 +1,7 @@
 import {
   findSubjectSpan,
   foldAccents,
+  isAuxiliaryToken,
   isParticipleAccentMismatch,
   subjectAliasFromLemma,
   tokenizeFrench,
@@ -59,6 +60,67 @@ function collapseForDiff(
   return { keys, display };
 }
 
+const MOVEABLE_CLITICS = new Set(["y", "en"]);
+
+function foldedDiffKey(token: string): string {
+  return foldAccents(
+    token
+      .toLowerCase()
+      .replace(/[’']/g, "'")
+      .replace(/[.!?,;]+$/g, "")
+  );
+}
+
+function firstCliticIndex(keys: string[], clitic: string): number {
+  return keys.findIndex((k) => foldedDiffKey(k) === clitic);
+}
+
+/**
+ * y / en that sit on different sides of the auxiliary (or at different
+ * indices when no aux is present) must not LCS-match, or the move vanishes
+ * and only the aux substitution is painted.
+ */
+function shiftedClitics(userKeys: string[], canonicalKeys: string[]): Set<string> {
+  const shifted = new Set<string>();
+  const userAux = userKeys.findIndex((k) => isAuxiliaryToken(k));
+  const canonAux = canonicalKeys.findIndex((k) => isAuxiliaryToken(k));
+
+  for (const clitic of MOVEABLE_CLITICS) {
+    const ui = firstCliticIndex(userKeys, clitic);
+    const ci = firstCliticIndex(canonicalKeys, clitic);
+    if (ui < 0 || ci < 0) continue;
+    if (userAux >= 0 && canonAux >= 0) {
+      if (ui - userAux !== ci - canonAux) shifted.add(clitic);
+    } else if (ui !== ci) {
+      shifted.add(clitic);
+    }
+  }
+  return shifted;
+}
+
+function decorateMovedClitics(
+  keys: string[],
+  side: "user" | "canonical",
+  shifted: Set<string>
+): string[] {
+  const seen = new Set<string>();
+  let auxDecorated = false;
+  return keys.map((key) => {
+    const clitic = foldedDiffKey(key);
+    if (shifted.has(clitic) && !seen.has(clitic)) {
+      seen.add(clitic);
+      return `__CLITIC_${side}_${clitic}__`;
+    }
+    // When a clitic jumped over the auxiliary, do not let the two aux
+    // copies LCS-match either — that is the “aux-only paint” failure.
+    if (shifted.size > 0 && !auxDecorated && isAuxiliaryToken(key)) {
+      auxDecorated = true;
+      return `__AUX_${side}__`;
+    }
+    return key;
+  });
+}
+
 /**
  * Simple word-level LCS diff between user text and canonical French text
  * to highlight exact inflection, auxiliary, clitic, and agreement mismatches.
@@ -66,6 +128,9 @@ function collapseForDiff(
  * When a subject lemma/pronoun pair is provided, a named NP subject and the
  * matching subject pronoun (elles / ils / …) are treated as the same token
  * so a valid pronominalization is not marked extra/wrong.
+ *
+ * A clitic y / en that changed position is treated as a deletion plus an
+ * insertion so the move is visible instead of collapsing into an equal token.
  */
 export function diffFrenchWords(
   userText: string,
@@ -86,8 +151,9 @@ export function diffFrenchWords(
   const collapsedA = collapseForDiff(rawA, alias);
   const collapsedB = collapseForDiff(rawB, alias);
 
-  const a = collapsedA.keys;
-  const b = collapsedB.keys;
+  const shifted = shiftedClitics(collapsedA.keys, collapsedB.keys);
+  const a = decorateMovedClitics(collapsedA.keys, "user", shifted);
+  const b = decorateMovedClitics(collapsedB.keys, "canonical", shifted);
 
   const m = a.length;
   const n = b.length;

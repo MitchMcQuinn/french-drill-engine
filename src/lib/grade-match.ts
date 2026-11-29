@@ -171,7 +171,7 @@ function indexFolded(arr: string[], token: string): number {
   return arr.findIndex((t) => sameFrenchToken(t, token));
 }
 
-function isAuxiliaryToken(token: string): boolean {
+export function isAuxiliaryToken(token: string): boolean {
   const n = normToken(token);
   return AUXILIARIES.has(n) || AUXILIARIES_FOLDED.has(foldAccents(n));
 }
