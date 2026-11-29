@@ -62,13 +62,55 @@ function collapseForDiff(
 
 const MOVEABLE_CLITICS = new Set(["y", "en"]);
 
+function stripDiffNoise(s: string): string {
+  return s.toLowerCase().replace(/[’']/g, "'").replace(/[.!?,;]+$/g, "");
+}
+
 function foldedDiffKey(token: string): string {
-  return foldAccents(
-    token
-      .toLowerCase()
-      .replace(/[’']/g, "'")
-      .replace(/[.!?,;]+$/g, "")
-  );
+  return foldAccents(stripDiffNoise(token));
+}
+
+/** Fold-equal but not exact: cle vs clé, a vs à, etudiants vs étudiants. */
+function isDiacriticOnlyMismatch(left: string, right: string): boolean {
+  const l = stripDiffNoise(left);
+  const r = stripDiffNoise(right);
+  if (l === r) return false;
+  return foldAccents(l) === foldAccents(r);
+}
+
+/**
+ * LCS still aligns diacritic-only pairs so surrounding grammar stays in place.
+ * Emit removed (learner) + added (canonical) so the chips match the prose note.
+ * Collapsed subjects split into inner tokens so Les stays equal while étudiants paints.
+ */
+function paintAlignedDisplays(userDisplay: string, canonDisplay: string): DiffToken[] {
+  const userParts = tokenizeFrench(userDisplay);
+  const canonParts = tokenizeFrench(canonDisplay);
+  if (userParts.length === canonParts.length && userParts.length > 0) {
+    const out: DiffToken[] = [];
+    let compatible = true;
+    for (let k = 0; k < userParts.length; k++) {
+      const u = userParts[k] ?? "";
+      const c = canonParts[k] ?? "";
+      if (stripDiffNoise(u) === stripDiffNoise(c)) {
+        out.push({ text: u, status: "equal" });
+      } else if (isDiacriticOnlyMismatch(u, c)) {
+        out.push({ text: u, status: "removed" });
+        out.push({ text: c, status: "added" });
+      } else {
+        compatible = false;
+        break;
+      }
+    }
+    if (compatible) return out;
+  }
+  if (isDiacriticOnlyMismatch(userDisplay, canonDisplay)) {
+    return [
+      { text: userDisplay, status: "removed" },
+      { text: canonDisplay, status: "added" },
+    ];
+  }
+  return [{ text: userDisplay, status: "equal" }];
 }
 
 function firstCliticIndex(keys: string[], clitic: string): number {
@@ -131,6 +173,10 @@ function decorateMovedClitics(
  *
  * A clitic y / en that changed position is treated as a deletion plus an
  * insertion so the move is visible instead of collapsing into an equal token.
+ *
+ * Diacritic-only pairs (clé / cle, à / a) stay LCS-aligned, then paint as
+ * removed + added so the chips match the missing-accent prose. Grading still
+ * PASSes lexical accents with a note; this is display only.
  */
 export function diffFrenchWords(
   userText: string,
@@ -160,13 +206,11 @@ export function diffFrenchWords(
   const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
 
   const pastParticiple = options?.pastParticiple;
-  const normExact = (s: string) =>
-    s.toLowerCase().replace(/[’']/g, "'").replace(/[.!?,;]+$/g, "");
   const tokensMatch = (left: string, right: string) => {
     if (isParticipleAccentMismatch(left, right, pastParticiple)) {
-      return normExact(left) === normExact(right);
+      return stripDiffNoise(left) === stripDiffNoise(right);
     }
-    return foldAccents(normExact(left)) === foldAccents(normExact(right));
+    return foldAccents(stripDiffNoise(left)) === foldAccents(stripDiffNoise(right));
   };
 
   for (let i = m - 1; i >= 0; i--) {
@@ -185,7 +229,12 @@ export function diffFrenchWords(
 
   while (i < m && j < n) {
     if (tokensMatch(a[i] ?? "", b[j] ?? "")) {
-      tokens.push({ text: collapsedA.display[i] ?? b[j], status: "equal" });
+      tokens.push(
+        ...paintAlignedDisplays(
+          collapsedA.display[i] ?? a[i] ?? "",
+          collapsedB.display[j] ?? b[j] ?? ""
+        )
+      );
       i++;
       j++;
     } else if (dp[i + 1][j] >= dp[i][j + 1]) {

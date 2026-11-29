@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { describe, expect, it } from "vitest";
 import { SEED_NODES } from "@/db/seed-data";
 import { diffFrenchWords } from "@/lib/diff";
@@ -308,23 +310,57 @@ describe("Accent policy: mechanical guards vs inconsistent Gemini", () => {
   });
 });
 
-describe("Accent policy: diffs do not paint lexical diacritics", () => {
-  it("treats immediatement vs immédiatement as equal", () => {
+function statusesFor(tokens: { text: string; status: string }[], word: string) {
+  const re = new RegExp(`^${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.?$`, "i");
+  return tokens.filter((t) => re.test(t.text)).map((t) => t.status);
+}
+
+describe("Accent policy: diffs paint lexical diacritics", () => {
+  it("paints immediatement vs immédiatement as removed + added", () => {
     const tokens = diffFrenchWords(
       "Il n'en a pas sorti immediatement.",
       "Il n'en a pas sorti immédiatement.",
       { subjectLemma: "Julien", subjectPronoun: "il", pastParticiple: "sorti" }
     );
-    expect(tokens.every((t) => t.status === "equal")).toBe(true);
+    expect(statusesFor(tokens, "immediatement")).toEqual(["removed"]);
+    expect(statusesFor(tokens, "immédiatement")).toEqual(["added"]);
+    expect(tokens.filter((t) => t.status === "equal").length).toBeGreaterThan(3);
   });
 
-  it("treats bibliotheque vs bibliothèque as equal", () => {
+  it("paints bibliotheque vs bibliothèque as removed + added", () => {
     const tokens = diffFrenchWords(
       "Tu as descendu un dictionnaire lourd de la bibliotheque.",
       "Tu as descendu un dictionnaire lourd de la bibliothèque.",
       { subjectLemma: "Tu", subjectPronoun: "tu", pastParticiple: "descendu" }
     );
-    expect(tokens.every((t) => t.status === "equal")).toBe(true);
+    expect(statusesFor(tokens, "bibliotheque")).toEqual(["removed"]);
+    expect(statusesFor(tokens, "bibliothèque")).toEqual(["added"]);
+  });
+
+  it("paints the novice clé miss next to an auxiliary error", () => {
+    const tokens = diffFrenchWords(
+      "Tu es descendu une cle.",
+      "Tu as descendu une clé.",
+      { subjectLemma: "Tu", subjectPronoun: "tu", pastParticiple: "descendu" }
+    );
+    expect(statusesFor(tokens, "es")).toEqual(["removed"]);
+    expect(statusesFor(tokens, "as")).toEqual(["added"]);
+    expect(statusesFor(tokens, "cle")).toEqual(["removed"]);
+    expect(statusesFor(tokens, "clé")).toEqual(["added"]);
+    expect(statusesFor(tokens, "une")).toEqual(["equal"]);
+  });
+
+  it("paints a vs à and leaves matching words equal", () => {
+    const tokens = diffFrenchWords(
+      "Les etudiants ne sont pas arrives a la gare.",
+      "Les étudiants ne sont pas arrivés à la gare.",
+      { subjectLemma: "Les étudiants", subjectPronoun: "ils", pastParticiple: "arrivé" }
+    );
+    expect(statusesFor(tokens, "a")).toEqual(["removed"]);
+    expect(statusesFor(tokens, "à")).toEqual(["added"]);
+    expect(statusesFor(tokens, "les")).toEqual(["equal"]);
+    expect(statusesFor(tokens, "etudiants")).toEqual(["removed"]);
+    expect(statusesFor(tokens, "étudiants")).toEqual(["added"]);
   });
 
   it("still paints monté vs monte as a mismatch", () => {
@@ -339,6 +375,18 @@ describe("Accent policy: diffs do not paint lexical diacritics", () => {
     );
     const mismatched = tokens.filter((t) => t.status !== "equal").map((t) => t.text.toLowerCase());
     expect(mismatched.some((t) => t.startsWith("monte"))).toBe(true);
+  });
+
+  it("does not claim missing accents are unpainted in the diff tooltip", () => {
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
+      "utf8"
+    );
+    expect(src).not.toMatch(/Missing lexical accents are not painted/);
+    expect(src).toMatch(/including missing accents/);
+    expect(src).toMatch(/still PASS/);
+    expect(src).toContain("hidden md:block");
+    expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
   });
 });
 
