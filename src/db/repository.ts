@@ -3,6 +3,10 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import { drillAttempts, engineConfig, nodes, nodeWeightHistory } from "./schema";
 import { SEED_NODES } from "./seed-data";
+import {
+  buildAnalyticsProgress,
+  composeCoachSummary,
+} from "@/lib/analytics-insights";
 import { analyticsCanonicalFromAttempt } from "@/lib/canonical-sentences";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
@@ -329,7 +333,6 @@ export function getAnalyticsSummary() {
     .select()
     .from(drillAttempts)
     .orderBy(desc(drillAttempts.createdAt))
-    .limit(50)
     .all();
 
   const history = db
@@ -398,17 +401,45 @@ export function getAnalyticsSummary() {
     };
   });
 
+  const lemmaById: Record<string, string> = {};
+  for (const n of allNodes) lemmaById[n.node_id] = n.lemma;
+
+  const mechanics = bottlenecks.filter((b) => b.category === "mechanic");
+  const progress = buildAnalyticsProgress({
+    attempts: attempts.map((a) => ({
+      created_at: a.createdAt,
+      is_correct: Boolean(a.isCorrect),
+      error_nodes: JSON.parse(a.errorNodesJson) as string[],
+    })),
+    mechanics,
+    lemmaById,
+  });
+
+  const trackedNodes = allNodes.filter((n) => n.stats.attempts > 0).length;
+  const ai_summary = composeCoachSummary({
+    attempts: totalAttempts,
+    correct: totalCorrect,
+    accuracy_pct: accuracy,
+    tracked_nodes: trackedNodes,
+    total_nodes: allNodes.length,
+    progress,
+    mechanics,
+  });
+
   return {
     config: getEngineConfig(),
     totals: {
       attempts: totalAttempts,
       correct: totalCorrect,
       accuracy_pct: accuracy,
-      tracked_nodes: allNodes.filter((n) => n.stats.attempts > 0).length,
+      tracked_nodes: trackedNodes,
       total_nodes: allNodes.length,
     },
     bottlenecks: bottlenecks.slice(0, 20),
-    mechanics: bottlenecks.filter((b) => b.category === "mechanic"),
+    mechanics,
     recent_attempts: recentAttempts,
+    progress,
+    ai_summary,
+    ai_summary_source: "heuristic" as const,
   };
 }

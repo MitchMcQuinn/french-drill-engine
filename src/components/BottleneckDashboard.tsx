@@ -7,10 +7,13 @@ import {
   CheckCircle2,
   Flame,
   Loader2,
+  Sparkles,
   Target,
   TrendingUp,
 } from "lucide-react";
+import { AnalyticsProgressCharts } from "@/components/AnalyticsProgressCharts";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import type { AnalyticsProgress, CoachSummary } from "@/lib/analytics-insights";
 
 interface WeightPoint {
   dynamic_weight: number;
@@ -66,18 +69,44 @@ interface AnalyticsPayload {
   bottlenecks: BottleneckItem[];
   mechanics: BottleneckItem[];
   recent_attempts: RecentAttempt[];
+  progress: AnalyticsProgress;
+  ai_summary: CoachSummary;
+  ai_summary_source: "heuristic" | "gemini";
 }
 
 export function BottleneckDashboard() {
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [coach, setCoach] = useState<CoachSummary | null>(null);
+  const [coachSource, setCoachSource] = useState<"heuristic" | "gemini">("heuristic");
 
   useEffect(() => {
     fetch("/api/analytics")
       .then((res) => res.json())
-      .then((payload) => setData(payload as AnalyticsPayload))
+      .then((payload) => {
+        const next = payload as AnalyticsPayload;
+        setData(next);
+        setCoach(next.ai_summary);
+        setCoachSource(next.ai_summary_source ?? "heuristic");
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!data) return;
+    let cancelled = false;
+    fetch("/api/analytics/coach")
+      .then((res) => res.json())
+      .then((payload: { ai_summary?: CoachSummary; ai_summary_source?: "heuristic" | "gemini" }) => {
+        if (cancelled || !payload?.ai_summary) return;
+        setCoach(payload.ai_summary);
+        if (payload.ai_summary_source) setCoachSource(payload.ai_summary_source);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
 
   if (loading || !data) {
     return (
@@ -98,6 +127,31 @@ export function BottleneckDashboard() {
           Tracks active grammatical blind spots, adaptive priority spikes, and error-rate decay over time.
         </p>
       </div>
+
+      {coach && (
+        <section
+          aria-label="AI snapshot of current practice"
+          className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+              <span>AI snapshot</span>
+              <InfoTooltip text="A short reading of your current state from graded history and bottleneck weights. Gemini rewrites it when configured; otherwise the same stats are summarized locally." />
+            </div>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-600">
+              {coachSource === "gemini" ? "Gemini" : "Local"}
+            </span>
+          </div>
+          <h2 className="text-lg font-semibold text-white leading-snug">{coach.headline}</h2>
+          <p className="text-sm text-zinc-300 leading-relaxed">{coach.body}</p>
+          {coach.focus && (
+            <div className="text-xs font-mono text-zinc-400">
+              Focus: <span className="text-white">{coach.focus}</span>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* KPI Strip */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -121,14 +175,14 @@ export function BottleneckDashboard() {
           <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-zinc-400">
             <span className="inline-flex items-center gap-1">
               Accuracy
-              <InfoTooltip text="Percentage of recent exercises where both Line 1 conjugation and Line 2 pronoun transformation passed." />
+              <InfoTooltip text="Percentage of graded exercises where both Line 1 conjugation and Line 2 pronoun transformation passed." />
             </span>
             <Target className="h-4 w-4 text-zinc-500" />
           </div>
           <div className="text-3xl font-semibold font-mono text-white mt-2">
             {data.totals.accuracy_pct}%
           </div>
-          <div className="text-xs text-zinc-500 mt-1">Recent graded attempts</div>
+          <div className="text-xs text-zinc-500 mt-1">All graded attempts</div>
         </div>
 
         <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5">
@@ -165,6 +219,8 @@ export function BottleneckDashboard() {
           </div>
         </div>
       </div>
+
+      <AnalyticsProgressCharts progress={data.progress} />
 
       {/* Mechanical Bottlenecks Grid */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6 space-y-4">

@@ -94,6 +94,11 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
 
     const summary = getAnalyticsSummary();
     expect(summary.mechanics.length).toBeGreaterThanOrEqual(10);
+    expect(summary.ai_summary.headline.length).toBeGreaterThan(0);
+    expect(summary.ai_summary.body.length).toBeGreaterThan(0);
+    expect(Array.isArray(summary.progress.rolling_accuracy)).toBe(true);
+    expect(Array.isArray(summary.progress.daily)).toBe(true);
+    expect(Array.isArray(summary.progress.weight_trajectories)).toBe(true);
 
     expect(deleteNode(created.node_id)).toBe(true);
     expect(getNodeById(created.node_id)).toBeNull();
@@ -164,5 +169,9 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(row).toBeDefined();
     expect(row!.canonical_correction).toBe(formatCanonicalSentences(line1, line2));
     expect(row!.canonical_correction).not.toMatch(/should have/);
+
+    const after = getAnalyticsSummary();
+    expect(after.progress.rolling_accuracy.length).toBeGreaterThan(0);
+    expect(after.ai_summary.body).toMatch(/graded drill/);
   });
 });
