@@ -27,6 +27,10 @@ import { ensureAdverbPositionLocked } from "@/lib/llm/adverb-position";
 import { ensureClozeVerbBlanksConsistent } from "@/lib/llm/cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 import {
+  ensureIndefiniteCodCue,
+  practicePromptIndefiniteCaption,
+} from "@/lib/llm/indefinite-cod-cue";
+import {
   ensureSubjectGenderVisible,
   practicePromptGenderCaption,
   practicePromptGenderChip,
@@ -166,8 +170,11 @@ export function DrillWorkspace() {
       const repairedPrompt = ensureAdverbPositionLocked(
         ensureClozeVerbBlanksConsistent(
           finalizeNaturalPrompt(
-            ensureSubjectGenderVisible(
-              ensureRequiredComplementVisible(payload.prompt, payload.roll),
+            ensureIndefiniteCodCue(
+              ensureSubjectGenderVisible(
+                ensureRequiredComplementVisible(payload.prompt, payload.roll),
+                payload.roll
+              ),
               payload.roll
             ),
             payload.roll
@@ -387,6 +394,11 @@ export function DrillWorkspace() {
                   <p className="text-sm sm:text-base text-zinc-100">
                     {drill.prompt.line2_instruction}
                   </p>
+                  {practicePromptIndefiniteCaption(drill.roll) && (
+                    <p className="text-sm text-zinc-400">
+                      {practicePromptIndefiniteCaption(drill.roll)}
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -592,7 +604,8 @@ export function DrillWorkspace() {
                 <p className="text-sm text-zinc-300 mt-1">
                   {formatGradeFeedback(
                     result.grade.feedback_summary,
-                    drill?.roll.locked_auxiliary
+                    drill?.roll.locked_auxiliary,
+                    drill?.roll
                   )}
                 </p>
               </div>

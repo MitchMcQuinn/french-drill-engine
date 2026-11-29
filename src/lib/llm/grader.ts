@@ -60,6 +60,7 @@ Fuzzy Multi-Answer Validation Rules:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
+  * Indefinite un/une CODs (une clé, un dictionnaire) are DIRECT objects, not prepositional objects. Line 2 uses en (not le/la). Accept keeping the numeral after en ("Tu en as descendu une"). If the learner used la/l', explain "indefinite un/une → en" — never write "prepositional object".
   * Required elisions (l', s', d', n', m', t') apply only to the auxiliary that is actually required. Write them with a plain apostrophe (n'a, l'a). Never backslash-escape apostrophes in any field (n'a, not n\\'a). If locked_auxiliary is être, do NOT tell the learner to write n'a or n'ont — "ne sont" does not elide, and "ne ont" is the wrong auxiliary (sont), not a missing elision. Only mention n'a / n'ont when the required auxiliary is avoir. Only mention n'est when the required form is est. Never put elision_liaison in error_nodes for eliding the wrong auxiliary.
   * Accents that change a past participle / conjugation (monté vs monte, arrivé vs arrive) ARE conjugation errors and fail the line. Other missing diacritics do not.
   * Word order relative to the canonical, especially adverb vs past participle: if canonical has "ont immédiatement monté", then "ont monté immédiatement" is NOT fully correct. Do not mark the line as pass.
@@ -79,6 +80,7 @@ You will receive the canonical lines, the learner's lines, a mechanical analysis
 Adjust the grade when needed:
 - If the learner used a grammatically correct subject pronoun (elles, ils, elle, il, …) in place of the named NP subject, that substitution is acceptable. Do not fail a line for that reason alone, and do not describe it as an extra/wrong word.
 - After ne … pas, de/d' is the correct article of negation for rolled des/du/de la. "n'a pas sorti de cartons" is right; do not require "des cartons" and do not blame the noun node.
+- Indefinite un/une is a COD. Never call une clé a prepositional object. Line 2 wants en; "Tu en as descendu une" is complete and correct. Using la is a mapping miss — say "indefinite un/une → en".
 - Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS both lines for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
@@ -201,7 +203,7 @@ function fallbackGrade(params: {
     canonical_correction: `${prompt.expected_line1_canonical}  →  ${prompt.expected_line2_canonical}`,
     canonical_line1: prompt.expected_line1_canonical,
     canonical_line2: prompt.expected_line2_canonical,
-    feedback_summary: buildMechanicalFeedback(analysis),
+    feedback_summary: buildMechanicalFeedback(analysis, roll),
     error_nodes: errorList,
     mastered_nodes: masteredList,
   });
