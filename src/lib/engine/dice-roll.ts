@@ -30,6 +30,7 @@ export interface DiceRollOptions {
   forceFrameNodeId?: string;
   forceVerbNodeId?: string;
   forceNounNodeId?: string;
+  forceSubjectNodeId?: string;
   forceDeterminerMode?: "definite" | "indefinite" | "indefinite_partitive";
 }
 
@@ -402,9 +403,22 @@ export function executeSixStageRoll(
     throw new Error(`No compatible subjects enabled for clause form '${clauseForm.lemma}'.`);
   }
 
-  const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, mode, guardrails);
-  const sampledSubject = weightedSample(subjectPrune.survivors, subjectProbs, rng);
-  const subject = sampledSubject.item;
+  let subject: NodeRecord;
+  let subjectProb = 1;
+  if (options?.forceSubjectNodeId) {
+    const forced = subjectPrune.survivors.find((s) => s.node_id === options.forceSubjectNodeId);
+    if (!forced) {
+      throw new Error(
+        `Forced subject '${options.forceSubjectNodeId}' is incompatible with clause form '${clauseForm.lemma}'.`
+      );
+    }
+    subject = forced;
+  } else {
+    const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, mode, guardrails);
+    const sampledSubject = weightedSample(subjectPrune.survivors, subjectProbs, rng);
+    subject = sampledSubject.item;
+    subjectProb = sampledSubject.probability;
+  }
   const subjMeta = getSubjectMeta(subject);
 
   stageAudits.push({
@@ -414,7 +428,7 @@ export function executeSixStageRoll(
     selected_label: `${subject.lemma} [${subjMeta.gender}/${subjMeta.number}, ${subjMeta.pronoun}]`,
     candidate_count: subjectPrune.survivors.length,
     pruned_reasons: subjectPrune.prunedReasons,
-    effective_probability: Number((sampledSubject.probability * 100).toFixed(1)),
+    effective_probability: Number((subjectProb * 100).toFixed(1)),
   });
 
   // =========================================================================

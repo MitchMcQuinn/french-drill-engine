@@ -12,6 +12,7 @@ const GenerateRequestSchema = z
     forceFrameNodeId: z.string().optional(),
     forceVerbNodeId: z.string().optional(),
     forceNounNodeId: z.string().optional(),
+    forceSubjectNodeId: z.string().optional(),
     forceDeterminerMode: z.enum(["definite", "indefinite", "indefinite_partitive"]).optional(),
   })
   .optional();
