@@ -86,6 +86,14 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
         if (roll.complement_noun?.lemma === "dictionnaire") {
           expect(roll.complement_phrase).not.toBe("du dictionnaire");
         }
+        // After ne … pas, rolled des/du/de la never stay as the COD article.
+        if (
+          clauseCode === "negative" &&
+          !roll.locked_preposition &&
+          (roll.determiner_mode === "indefinite" || roll.determiner_mode === "indefinite_partitive")
+        ) {
+          expect(roll.complement_phrase).not.toMatch(/^(des|du|de la|de l['’])\b/);
+        }
       }
     }
   });

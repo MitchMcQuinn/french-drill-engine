@@ -44,6 +44,7 @@ const SYSTEM_INSTRUCTION = `You repair French drill sentences so they sound like
 Hard rules:
 - Keep the rolled complement_phrase VERBATIM as the direct object NP. Never rewrite "un dictionnaire" / "le dictionnaire" as partitive "du dictionnaire".
 - Countable direct objects take un/une or le/la/l'/les, never partitive du/de la/de l'. "descendre du dictionnaire" is unnatural (it reads as "come down from the dictionary"). Attested: "descendre un dictionnaire" / "descendre le dictionnaire".
+- After ne … pas, indefinite/partitive objects use de/d' ("de cartons", "de fromage", "d'architecture"). Never keep des/du/de la under pas. Do not rewrite locative PPs such as "de l'escalier".
 - Line 2 clitics MUST match target_clitics (le/la/l'/les for definite objects; en for un/une/du/des). Do not force "en" onto a definite object.
 - You MAY keep a locative PP (de la bibliothèque, dans la cave) AFTER the object NP.
 - Do not invent a new object noun. Do not blank the object.

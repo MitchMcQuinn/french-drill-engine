@@ -4,7 +4,7 @@ import type {
   RollResult,
   SyntacticFrameMetadata,
 } from "@/lib/types";
-import { getFrameCode, getNounMeta, getVerbMeta } from "./constraints";
+import { getClauseCode, getFrameCode, getNounMeta, getVerbMeta } from "./constraints";
 
 export type TransitiveDeterminerMode = "definite" | "indefinite" | "indefinite_partitive";
 
@@ -22,6 +22,8 @@ const COUNTABLE_TAGS = new Set([
 const MASS_HINT_TAGS = new Set(["#food", "#abstract", "#topic"]);
 
 const PARTITIVE_ARTICLE_RE = /^(du|de la|de l['’])$/i;
+const BARE_INDEFINITE_ARTICLE_RE = /^(des|du|de la|de l['’])$/i;
+const NEGATED_ARTICLE_RE = /^(de|d['’])$/i;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -107,8 +109,78 @@ export function isPartitiveArticle(article: string): boolean {
   return PARTITIVE_ARTICLE_RE.test(article.trim());
 }
 
+function normalizeArticleKey(article: string): string {
+  return article.trim().toLowerCase().replace(/’/g, "'");
+}
+
+export function isBareIndefiniteArticle(article: string): boolean {
+  return BARE_INDEFINITE_ARTICLE_RE.test(normalizeArticleKey(article));
+}
+
+export function isNegatedArticle(article: string): boolean {
+  return NEGATED_ARTICLE_RE.test(normalizeArticleKey(article));
+}
+
+export function articleOfNegationForNoun(noun: NodeRecord): string {
+  return getNounMeta(noun).elision ? "d'" : "de";
+}
+
+export function negatedIndefinitePhrase(noun: NodeRecord): string {
+  const article = articleOfNegationForNoun(noun);
+  return article.endsWith("'") ? `${article}${noun.lemma}` : `${article} ${noun.lemma}`;
+}
+
+/**
+ * After ne … pas, a transitive indefinite/partitive COD surfaces as de/d'
+ * (des cartons → de cartons, du fromage → de fromage, de l'architecture → d'architecture).
+ * Locative PPs (de l'escalier) are left alone.
+ */
+export function shouldApplyArticleOfNegation(roll: RollResult): boolean {
+  if (getClauseCode(roll.clause_form) !== "negative") return false;
+  if (roll.locked_preposition) return false;
+  const frameCode = getFrameCode(roll.syntactic_frame);
+  if (frameCode !== "labile_transitive" && frameCode !== "standard_transitive") return false;
+  return roll.determiner_mode === "indefinite" || roll.determiner_mode === "indefinite_partitive";
+}
+
+export function replaceObjectNp(text: string, noun: NodeRecord, replacement: string): string {
+  return text.replace(objectNpPattern(noun), replacement);
+}
+
+/**
+ * Canonical des/du/de la/de l' after pas is rewritten to de/d' so a learner
+ * who used the textbook form still matches. The learner's own des is left
+ * intact so copying the weaker form does not get a free pass against a de canonical.
+ */
+export function coerceNegatedObjectArticle(
+  text: string,
+  noun: NodeRecord | null | undefined,
+  role: "user" | "canonical"
+): string {
+  if (!noun) return text;
+  const article = extractObjectArticle(text, noun);
+  if (!article) return text;
+  const key = normalizeArticleKey(article);
+  if (role === "canonical" && BARE_INDEFINITE_ARTICLE_RE.test(key)) {
+    return replaceObjectNp(text, noun, negatedIndefinitePhrase(noun));
+  }
+  if (role === "user" && NEGATED_ARTICLE_RE.test(key)) {
+    return replaceObjectNp(text, noun, negatedIndefinitePhrase(noun));
+  }
+  return text;
+}
+
+export function learnerUsedArticleOfNegation(
+  text: string,
+  noun: NodeRecord | null | undefined
+): boolean {
+  if (!noun) return false;
+  const article = extractObjectArticle(text, noun);
+  return Boolean(article && isNegatedArticle(article));
+}
+
 const OBJECT_NP_ARTICLE =
-  "(du|des|de la|de l['’]|un|une|le|la|les|l['’]|ce|cet|cette|ces|son|sa|ses|mon|ma|mes|ton|ta|tes)";
+  "(du|des|de la|de l['’]|d['’]|de|un|une|le|la|les|l['’]|ce|cet|cette|ces|son|sa|ses|mon|ma|mes|ton|ta|tes)";
 
 export function objectNpPattern(noun: NodeRecord): RegExp {
   const lemma = escapeRegExp(noun.lemma);
@@ -177,6 +249,18 @@ export function evaluatePromptNaturalness(
     }
   }
 
+  if (shouldApplyArticleOfNegation(roll)) {
+    for (const text of [prompt.line1_prompt, prompt.expected_line1_canonical]) {
+      const article = extractObjectArticle(text, noun);
+      if (article && isBareIndefiniteArticle(article)) {
+        issues.push({
+          code: "des_under_pas",
+          detail: `«${article} ${noun.lemma}» after negation in "${text}"`,
+        });
+      }
+    }
+  }
+
   const line2 = prompt.expected_line2_canonical.toLowerCase();
   const usesEn = /\bn'en\b/.test(line2) || /\ben\s+(ont|a|as|ai|avons|avez|avait|avaient|avais|aviez|avions)\b/.test(line2);
   const wantsDefiniteClitic = roll.target_clitics.some((c) => c === "le" || c === "la" || c === "les");
@@ -188,10 +272,6 @@ export function evaluatePromptNaturalness(
   }
 
   return issues;
-}
-
-function replaceObjectNp(text: string, noun: NodeRecord, replacement: string): string {
-  return text.replace(objectNpPattern(noun), replacement);
 }
 
 function replaceObjectClitic(text: string, clitic: string): string {
@@ -241,6 +321,25 @@ export function repairPromptNaturalness(
     expected_line1_canonical: rewriteIfPartitive(next.expected_line1_canonical),
     line2_instruction: rewriteIfPartitive(next.line2_instruction),
   };
+
+  if (shouldApplyArticleOfNegation(roll)) {
+    const rolledArticle = extractObjectArticle(phrase, noun);
+    const negatedPhrase =
+      rolledArticle && isNegatedArticle(rolledArticle) ? phrase : negatedIndefinitePhrase(noun);
+    const rewriteDesUnderPas = (text: string): string => {
+      const article = extractObjectArticle(text, noun);
+      if (article && isBareIndefiniteArticle(article)) {
+        return replaceObjectNp(text, noun, negatedPhrase);
+      }
+      return text;
+    };
+    next = {
+      ...next,
+      line1_prompt: rewriteDesUnderPas(next.line1_prompt),
+      expected_line1_canonical: rewriteDesUnderPas(next.expected_line1_canonical),
+      line2_instruction: rewriteDesUnderPas(next.line2_instruction),
+    };
+  }
 
   const clitic = roll.target_clitics.find((c) => c === "le" || c === "la" || c === "les");
   if (roll.determiner_mode === "definite" && clitic) {
