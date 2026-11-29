@@ -4,6 +4,7 @@ import {
   learnerUsedArticleOfNegation,
   shouldApplyArticleOfNegation,
 } from "@/lib/engine/naturalness";
+import { unescapeGraderApostrophes } from "@/lib/grader-text";
 import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { GradeOutput, RollResult } from "@/lib/types";
 
@@ -580,6 +581,6 @@ export function applyMechanicalGuards(
     line2_correct: line2Correct,
     error_nodes: errorList,
     mastered_nodes: masteredList,
-    feedback_summary: feedback,
+    feedback_summary: unescapeGraderApostrophes(feedback),
   };
 }

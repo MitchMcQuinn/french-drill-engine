@@ -6,6 +6,7 @@ import {
   type RollResult,
 } from "@/lib/types";
 import { pinGradeCanonicalSentences } from "@/lib/canonical-sentences";
+import { unescapeGradeOutput } from "@/lib/grader-text";
 import {
   analyzeDrillSubmission,
   applyMechanicalGuards,
@@ -59,7 +60,7 @@ Fuzzy Multi-Answer Validation Rules:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
-  * Required elisions (l', s', d', n', m', t').
+  * Required elisions (l', s', d', n', m', t'). Write them with a plain apostrophe (n'a, l'a). Never backslash-escape apostrophes in any field (n'a, not n\\'a).
   * Accents that change a past participle / conjugation (monté vs monte, arrivé vs arrive) ARE conjugation errors and fail the line. Other missing diacritics do not.
   * Word order relative to the canonical, especially adverb vs past participle: if canonical has "ont immédiatement monté", then "ont monté immédiatement" is NOT fully correct. Do not mark the line as pass.
 
@@ -81,6 +82,7 @@ Adjust the grade when needed:
 - Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS both lines for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
+- Write French elisions with a plain apostrophe (n'a, l'a, d'escalier). Never backslash-escape apostrophes in feedback_summary or canonical sentences.
 - Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
 - Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).
 - canonical_correction MUST be the two canonical French sentences joined by " → ", never feedback prose.`;
@@ -298,9 +300,11 @@ export async function gradeDrillResponse(params: {
   });
 
   const applyGuards = (grade: GradeOutput) =>
-    pinGradeCanonicalSentences(
-      applyMechanicalGuards(grade, analysis, candidateNodeIds, roll),
-      prompt
+    unescapeGradeOutput(
+      pinGradeCanonicalSentences(
+        applyMechanicalGuards(grade, analysis, candidateNodeIds, roll),
+        prompt
+      )
     );
 
   if (!isGeminiConfigured()) {
