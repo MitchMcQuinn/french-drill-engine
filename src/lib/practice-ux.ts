@@ -33,6 +33,23 @@ export function practiceLineFieldName(line: 1 | 2, nonce: string): string {
   return `fd-l${line}-${nonce}`;
 }
 
+/** Tailwind classes that keep the Practice accent bar off phones (md+ hover pointers only). */
+export const PRACTICE_ACCENT_BAR_VISIBILITY_CLASS =
+  "hidden md:block [@media(hover:none)_and_(pointer:coarse)]:hidden!" as const;
+
+/** Tailwind `md` breakpoint: never show the accent bar at 390 or any sub-md width. */
+export const PRACTICE_ACCENT_BAR_MD_MIN_WIDTH = 768;
+
+/** The accent bar is desktop-only. Mobile keyboards already type accents. */
+export function shouldShowPracticeAccentBar(params: {
+  viewportWidth: number;
+  hoverNoneAndCoarsePointer: boolean;
+}): boolean {
+  if (params.hoverNoneAndCoarsePointer) return false;
+  if (params.viewportWidth < PRACTICE_ACCENT_BAR_MD_MIN_WIDTH) return false;
+  return true;
+}
+
 /** Native attrs that suppress autocomplete, autocapitalize, autocorrect, and spellcheck. */
 export function practiceLinePredictiveTextProps(line: 1 | 2, nonce: string) {
   return {

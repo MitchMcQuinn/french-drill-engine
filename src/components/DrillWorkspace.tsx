@@ -33,6 +33,7 @@ import {
 } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
 import {
+  PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
   createPracticeFieldNonce,
   practiceLinePredictiveTextProps,
@@ -806,7 +807,7 @@ export function DrillWorkspace() {
                   ? "max(0.625rem, env(safe-area-inset-bottom))"
                   : "0.625rem",
             }}
-            className="hidden md:block [@media(hover:none)_and_(pointer:coarse)]:hidden! fixed inset-x-0 z-40 border-t border-zinc-800 bg-black/95 backdrop-blur pt-2.5 px-3 sm:px-6 shadow-2xl shadow-black"
+            className={`${PRACTICE_ACCENT_BAR_VISIBILITY_CLASS} hidden md:block [@media(hover:none)_and_(pointer:coarse)]:hidden! fixed inset-x-0 z-40 border-t border-zinc-800 bg-black/95 backdrop-blur pt-2.5 px-3 sm:px-6 shadow-2xl shadow-black`}
           >
             <div className="mx-auto max-w-5xl flex items-center gap-2">
               <div className="hidden sm:inline-flex items-center gap-1.5 shrink-0 pr-2 border-r border-zinc-800">
