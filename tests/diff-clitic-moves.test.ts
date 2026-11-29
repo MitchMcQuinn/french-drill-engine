@@ -84,9 +84,9 @@ describe("Grade diffs show y/en clitic moves", () => {
 });
 
 describe("Grade diffs do not strike a correct Les", () => {
-  it("keeps Les étudiants equal despite a missing accent and does not duplicate the subject", () => {
-    // Novice-test drill 4 Line 1: correct Les was struck because collapse
-    // failed on etudiants vs étudiants and LCS then replaced the whole NP.
+  it("paints etudiants vs étudiants without striking Les or duplicating the NP", () => {
+    // Collapse used to fail on etudiants vs étudiants and LCS replaced the whole NP,
+    // striking a correct Les. Inner-token paint keeps Les equal and shows the accent.
     const tokens = diffFrenchWords(
       "Les etudiants ne sont pas sortis l'ordinateur de la salle de classe.",
       "Les étudiants n'ont pas sorti l'ordinateur de la salle de classe.",
@@ -102,7 +102,13 @@ describe("Grade diffs do not strike a correct Les", () => {
       )
     ).toBe(false);
 
-    const subject = tokens.find((t) => /les/i.test(t.text) && /etudiants/i.test(t.text));
-    expect(subject?.status).toBe("equal");
+    const les = tokens.find((t) => /^les$/i.test(t.text));
+    expect(les?.status).toBe("equal");
+    expect(
+      tokens.some((t) => t.status === "removed" && /^etudiants\.?$/i.test(t.text))
+    ).toBe(true);
+    expect(
+      tokens.some((t) => t.status === "added" && /^étudiants\.?$/i.test(t.text))
+    ).toBe(true);
   });
 });

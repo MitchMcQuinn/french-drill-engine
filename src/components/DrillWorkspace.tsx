@@ -639,7 +639,7 @@ export function DrillWorkspace() {
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                 <span>Line 1 Diff</span>
-                <InfoTooltip text="Red strikethrough marks words that differed from the reference answer; green highlights the expected canonical form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents are not painted here; they are noted in the feedback." />
+                <InfoTooltip text="Red strikethrough marks words that differed from the reference, including missing accents (cle vs clé, a vs à). Green is the expected form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents still PASS the line with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
                 {diffFrenchWords(userLine1, result.grade.canonical_line1, {
@@ -671,7 +671,7 @@ export function DrillWorkspace() {
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                 <span>Line 2 Diff</span>
-                <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference. A clitic (y / en) that changed position is shown as removed from the old slot and inserted in the expected slot. Missing lexical accents are not painted here; they are noted in the feedback." />
+                <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference. A clitic (y / en) that changed position is shown as removed from the old slot and inserted in the expected slot. Missing accents are painted the same way; they still PASS with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
                 {diffFrenchWords(userLine2, result.grade.canonical_line2, {
