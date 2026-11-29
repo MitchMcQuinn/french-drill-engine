@@ -134,7 +134,13 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
       }
 
       let changed = false;
-      for (const field of ["example", "description"] as const) {
+      for (const field of [
+        "example",
+        "description",
+        "countability",
+        "partitive_ok",
+        "forbids_partitive_object",
+      ] as const) {
         if (seed.metadata[field] !== undefined && parsed[field] === undefined) {
           parsed[field] = seed.metadata[field];
           changed = true;

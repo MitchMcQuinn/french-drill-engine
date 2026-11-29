@@ -21,6 +21,7 @@ import { diffFrenchWords } from "@/lib/diff";
 import { getSubjectMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
+import { finalizeNaturalPrompt } from "@/lib/engine/naturalness";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
@@ -116,10 +117,23 @@ export function DrillWorkspace() {
     setShowHint(false);
 
     try {
+      const params = new URLSearchParams(window.location.search);
+      const forceBody: Record<string, string> = {};
+      for (const key of [
+        "forceClauseNodeId",
+        "forceTenseNodeId",
+        "forceFrameNodeId",
+        "forceVerbNodeId",
+        "forceNounNodeId",
+        "forceDeterminerMode",
+      ] as const) {
+        const value = params.get(key);
+        if (value) forceBody[key] = value;
+      }
       const res = await fetch("/api/drill/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(forceBody),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -128,7 +142,10 @@ export function DrillWorkspace() {
       const payload = data as GeneratedDrillPayload;
       setDrill({
         ...payload,
-        prompt: ensureRequiredComplementVisible(payload.prompt, payload.roll),
+        prompt: finalizeNaturalPrompt(
+          ensureRequiredComplementVisible(payload.prompt, payload.roll),
+          payload.roll
+        ),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");

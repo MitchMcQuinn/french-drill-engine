@@ -204,6 +204,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "descendu",
     elision: false,
     gloss: "to go down / to take down",
+    forbids_partitive_object: true,
   }, { static_weight: 75 }),
   makeNode("verb_monter", "verb", "monter", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -215,6 +216,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "monté",
     elision: false,
     gloss: "to go up / to carry up",
+    forbids_partitive_object: true,
   }, { static_weight: 75 }),
   makeNode("verb_sortir", "verb", "sortir", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -226,6 +228,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "sorti",
     elision: false,
     gloss: "to go out / to take out",
+    forbids_partitive_object: true,
   }, { static_weight: 75 }),
   makeNode("verb_rentrer", "verb", "rentrer", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -237,6 +240,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "rentré",
     elision: false,
     gloss: "to return home / to bring inside",
+    forbids_partitive_object: true,
   }, { static_weight: 70 }),
   makeNode("verb_passer", "verb", "passer", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -248,6 +252,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "passé",
     elision: false,
     gloss: "to pass by / to spend (time) or hand over",
+    forbids_partitive_object: true,
   }, { static_weight: 70 }),
   makeNode("verb_retourner", "verb", "retourner", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -259,6 +264,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "retourné",
     elision: false,
     gloss: "to return / to flip over",
+    forbids_partitive_object: true,
   }, { static_weight: 65 }),
   makeNode("verb_entrer", "verb", "entrer", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -270,6 +276,7 @@ export const SEED_NODES: NodeRecord[] = [
     past_participle: "entré",
     elision: true,
     gloss: "to enter / to input (data)",
+    forbids_partitive_object: true,
   }, { static_weight: 60 }),
 
   // --- Reflexive + Preposition Verbs (high-friction clitic clusters) ---
@@ -467,6 +474,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "valises",
     semantic_tags: ["#portable_object"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "suitcase",
   }),
   makeNode("noun_cartons", "noun", "cartons", {
@@ -475,6 +484,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "cartons",
     semantic_tags: ["#portable_object"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "cardboard boxes",
   }),
   makeNode("noun_poubelles", "noun", "poubelles", {
@@ -483,6 +494,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "poubelles",
     semantic_tags: ["#portable_object"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "trash cans",
   }),
   makeNode("noun_ordinateur", "noun", "ordinateur", {
@@ -491,6 +504,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: true,
     plural_form: "ordinateurs",
     semantic_tags: ["#portable_object", "#tool"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "computer",
   }),
   makeNode("noun_cle", "noun", "clé", {
@@ -499,6 +514,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "clés",
     semantic_tags: ["#portable_object", "#tool"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "key",
   }),
   makeNode("noun_lettres", "noun", "lettres", {
@@ -507,6 +524,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "lettres",
     semantic_tags: ["#portable_object"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "letters",
   }),
   makeNode("noun_escalier", "noun", "escalier", {
@@ -515,6 +534,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: true,
     plural_form: "escaliers",
     semantic_tags: ["#stairs_path", "#location"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "staircase",
   }),
   makeNode("noun_marches", "noun", "marches", {
@@ -523,6 +544,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "marches",
     semantic_tags: ["#stairs_path"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "steps",
   }),
   makeNode("noun_cave", "noun", "cave", {
@@ -531,6 +554,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "caves",
     semantic_tags: ["#location"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "cellar / basement",
   }),
   makeNode("noun_gare", "noun", "gare", {
@@ -539,6 +564,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "gares",
     semantic_tags: ["#location"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "train station",
   }),
   makeNode("noun_bibliotheque", "noun", "bibliothèque", {
@@ -547,6 +574,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "bibliothèques",
     semantic_tags: ["#location"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "library",
   }),
   makeNode("noun_hotel", "noun", "hôtel", {
@@ -555,6 +584,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: true,
     plural_form: "hôtels",
     semantic_tags: ["#location"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "hotel (h muet)",
   }),
   makeNode("noun_voiture", "noun", "voiture", {
@@ -563,6 +594,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "voitures",
     semantic_tags: ["#vehicle"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "car",
   }),
   makeNode("noun_velo", "noun", "vélo", {
@@ -571,6 +604,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "vélos",
     semantic_tags: ["#vehicle", "#portable_object"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "bicycle",
   }),
   makeNode("noun_chien", "noun", "chien", {
@@ -579,6 +614,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "chiens",
     semantic_tags: ["#pet"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "dog",
   }),
   makeNode("noun_tarte", "noun", "tarte", {
@@ -587,6 +624,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "tartes",
     semantic_tags: ["#food"],
+    countability: "countable",
+    partitive_ok: true,
     gloss: "tart / pie",
   }),
   makeNode("noun_crepes", "noun", "crêpes", {
@@ -595,6 +634,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "crêpes",
     semantic_tags: ["#food"],
+    countability: "countable",
+    partitive_ok: true,
     gloss: "crêpes",
   }),
   makeNode("noun_fromage", "noun", "fromage", {
@@ -603,6 +644,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "fromages",
     semantic_tags: ["#food"],
+    countability: "mass",
+    partitive_ok: true,
     gloss: "cheese",
   }),
   makeNode("noun_reunion", "noun", "réunion", {
@@ -611,6 +654,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "réunions",
     semantic_tags: ["#event"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "meeting",
   }),
   makeNode("noun_vacances", "noun", "vacances", {
@@ -619,6 +664,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "vacances",
     semantic_tags: ["#event"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "vacation",
   }),
   makeNode("noun_politique", "noun", "politique", {
@@ -627,6 +674,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "politiques",
     semantic_tags: ["#topic", "#abstract"],
+    countability: "mass",
+    partitive_ok: true,
     gloss: "politics",
   }),
   makeNode("noun_architecture", "noun", "architecture", {
@@ -635,6 +684,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: true,
     plural_form: "architectures",
     semantic_tags: ["#topic", "#abstract"],
+    countability: "mass",
+    partitive_ok: true,
     gloss: "architecture",
   }),
   makeNode("noun_erreur", "noun", "erreur", {
@@ -643,6 +694,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: true,
     plural_form: "erreurs",
     semantic_tags: ["#abstract"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "mistake",
   }),
   makeNode("noun_bruit", "noun", "bruit", {
@@ -651,6 +704,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "bruits",
     semantic_tags: ["#abstract"],
+    countability: "mass",
+    partitive_ok: true,
     gloss: "noise",
   }),
   makeNode("noun_dictionnaire", "noun", "dictionnaire", {
@@ -659,6 +714,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "dictionnaires",
     semantic_tags: ["#tool", "#portable_object"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "dictionary",
   }),
   makeNode("noun_proposition", "noun", "proposition", {
@@ -667,6 +724,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     plural_form: "propositions",
     semantic_tags: ["#abstract", "#topic"],
+    countability: "countable",
+    partitive_ok: false,
     gloss: "proposal",
   }),
 

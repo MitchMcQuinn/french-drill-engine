@@ -77,6 +77,16 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
           expect(nounTags.some((t) => required.includes(t))).toBe(true);
         }
       }
+
+      // Invariant 5: countable labile-transitive CODs never take partitive du/de la
+      if (
+        (frameCode === "labile_transitive" || frameCode === "standard_transitive") &&
+        roll.complement_phrase
+      ) {
+        if (roll.complement_noun?.lemma === "dictionnaire") {
+          expect(roll.complement_phrase).not.toBe("du dictionnaire");
+        }
+      }
     }
   });
 

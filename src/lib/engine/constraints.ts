@@ -34,6 +34,7 @@ export function getVerbMeta(node: NodeRecord): VerbMetadata {
     past_participle: m.past_participle,
     elision: Boolean(m.elision),
     gloss: m.gloss,
+    forbids_partitive_object: Boolean(m.forbids_partitive_object),
   };
 }
 
@@ -46,6 +47,8 @@ export function getNounMeta(node: NodeRecord): NounMetadata {
     semantic_tags: Array.isArray(m.semantic_tags) ? m.semantic_tags : [],
     plural_form: m.plural_form,
     gloss: m.gloss,
+    countability: m.countability === "mass" ? "mass" : m.countability === "countable" ? "countable" : undefined,
+    partitive_ok: typeof m.partitive_ok === "boolean" ? m.partitive_ok : undefined,
   };
 }
 
@@ -264,7 +267,7 @@ export function pruneSubjectsForClause(
 export function formatFrenchComplement(params: {
   noun: NodeRecord;
   preposition: string | null;
-  determinerMode: "definite" | "indefinite_partitive" | "none";
+  determinerMode: "definite" | "indefinite" | "indefinite_partitive" | "none";
   determinerNode?: NodeRecord | null;
 }): { determinerSurface: string | null; complementPhrase: string } {
   const meta = getNounMeta(params.noun);
@@ -281,7 +284,15 @@ export function formatFrenchComplement(params: {
   const detMeta = params.determinerNode?.metadata as Partial<DeterminerMetadata> | undefined;
 
   let article: string;
-  if (params.determinerMode === "indefinite_partitive") {
+  if (params.determinerMode === "indefinite") {
+    if (meta.number === "pl") {
+      article = "des";
+    } else if (meta.gender === "F") {
+      article = "une";
+    } else {
+      article = "un";
+    }
+  } else if (params.determinerMode === "indefinite_partitive") {
     if (meta.number === "pl") {
       article = "des";
     } else if (meta.elision) {
@@ -346,7 +357,7 @@ export function formatFrenchComplement(params: {
 export function computeTargetClitics(params: {
   frameCode: SyntacticFrameMetadata["code"];
   preposition: string | null;
-  determinerMode: "definite" | "indefinite_partitive" | "none";
+  determinerMode: "definite" | "indefinite" | "indefinite_partitive" | "none";
   noun: NodeRecord | null;
 }): string[] {
   const { frameCode, preposition, determinerMode, noun } = params;
@@ -360,7 +371,7 @@ export function computeTargetClitics(params: {
   }
 
   if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
-    if (determinerMode === "indefinite_partitive") {
+    if (determinerMode === "indefinite_partitive" || determinerMode === "indefinite") {
       clitics.push("en");
     } else if (noun) {
       const m = getNounMeta(noun);

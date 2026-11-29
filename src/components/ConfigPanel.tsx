@@ -30,7 +30,7 @@ const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }
   {
     key: "determiner",
     label: "Determiners",
-    tip: "Balances definite articles (le/la/les → triggers past participle agreement) against partitive/indefinite articles (du/de la/des → triggers 'en' with no agreement).",
+    tip: "Balances definite articles (le/la/les → past participle agreement) against en-triggering articles. Countable objects get un/une (descendre un dictionnaire); mass/food may get partitive du/de la (acheter du fromage).",
   },
   {
     key: "subject",
