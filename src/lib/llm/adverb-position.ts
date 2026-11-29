@@ -3,6 +3,7 @@ import {
   getTenseCode,
   getVerbMeta,
 } from "@/lib/engine/constraints";
+import { line1ClozeBlankPattern } from "@/lib/llm/cloze-verb-blanks";
 import { normalizeFrenchSurface } from "@/lib/llm/visible-complement";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
 
@@ -164,6 +165,13 @@ function lockClozeAdverb(text: string, lemma: string): string {
   return insertAdverbBetweenBlanks(removeAdverbLemma(text, lemma), lemma);
 }
 
+function lockAuxOnlyClozeAdverb(text: string, lemma: string, basePp: string): string {
+  const stripped = removeAdverbLemma(text, lemma);
+  const placed = insertAdverbBeforeParticiple(stripped, lemma, basePp);
+  if (placed !== stripped) return placed;
+  return insertAdverbBetweenBlanks(stripped, lemma);
+}
+
 function lockCanonicalAdverb(text: string, lemma: string, basePp: string): string {
   return insertAdverbBeforeParticiple(removeAdverbLemma(text, lemma), lemma, basePp);
 }
@@ -182,9 +190,12 @@ export function ensureAdverbPositionLocked(
   }
   const lemma = roll.modifier_adverb.lemma.trim();
   const basePp = getVerbMeta(roll.verb).past_participle ?? "";
+  const auxOnly = line1ClozeBlankPattern(roll) === "aux_only";
   return {
     ...prompt,
-    line1_prompt: lockClozeAdverb(prompt.line1_prompt, lemma),
+    line1_prompt: auxOnly
+      ? lockAuxOnlyClozeAdverb(prompt.line1_prompt, lemma, basePp)
+      : lockClozeAdverb(prompt.line1_prompt, lemma),
     expected_line1_canonical: lockCanonicalAdverb(
       prompt.expected_line1_canonical,
       lemma,

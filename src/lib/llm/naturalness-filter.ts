@@ -10,6 +10,7 @@ import {
 } from "@/lib/engine/naturalness";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
 import { ensureAdverbPositionLocked } from "./adverb-position";
+import { ensureClozeVerbBlanksConsistent } from "./cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { ensureSubjectGenderVisible } from "./visible-subject-gender";
 
@@ -79,8 +80,11 @@ export function applyMechanicalNaturalness(
   roll: RollResult
 ): PromptRenderOutput {
   return ensureAdverbPositionLocked(
-    finalizeNaturalPrompt(
-      ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+    ensureClozeVerbBlanksConsistent(
+      finalizeNaturalPrompt(
+        ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+        roll
+      ),
       roll
     ),
     roll

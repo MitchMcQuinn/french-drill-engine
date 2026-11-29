@@ -162,8 +162,9 @@ describe("Lock adverb between cloze blanks", () => {
 
   it("mechanical naturalness also repairs de/des and then locks the adverb", () => {
     const repaired = applyMechanicalNaturalness(screenshotPrompt(), screenshotRoll());
-    expect(repaired.line1_prompt).toBe("Julien n'a ______ pas immédiatement ______ de cartons.");
+    expect(repaired.line1_prompt).toBe("Julien ne ______ pas immédiatement sorti de cartons.");
     expect(repaired.line1_prompt).not.toMatch(/\bdes cartons\b/);
+    expect(repaired.line1_prompt).not.toMatch(/n['’]a/i);
     expect(repaired.expected_line1_canonical).toBe(
       "Julien n'a pas immédiatement sorti de cartons."
     );
@@ -204,7 +205,8 @@ describe("Fallback renderer + forced adverb roll", () => {
     try {
       const { data, provider } = await renderDrillPrompt(roll);
       expect(provider).toBe("fallback");
-      expect(clozeHasAdverbBetweenBlanks(data.line1_prompt, "immédiatement")).toBe(true);
+      expect(data.line1_prompt.toLowerCase()).toMatch(/pas\s+immédiatement\s+sorti/);
+      expect(data.line1_prompt).not.toMatch(/n['’]a/i);
       expect(data.line1_prompt).not.toMatch(/cartons\s+immédiatement/i);
       expect(data.expected_line1_canonical.toLowerCase()).toMatch(
         /pas\s+immédiatement\s+sorti/
