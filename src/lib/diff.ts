@@ -1,5 +1,7 @@
 import {
   findSubjectSpan,
+  foldAccents,
+  isParticipleAccentMismatch,
   subjectAliasFromLemma,
   tokenizeFrench,
   type SubjectAlias,
@@ -17,6 +19,7 @@ export interface DiffOptions {
   subjectPronoun?: string;
   complementNoun?: NodeRecord | null;
   articleOfNegation?: boolean;
+  pastParticiple?: string;
 }
 
 const SUBJECT_PLACEHOLDER = "__SUBJ__";
@@ -90,12 +93,19 @@ export function diffFrenchWords(
   const n = b.length;
   const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
 
-  const norm = (s: string) =>
+  const pastParticiple = options?.pastParticiple;
+  const normExact = (s: string) =>
     s.toLowerCase().replace(/[’']/g, "'").replace(/[.!?,;]+$/g, "");
+  const tokensMatch = (left: string, right: string) => {
+    if (isParticipleAccentMismatch(left, right, pastParticiple)) {
+      return normExact(left) === normExact(right);
+    }
+    return foldAccents(normExact(left)) === foldAccents(normExact(right));
+  };
 
   for (let i = m - 1; i >= 0; i--) {
     for (let j = n - 1; j >= 0; j--) {
-      if (norm(a[i]) === norm(b[j])) {
+      if (tokensMatch(a[i] ?? "", b[j] ?? "")) {
         dp[i][j] = 1 + dp[i + 1][j + 1];
       } else {
         dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
@@ -108,7 +118,7 @@ export function diffFrenchWords(
   let j = 0;
 
   while (i < m && j < n) {
-    if (norm(a[i]) === norm(b[j])) {
+    if (tokensMatch(a[i] ?? "", b[j] ?? "")) {
       tokens.push({ text: collapsedA.display[i] ?? b[j], status: "equal" });
       i++;
       j++;
