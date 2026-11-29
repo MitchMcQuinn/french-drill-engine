@@ -26,15 +26,26 @@ export interface LineMatch {
   participleAccentMismatch: boolean;
 }
 
+export interface AuxiliaryElisionAnalysis {
+  requiredFamily: "avoir" | "être";
+  /** Learner wrote ne + the required vowel-starting auxiliary (ne a, ne est). */
+  missingRequiredElision: boolean;
+  /** Surfaces such as n'a / n'est that belong to the required auxiliary. */
+  requiredElidedForms: string[];
+  /** Learner used the other auxiliary family (ont on an être drill). */
+  usedWrongAuxiliaryFamily: boolean;
+}
+
 export interface MechanicalAnalysis {
   alias: SubjectAlias;
   line1: LineMatch;
   line2: LineMatch;
   line1Correct: boolean;
   line2Correct: boolean;
+  elision: AuxiliaryElisionAnalysis;
 }
 
-const AUXILIARIES = new Set([
+const AVOIR_AUX = [
   "ai",
   "as",
   "a",
@@ -46,6 +57,10 @@ const AUXILIARIES = new Set([
   "avions",
   "aviez",
   "avaient",
+  "avoir",
+] as const;
+
+const ETRE_AUX = [
   "suis",
   "es",
   "est",
@@ -57,9 +72,12 @@ const AUXILIARIES = new Set([
   "étions",
   "étiez",
   "étaient",
-  "avoir",
   "être",
-]);
+] as const;
+
+const AUXILIARIES = new Set<string>([...AVOIR_AUX, ...ETRE_AUX]);
+const AVOIR_AUX_SET = new Set<string>(AVOIR_AUX);
+const ETRE_AUX_SET = new Set<string>(ETRE_AUX);
 
 export function tokenizeFrench(text: string): string[] {
   return stripSubjectGenderTags(text)
@@ -175,6 +193,247 @@ function indexFolded(arr: string[], token: string): number {
 export function isAuxiliaryToken(token: string): boolean {
   const n = normToken(token);
   return AUXILIARIES.has(n) || AUXILIARIES_FOLDED.has(foldAccents(n));
+}
+
+export function requiredAuxiliaryFamily(
+  locked: string | null | undefined
+): "avoir" | "être" {
+  return foldAccents(locked ?? "") === "avoir" ? "avoir" : "être";
+}
+
+function auxiliaryFamilyOfForm(form: string): "avoir" | "être" | null {
+  const n = normToken(form);
+  const folded = foldAccents(n);
+  for (const candidate of AVOIR_AUX) {
+    if (candidate === n || foldAccents(candidate) === folded) return "avoir";
+  }
+  for (const candidate of ETRE_AUX) {
+    if (candidate === n || foldAccents(candidate) === folded) return "être";
+  }
+  if (AVOIR_AUX_SET.has(n) || AVOIR_AUX_SET.has(folded)) return "avoir";
+  if (ETRE_AUX_SET.has(n) || ETRE_AUX_SET.has(folded)) return "être";
+  return null;
+}
+
+function canonicalAuxForm(form: string): string {
+  const n = normToken(form);
+  const folded = foldAccents(n);
+  for (const candidate of [...AVOIR_AUX, ...ETRE_AUX]) {
+    if (candidate === n || foldAccents(candidate) === folded) return candidate;
+  }
+  return n;
+}
+
+function needsNeElision(form: string): boolean {
+  return /^[aeiouyh]/i.test(foldAccents(canonicalAuxForm(form)));
+}
+
+function splitAuxToken(token: string): { form: string; elidedNe: boolean } | null {
+  const n = normToken(token);
+  if (n === "à") return null;
+  const elided = n.match(/^n'(.+)$/i);
+  if (elided && isAuxiliaryToken(elided[1] ?? "")) {
+    return { form: canonicalAuxForm(elided[1] ?? ""), elidedNe: true };
+  }
+  if (isAuxiliaryToken(n)) return { form: canonicalAuxForm(n), elidedNe: false };
+  return null;
+}
+
+interface AuxiliaryUse {
+  form: string;
+  family: "avoir" | "être";
+  neElision: "elided" | "unelided" | "none";
+}
+
+function collectAuxiliaryUses(text: string): AuxiliaryUse[] {
+  const tokens = tokenizeFrench(text);
+  const hits: AuxiliaryUse[] = [];
+  for (let i = 0; i < tokens.length; ) {
+    const qWidth = estCeQueWidth(tokens, i);
+    if (qWidth > 0) {
+      i += qWidth;
+      continue;
+    }
+    const current = normToken(tokens[i] ?? "");
+    if (current === "ne") {
+      const next = splitAuxToken(tokens[i + 1] ?? "");
+      if (next && !next.elidedNe) {
+        const family = auxiliaryFamilyOfForm(next.form);
+        if (family) {
+          hits.push({
+            form: next.form,
+            family,
+            neElision: "unelided",
+          });
+          i += 2;
+          continue;
+        }
+      }
+    }
+    const aux = splitAuxToken(tokens[i] ?? "");
+    if (aux) {
+      const family = auxiliaryFamilyOfForm(aux.form);
+      if (family) {
+        hits.push({
+          form: aux.form,
+          family,
+          neElision: aux.elidedNe ? "elided" : "none",
+        });
+      }
+    }
+    i += 1;
+  }
+  return hits;
+}
+
+export function analyzeAuxiliaryElision(params: {
+  lockedAuxiliary: string;
+  userLine1: string;
+  userLine2: string;
+}): AuxiliaryElisionAnalysis {
+  const requiredFamily = requiredAuxiliaryFamily(params.lockedAuxiliary);
+  const hits = [
+    ...collectAuxiliaryUses(params.userLine1),
+    ...collectAuxiliaryUses(params.userLine2),
+  ];
+  const usedWrongAuxiliaryFamily = hits.some((h) => h.family !== requiredFamily);
+  const missing = hits.filter(
+    (h) =>
+      h.family === requiredFamily && h.neElision === "unelided" && needsNeElision(h.form)
+  );
+  const requiredElidedForms = Array.from(
+    new Set(missing.map((h) => `n'${h.form}`))
+  );
+  return {
+    requiredFamily,
+    missingRequiredElision: requiredElidedForms.length > 0,
+    requiredElidedForms,
+    usedWrongAuxiliaryFamily,
+  };
+}
+
+function oppositeFamily(family: "avoir" | "être"): "avoir" | "être" {
+  return family === "avoir" ? "être" : "avoir";
+}
+
+function familyAuxForms(family: "avoir" | "être"): readonly string[] {
+  return family === "avoir" ? AVOIR_AUX : ETRE_AUX;
+}
+
+function elisionSurfacesForFamily(family: "avoir" | "être"): string[] {
+  const surfaces: string[] = [];
+  for (const form of familyAuxForms(family)) {
+    if (!needsNeElision(form)) continue;
+    surfaces.push(`n'${form}`);
+    surfaces.push(`ne ${form}`);
+  }
+  return surfaces;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeFeedbackText(text: string): string {
+  return unescapeGraderApostrophes(text).replace(/[’‘‛`]/g, "'");
+}
+
+function containsElisionSurface(text: string, surface: string): boolean {
+  const haystack = foldAccents(normalizeFeedbackText(text)).toLowerCase();
+  const needle = foldAccents(surface).toLowerCase();
+  const pattern = new RegExp(
+    `(^|[^a-z0-9àâäéèêëïîôùûüç])${escapeRegExp(needle)}(?![a-z0-9àâäéèêëïîôùûüç])`,
+    "i"
+  );
+  return pattern.test(haystack);
+}
+
+export function feedbackMentionsWrongAuxiliaryElision(
+  feedback: string,
+  lockedAuxiliary: string
+): boolean {
+  const forbidden = elisionSurfacesForFamily(
+    oppositeFamily(requiredAuxiliaryFamily(lockedAuxiliary))
+  );
+  return forbidden.some((surface) => containsElisionSurface(feedback, surface));
+}
+
+function tidyFeedback(text: string): string {
+  return text
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s+,/g, ",")
+    .replace(/,\s*,/g, ",")
+    .replace(/,\s*\./g, ".")
+    .replace(/\s+\./g, ".")
+    .replace(/\.\s*\./g, ".")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+(?:and|et)\s+\./gi, ".")
+    .replace(/^\s*,\s*/, "")
+    .trim();
+}
+
+/**
+ * Drop n'ont / ne ont (etc.) when the required auxiliary is the other family.
+ * Canonical être (ne sont) must not tell the learner to write n'ont.
+ */
+export function stripWrongAuxiliaryElisionAdvice(
+  feedback: string,
+  lockedAuxiliary: string
+): string {
+  const required = requiredAuxiliaryFamily(lockedAuxiliary);
+  const forbidden = elisionSurfacesForFamily(oppositeFamily(required));
+  let out = normalizeFeedbackText(feedback);
+  if (!forbidden.some((surface) => containsElisionSurface(out, surface))) {
+    return tidyFeedback(out);
+  }
+
+  const hasForbidden = (chunk: string) =>
+    forbidden.some((surface) => containsElisionSurface(chunk, surface));
+
+  out = out.replace(/\([^()]{0,120}\)/g, (paren) => (hasForbidden(paren) ? "" : paren));
+
+  out = out.replace(
+    /(?:(?:\s*,)?\s*(?:and|et|along with|ainsi que)\s+)?(?:the\s+|l['']|la\s+)?(?:proper|required|needed|correct)?\s*(?:elision|élision)s?\s*\([^)]*\)/gi,
+    (match) => (hasForbidden(match) ? "" : match)
+  );
+
+  out = out.replace(
+    /missing elision in [''][^'']+['']\s*(?:\([^)]*\))?/gi,
+    (match) => (hasForbidden(match) ? "" : match)
+  );
+
+  out = out.replace(
+    /(?:elision|élision)\s+(?:manquante|requise)?\s*\([^)]*\)/gi,
+    (match) => (hasForbidden(match) ? "" : match)
+  );
+
+  out = out.replace(
+    /(?:\s*,)?\s*(?:and|et|along with|ainsi que)\s+(?:the\s+|l['']|la\s+)?(?:proper|required|needed|correct)?\s*(?:elision|élision)s?\b(?!\s*\()/gi,
+    ""
+  );
+
+  for (const surface of forbidden) {
+    const escaped = escapeRegExp(surface);
+    out = out.replace(
+      new RegExp(`${escaped}\\s*(?:au lieu de|instead of|not)\\s*ne\\s+[\\w'àâäéèêëïîôùûüç]+`, "gi"),
+      ""
+    );
+    out = out.replace(
+      new RegExp(`\\bne\\s+[\\w'àâäéèêëïîôùûüç]+\\s*(?:au lieu de|instead of)\\s*${escaped}`, "gi"),
+      ""
+    );
+  }
+
+  return tidyFeedback(out);
+}
+
+export function formatGradeFeedback(
+  summary: string,
+  lockedAuxiliary?: string | null
+): string {
+  const plain = unescapeGraderApostrophes(summary);
+  if (!lockedAuxiliary) return plain;
+  return stripWrongAuxiliaryElisionAdvice(plain, lockedAuxiliary);
 }
 
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
@@ -402,6 +661,11 @@ export function analyzeDrillSubmission(params: {
     allowPartial: false,
     ...articleOpts,
   });
+  const elision = analyzeAuxiliaryElision({
+    lockedAuxiliary: params.roll.locked_auxiliary,
+    userLine1: params.userLine1,
+    userLine2: params.userLine2,
+  });
 
   return {
     alias,
@@ -409,6 +673,7 @@ export function analyzeDrillSubmission(params: {
     line2,
     line1Correct: line1.equivalent && !line1.orderMismatch,
     line2Correct: line2.equivalent && !line2.orderMismatch,
+    elision,
   };
 }
 
@@ -424,7 +689,7 @@ export function appendAccentNote(feedback: string, analysis: MechanicalAnalysis)
 }
 
 export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
-  const { alias, line1, line2, line1Correct, line2Correct } = analysis;
+  const { alias, line1, line2, line1Correct, line2Correct, elision } = analysis;
   const pronounNote = line1.subjectPronounAccepted || line2.subjectPronounAccepted
     ? `« ${capitalize(alias.pronoun)} » is a valid subject pronoun for « ${alias.namedSurface} ».`
     : null;
@@ -469,6 +734,16 @@ export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
     parts.push(`${orderLines[0]} word order is not quite right. ${orderNote}`);
   }
 
+  if (
+    elision.missingRequiredElision &&
+    elision.requiredElidedForms.length > 0 &&
+    !elision.usedWrongAuxiliaryFamily
+  ) {
+    const form = elision.requiredElidedForms[0] ?? "";
+    const unelided = form.replace(/^n'/i, "ne ");
+    parts.push(`Elide the required auxiliary: « ${form} », not « ${unelided} ».`);
+  }
+
   if (accentNote) parts.push(accentNote);
 
   return parts.join(" ");
@@ -485,6 +760,7 @@ function capitalize(str: string): string {
  * - adverb/participle (or other same-token) reorder cannot pass a line
  * - missing lexical accents cannot by themselves fail a line (note only)
  * - é vs e on the rolled past participle cannot pass a line
+ * - elision feedback / elision_liaison only for the required auxiliary
  */
 export function applyMechanicalGuards(
   grade: GradeOutput,
@@ -532,6 +808,13 @@ export function applyMechanicalGuards(
     errorNodes.delete(nounId);
   }
 
+  if (
+    analysis.elision.usedWrongAuxiliaryFamily &&
+    !analysis.elision.missingRequiredElision
+  ) {
+    errorNodes.delete("elision_liaison");
+  }
+
   if (!isCorrect && errorNodes.size === 0) {
     errorNodes.add(roll.active_mechanics[0] ?? roll.verb.node_id);
   }
@@ -572,6 +855,18 @@ export function applyMechanicalGuards(
     });
   } else {
     feedback = appendAccentNote(feedback, analysis);
+  }
+
+  feedback = stripWrongAuxiliaryElisionAdvice(feedback, roll.locked_auxiliary);
+  if (
+    !feedback.trim() ||
+    feedbackMentionsWrongAuxiliaryElision(feedback, roll.locked_auxiliary)
+  ) {
+    feedback = buildMechanicalFeedback({
+      ...analysis,
+      line1Correct,
+      line2Correct,
+    });
   }
 
   return {
