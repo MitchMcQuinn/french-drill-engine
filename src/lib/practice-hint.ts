@@ -1,5 +1,5 @@
-import { getFrameCode } from "@/lib/engine/constraints";
-import { getMechanicInfo } from "@/lib/mechanics";
+import { getClauseCode, getFrameCode } from "@/lib/engine/constraints";
+import { getMechanicInfo, type MechanicInfo } from "@/lib/mechanics";
 import type { RollResult } from "@/lib/types";
 
 export interface PracticeHintView {
@@ -18,15 +18,18 @@ export interface GrammarBreakdownFacts {
   mechanics: string[];
 }
 
+/** Whole-token en / y / être — the Line 2 clitic and Line 1 auxiliary answers. */
+const HINT_ANSWER_TOKEN = /(?<!\p{L})(en|y|être|etre)(?!\p{L})/iu;
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
- * Learner-facing mapping for the Hint panel.
- * Names the mechanic (partitive → en) without dumping this drill's target_clitics list.
+ * Instructor mapping for Grammar Breakdown. May name en / y.
+ * Hint uses {@link hintMechanicLabel} instead so it does not print the answer.
  */
-export function hintMechanicLabel(
+export function breakdownMechanicLabel(
   roll: Pick<RollResult, "determiner_mode" | "locked_preposition" | "syntactic_frame">
 ): string {
   const frameCode = getFrameCode(roll.syntactic_frame);
@@ -47,8 +50,138 @@ export function hintMechanicLabel(
 }
 
 /**
- * Strip phrases that print this drill's target clitic as the answer.
- * Mapping labels such as "partitive → en" are kept.
+ * Learner-facing mapping for the Hint panel.
+ * Names the mechanic without printing en, y, or être.
+ */
+export function hintMechanicLabel(
+  roll: Pick<RollResult, "determiner_mode" | "locked_preposition" | "syntactic_frame">
+): string {
+  const frameCode = getFrameCode(roll.syntactic_frame);
+
+  if (frameCode === "reflexive_preposition") {
+    return roll.locked_preposition === "de"
+      ? "de + thing → quantity pronoun"
+      : "à/dans/sur + non-human → location pronoun";
+  }
+
+  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+    if (roll.determiner_mode === "indefinite_partitive") return "partitive → quantity pronoun";
+    if (roll.determiner_mode === "indefinite") return "indefinite un/une → quantity pronoun";
+    return "definite COD → preceding object pronoun";
+  }
+
+  if (roll.locked_preposition === "de") return "de + place → source locative pronoun";
+  if (roll.locked_preposition) return "à/dans/sur + place → location pronoun";
+  return "pronoun transformation";
+}
+
+/** Teach auxiliary choice without naming être / avoir. */
+export function hintAuxiliaryLabel(
+  roll: Pick<RollResult, "locked_auxiliary" | "syntactic_frame" | "clause_form">
+): string {
+  const clauseCode = getClauseCode(roll.clause_form);
+  if (clauseCode === "passive") {
+    return "passive — agree the past participle with the promoted subject";
+  }
+
+  const frameCode = getFrameCode(roll.syntactic_frame);
+  switch (frameCode) {
+    case "labile_intransitive":
+    case "standard_intransitive":
+      return "intransitive motion — agree the past participle with the subject";
+    case "labile_transitive":
+    case "standard_transitive":
+      return "transitive — participle agrees only with a preceding direct object";
+    case "reflexive_preposition":
+      return "pronominal — agree with the subject unless the participle is invariable";
+    default:
+      return "compound-tense auxiliary — choose from the verb's valency";
+  }
+}
+
+/** Strip parenthetical être / avoir from frame lemmas for Hint. */
+export function hintFrameLabel(lemma: string): string {
+  return lemma.replace(/\s*\((?:être|etre|avoir)\)/gi, "").trim();
+}
+
+/** Learner-facing mechanic blurbs — catalog copy still names en / y / être for instructors. */
+const LEARNER_MECHANIC_COPY: Record<string, MechanicInfo> = {
+  aux_eviction: {
+    title: "Auxiliary Eviction (motion vs object)",
+    description:
+      "A labile motion verb takes a different auxiliary when it has a direct object.",
+  },
+  en_no_agreement: {
+    title: "Invariable Participle (quantity replacement)",
+    description:
+      "Keeping the past participle invariable when a partitive or indefinite object is replaced.",
+  },
+  prep_pronoun_mismatch: {
+    title: "Preposition-to-Pronoun Mapping",
+    description:
+      "Replace à/dans/sur + non-human with the location pronoun, de + thing with the quantity pronoun, and à + person with lui/leur.",
+  },
+  clitic_order: {
+    title: "Clitic Cluster Order",
+    description:
+      "Order stacked pronouns before the verb or auxiliary (reflexive, then objects, then location/quantity).",
+  },
+  elision_liaison: {
+    title: "Elision & Contraction",
+    description: "Elide pronouns or articles before vowels and h muet (l', s', d', n').",
+  },
+  passive_agreement: {
+    title: "Passive Voice Agreement",
+    description:
+      "Conjugate the passive auxiliary in the target tense and agree the past participle with the passive subject.",
+  },
+};
+
+export function learnerMechanicInfo(id: string): MechanicInfo {
+  const override = LEARNER_MECHANIC_COPY[id];
+  const raw = override ?? getMechanicInfo(id);
+  return {
+    title: redactHintAnswerTokens(raw.title),
+    description: redactHintAnswerTokens(raw.description),
+  };
+}
+
+export function hintLeaksEnYEtre(text: string): boolean {
+  return HINT_ANSWER_TOKEN.test(text);
+}
+
+export function practiceHintLearnerText(hint: PracticeHintView): string {
+  return [
+    hint.auxiliary,
+    hint.frame,
+    hint.mechanic,
+    ...hint.mechanics.flatMap((m) => [m.title, m.description]),
+    hint.contextCue ?? "",
+  ].join("\n");
+}
+
+/**
+ * Rewrite mapping arrows and named auxiliaries so Hint copy cannot print the answers.
+ */
+export function redactHintAnswerTokens(text: string): string {
+  let out = text;
+
+  out = out.replace(/([→\-]>?)\s*en(?!\p{L})/giu, "$1 quantity pronoun");
+  out = out.replace(/([→\-]>?)\s*y(?!\p{L})/giu, "$1 location pronoun");
+
+  // être is not an ASCII \w token, so \bêtre\b never matches.
+  out = out.replace(/(?<!\p{L})être(?!\p{L})/giu, "the subject-agreement auxiliary");
+  out = out.replace(/(?<!\p{L})etre(?!\p{L})/giu, "the subject-agreement auxiliary");
+  out = out.replace(/(?<!\p{L})avoir(?!\p{L})/giu, "the object-taking auxiliary");
+
+  out = out.replace(/(?<!\p{L})en(?!\p{L})/giu, "the quantity pronoun");
+  out = out.replace(/(?<!\p{L})y(?!\p{L})/giu, "the location pronoun");
+
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+/**
+ * Strip phrases that print this drill's target clitic or auxiliary as the answer.
  */
 export function softenContextHint(text: string, targetClitics: string[]): string {
   const raw = text.trim();
@@ -57,30 +190,32 @@ export function softenContextHint(text: string, targetClitics: string[]): string
   const targets = targetClitics
     .map((clitic) => clitic.toLowerCase().replace(/’/g, "'").trim())
     .filter(Boolean);
-  if (targets.length === 0) return raw;
 
-  const alt = targets.map(escapeRegExp).join("|");
   let out = raw;
 
-  out = out.replace(
-    new RegExp(
-      `(?:(?:the|le|la|l')\\s+)?(?:target\\s+)?(?:clitics?|clitiques?|pronouns?|pronoms?)\\s+(?:['"«]\\s*)?(${alt})(?:\\s*['"»])?`,
-      "gi"
-    ),
-    "the object pronoun"
-  );
+  if (targets.length > 0) {
+    const alt = targets.map(escapeRegExp).join("|");
 
-  out = out.replace(
-    new RegExp(`\\b(?:using|with|via)\\s+(?:the\\s+)?(?:['"«]\\s*)?(${alt})(?:\\s*['"»])?\\b`, "gi"),
-    "using the object pronoun"
-  );
+    out = out.replace(
+      new RegExp(
+        `(?:(?:the|le|la|l')\\s+)?(?:target\\s+)?(?:clitics?|clitiques?|pronouns?|pronoms?)\\s+(?:['"«]\\s*)?(${alt})(?:\\s*['"»])?`,
+        "gi"
+      ),
+      "the object pronoun"
+    );
 
-  out = out.replace(
-    new RegExp(`(?<![→\\->]\\s*)(['"«])\\s*(${alt})\\s*(['"»])`, "gi"),
-    "the object pronoun"
-  );
+    out = out.replace(
+      new RegExp(`\\b(?:using|with|via)\\s+(?:the\\s+)?(?:['"«]\\s*)?(${alt})(?:\\s*['"»])?\\b`, "gi"),
+      "using the object pronoun"
+    );
 
-  return out.replace(/\s{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim();
+    out = out.replace(
+      new RegExp(`(?<![→\\->]\\s*)(['"«])\\s*(${alt})\\s*(['"»])`, "gi"),
+      "the object pronoun"
+    );
+  }
+
+  return redactHintAnswerTokens(out).replace(/\s+([,.;:!?])/g, "$1").trim();
 }
 
 export function isFallbackHintDump(text: string): boolean {
@@ -92,10 +227,10 @@ export function buildPracticeHint(roll: RollResult, contextHint?: string): Pract
   const cue = isFallbackHintDump(raw) ? "" : softenContextHint(raw, roll.target_clitics);
 
   return {
-    auxiliary: roll.locked_auxiliary,
-    frame: roll.syntactic_frame.lemma,
+    auxiliary: hintAuxiliaryLabel(roll),
+    frame: hintFrameLabel(roll.syntactic_frame.lemma),
     mechanic: hintMechanicLabel(roll),
-    mechanics: roll.active_mechanics.map((id) => ({ id, ...getMechanicInfo(id) })),
+    mechanics: roll.active_mechanics.map((id) => ({ id, ...learnerMechanicInfo(id) })),
     contextCue: cue || null,
   };
 }
@@ -105,7 +240,7 @@ export function grammarBreakdownFacts(roll: RollResult): GrammarBreakdownFacts {
     auxiliary: roll.locked_auxiliary,
     frame: roll.syntactic_frame.lemma,
     targetClitics: roll.target_clitics.join(" + ") || "none",
-    mechanic: hintMechanicLabel(roll),
+    mechanic: breakdownMechanicLabel(roll),
     mechanics: [...roll.active_mechanics],
   };
 }
