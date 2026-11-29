@@ -19,6 +19,16 @@ export function resetPracticeChromeOnNext(): PracticeChromeAfterNext {
   return { showHint: false, showBreakdown: false, taskStep: "line1" };
 }
 
+/** Streak counts graded attempts only. A correct grade increments; a wrong grade resets. */
+export function practiceStreakAfterGradedAttempt(prev: number, isCorrect: boolean): number {
+  return isCorrect ? prev + 1 : 0;
+}
+
+/** New Exercise / silent gate regenerations are not attempts. Leave streak alone. */
+export function practiceStreakAfterSkippedOrRegenerated(prev: number): number {
+  return prev;
+}
+
 /** Line 1 first. Line 2 only after Check. */
 export function shouldShowPracticeLine2(step: PracticeTaskStep): boolean {
   return step === "line2";
