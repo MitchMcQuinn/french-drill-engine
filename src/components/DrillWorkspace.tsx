@@ -31,6 +31,11 @@ import {
   practicePromptGenderCaption,
   practicePromptGenderChip,
 } from "@/lib/llm/visible-subject-gender";
+import {
+  PRACTICE_INPUT_AUTOCOMPLETE,
+  promptScrollIntoViewOptions,
+  resetPracticeChromeOnNext,
+} from "@/lib/practice-ux";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
 
@@ -62,6 +67,8 @@ export function DrillWorkspace() {
   const [mounted, setMounted] = useState(false);
   const line1Ref = useRef<HTMLInputElement>(null);
   const line2Ref = useRef<HTMLInputElement>(null);
+  const promptAnchorRef = useRef<HTMLDivElement>(null);
+  const pendingPromptScrollRef = useRef(false);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [result, setResult] = useState<GradeResponse | null>(null);
@@ -122,7 +129,9 @@ export function DrillWorkspace() {
     setResult(null);
     setUserLine1("");
     setUserLine2("");
-    setShowHint(false);
+    const chrome = resetPracticeChromeOnNext();
+    setShowHint(chrome.showHint);
+    setShowBreakdown(chrome.showBreakdown);
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -169,6 +178,7 @@ export function DrillWorkspace() {
         roll: aligned.roll,
         prompt: aligned.prompt,
       });
+      pendingPromptScrollRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
     } finally {
@@ -179,6 +189,12 @@ export function DrillWorkspace() {
   useEffect(() => {
     loadNextExercise();
   }, [loadNextExercise]);
+
+  useEffect(() => {
+    if (!drill || !pendingPromptScrollRef.current) return;
+    pendingPromptScrollRef.current = false;
+    promptAnchorRef.current?.scrollIntoView(promptScrollIntoViewOptions());
+  }, [drill]);
 
   const insertAccent = (char: string) => {
     if (!focusedField) return;
@@ -293,7 +309,10 @@ export function DrillWorkspace() {
           <p className="text-sm">Generating your next exercise...</p>
         </div>
       ) : drill ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
+        <div
+          ref={promptAnchorRef}
+          className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden scroll-mt-20"
+        >
           {/* Prompt Header Strip */}
           <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-black">
             <div className="space-y-1">
@@ -440,7 +459,11 @@ export function DrillWorkspace() {
             </div>
 
             {/* Dual Input Form */}
-            <form onSubmit={submitAnswer} className="space-y-4">
+            <form
+              onSubmit={submitAnswer}
+              autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
+              className="space-y-4"
+            >
               <div className="grid gap-4">
                 <div>
                   <label
@@ -460,6 +483,7 @@ export function DrillWorkspace() {
                     onChange={(e) => setUserLine1(e.target.value)}
                     placeholder="Ex: Marie a descendu les valises."
                     disabled={grading}
+                    autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
                     autoCapitalize="sentences"
                     autoCorrect="off"
                     spellCheck={false}
@@ -485,6 +509,7 @@ export function DrillWorkspace() {
                     onChange={(e) => setUserLine2(e.target.value)}
                     placeholder="Ex: Elle les a descendues."
                     disabled={grading}
+                    autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
                     autoCapitalize="sentences"
                     autoCorrect="off"
                     spellCheck={false}
