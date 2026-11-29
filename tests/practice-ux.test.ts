@@ -7,12 +7,18 @@ import {
   PRACTICE_INPUT_AUTOCAPITALIZE,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
+  PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
+  breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
+  gradeActionsScrollIntoViewOptions,
   practiceLineFieldName,
   practiceLinePredictiveTextProps,
+  practicePassFixLabel,
+  practiceStickyGradeSummary,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
   shouldShowPracticeAccentBar,
+  shouldShowStickyGradeFooter,
 } from "@/lib/practice-ux";
 
 const WORKSPACE = path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx");
@@ -95,5 +101,71 @@ describe("Practice UX chrome", () => {
     expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
     expect(src).toContain("hidden md:block");
     expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
+  });
+
+  it("lifts the form actions above the sticky footer after grade on mobile", () => {
+    expect(gradeActionsScrollIntoViewOptions()).toEqual({
+      behavior: "smooth",
+      block: "end",
+    });
+  });
+
+  it("scrolls Grammar Breakdown to the start of the viewport when opened", () => {
+    expect(breakdownScrollIntoViewOptions()).toEqual({
+      behavior: "smooth",
+      block: "start",
+    });
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("toggleBreakdown");
+    expect(src).toContain("pendingBreakdownScrollRef");
+    expect(src).toContain("breakdownAnchorRef");
+    expect(src).toContain("scrollIntoView(breakdownScrollIntoViewOptions())");
+    expect(src).toContain("scroll-mt-32 md:scroll-mt-20");
+  });
+
+  it("labels L1/L2 as PASS or FIX for the sticky grade footer", () => {
+    expect(practicePassFixLabel(true)).toBe("PASS");
+    expect(practicePassFixLabel(false)).toBe("FIX");
+    expect(
+      practiceStickyGradeSummary({ line1_correct: true, line2_correct: false })
+    ).toEqual({ line1: "PASS", line2: "FIX" });
+    expect(
+      practiceStickyGradeSummary({ line1_correct: true, line2_correct: true })
+    ).toEqual({ line1: "PASS", line2: "PASS" });
+  });
+
+  it("shows the sticky Next + PASS/FIX footer at 390px after grade, not on desktop", () => {
+    expect(PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS).toBe("md:hidden");
+    expect(
+      shouldShowStickyGradeFooter({ hasGradeResult: true, viewportWidth: 390 })
+    ).toBe(true);
+    expect(
+      shouldShowStickyGradeFooter({ hasGradeResult: true, viewportWidth: 767 })
+    ).toBe(true);
+    expect(
+      shouldShowStickyGradeFooter({ hasGradeResult: true, viewportWidth: 768 })
+    ).toBe(false);
+    expect(
+      shouldShowStickyGradeFooter({ hasGradeResult: true, viewportWidth: 1280 })
+    ).toBe(false);
+    expect(
+      shouldShowStickyGradeFooter({ hasGradeResult: false, viewportWidth: 390 })
+    ).toBe(false);
+  });
+
+  it("wires the mobile sticky grade footer and keeps inline Next on desktop", () => {
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS");
+    expect(src).toContain('data-practice-chrome="sticky-grade-footer"');
+    expect(src).toContain("practiceStickyGradeSummary");
+    expect(src).toContain("Grade summary and next drill");
+    expect(src).toContain("max-md:pb-24");
+    expect(src).toContain("formActionsRef");
+    expect(src).toContain("max-md:scroll-mb-24");
+    expect(src).toContain("scrollIntoView(gradeActionsScrollIntoViewOptions())");
+    expect(src).toContain(
+      'className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"'
+    );
+    expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 });
