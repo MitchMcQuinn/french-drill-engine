@@ -21,6 +21,7 @@ import {
   pruneVerbsForFrame,
 } from "./constraints";
 import { computeCandidateProbabilities, weightedSample } from "./weighting";
+import { resolveTransitiveDeterminerMode } from "./naturalness";
 
 export interface DiceRollOptions {
   rng?: () => number;
@@ -28,6 +29,8 @@ export interface DiceRollOptions {
   forceTenseNodeId?: string;
   forceFrameNodeId?: string;
   forceVerbNodeId?: string;
+  forceNounNodeId?: string;
+  forceDeterminerMode?: "definite" | "indefinite" | "indefinite_partitive";
 }
 
 /**
@@ -37,7 +40,7 @@ export interface DiceRollOptions {
  * Stage 1: Tense & Mood
  * Stage 2: Syntactic Frame
  * Stage 3: Verb (locks auxiliary + preposition glue)
- * Stage 4: Complement, Article & Modifiers (semantic tag matching + definite vs partitive coin flip)
+ * Stage 4: Complement, Article & Modifiers (semantic tag matching + definite vs un/une vs attested partitive)
  * Stage 5: Subject ([M/F] x [Sg/Pl] matching Roll 0 constraints)
  */
 export function executeSixStageRoll(
@@ -245,12 +248,26 @@ export function executeSixStageRoll(
   // =========================================================================
   const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode);
   const nounPool = compatibleNouns.length > 0 ? compatibleNouns : enabledNouns;
-  const nounProbs = computeCandidateProbabilities(nounPool, mode, guardrails);
-  const sampledNoun = weightedSample(nounPool, nounProbs, rng);
-  const complementNoun = sampledNoun.item;
+  let complementNoun: NodeRecord;
+  let sampledNounProbability = 1;
+  if (options?.forceNounNodeId) {
+    const forcedNoun =
+      nounPool.find((n) => n.node_id === options.forceNounNodeId) ??
+      enabledNouns.find((n) => n.node_id === options.forceNounNodeId);
+    if (!forcedNoun) {
+      throw new Error(`Forced noun '${options.forceNounNodeId}' is not in the enabled lexicon.`);
+    }
+    complementNoun = forcedNoun;
+  } else {
+    const nounProbs = computeCandidateProbabilities(nounPool, mode, guardrails);
+    const sampledNoun = weightedSample(nounPool, nounProbs, rng);
+    complementNoun = sampledNoun.item;
+    sampledNounProbability = sampledNoun.probability;
+  }
 
-  // For transitive frames, flip a weighted coin between definite (agreement) and indefinite/partitive (en)
-  let determinerMode: "definite" | "indefinite_partitive" | "none" = "definite";
+  // Transitive frames: definite (le/la → agreement) vs en-triggering (un/une or attested partitive).
+  // Countable CODs never receive partitive du/de la (descendre du dictionnaire is unnatural).
+  let determinerMode: "definite" | "indefinite" | "indefinite_partitive" | "none" = "definite";
   let chosenDeterminerNode: NodeRecord | null = null;
 
   const definiteDets = enabledDeterminers.filter((d) => Boolean(d.metadata.triggers_agreement));
@@ -267,8 +284,26 @@ export function executeSixStageRoll(
     );
     const total = defWeight + partWeight;
     const pDefinite = total > 0 ? defWeight / total : 0.6;
-    if (rng() < pDefinite || partitiveDets.length === 0) {
-      determinerMode = "definite";
+    let wantEnTrigger = !(rng() < pDefinite || partitiveDets.length === 0);
+    if (options?.forceDeterminerMode === "definite") wantEnTrigger = false;
+    if (
+      options?.forceDeterminerMode === "indefinite" ||
+      options?.forceDeterminerMode === "indefinite_partitive"
+    ) {
+      wantEnTrigger = true;
+    }
+
+    determinerMode = resolveTransitiveDeterminerMode({
+      wantEnTrigger,
+      verb,
+      noun: complementNoun,
+      frameCode,
+    });
+    if (options?.forceDeterminerMode === "indefinite") {
+      determinerMode = "indefinite";
+    }
+
+    if (determinerMode === "definite") {
       chosenDeterminerNode =
         definiteDets.length > 0
           ? weightedSample(
@@ -278,7 +313,6 @@ export function executeSixStageRoll(
             ).item
           : null;
     } else {
-      determinerMode = "indefinite_partitive";
       chosenDeterminerNode = partitiveDets[0] ?? null;
     }
   } else {
@@ -345,12 +379,18 @@ export function executeSixStageRoll(
     stage: 4,
     name: "Complement, Article & Modifiers",
     selected_node_id: complementNoun.node_id,
-    selected_label: `${formattedComplement.complementPhrase} (${determinerMode === "indefinite_partitive" ? "partitive → en" : "definite"} | clitics: ${targetClitics.join(" + ") || "none"})`,
+    selected_label: `${formattedComplement.complementPhrase} (${
+      determinerMode === "indefinite_partitive"
+        ? "partitive → en"
+        : determinerMode === "indefinite"
+          ? "indefinite un/une → en"
+          : "definite"
+    } | clitics: ${targetClitics.join(" + ") || "none"})`,
     candidate_count: nounPool.length,
     pruned_reasons: [
       `Semantic tag filter retained ${compatibleNouns.length}/${enabledNouns.length} nouns`,
     ],
-    effective_probability: Number((sampledNoun.probability * 100).toFixed(1)),
+    effective_probability: Number((sampledNounProbability * 100).toFixed(1)),
   });
 
   // =========================================================================
@@ -419,7 +459,7 @@ function deriveActiveMechanics(params: {
   frameCode: string;
   verb: NodeRecord;
   complementNoun: NodeRecord;
-  determinerMode: "definite" | "indefinite_partitive" | "none";
+  determinerMode: "definite" | "indefinite" | "indefinite_partitive" | "none";
   subject: NodeRecord;
   targetClitics: string[];
 }): string[] {
@@ -442,7 +482,10 @@ function deriveActiveMechanics(params: {
       if (nounMeta.gender === "F" || nounMeta.number === "pl") {
         mechanics.add("fem_plural_agreement");
       }
-    } else if (params.determinerMode === "indefinite_partitive") {
+    } else if (
+      params.determinerMode === "indefinite_partitive" ||
+      params.determinerMode === "indefinite"
+    ) {
       mechanics.add("en_no_agreement");
     }
   }

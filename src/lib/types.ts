@@ -50,6 +50,8 @@ export interface VerbMetadata {
   elision?: boolean;
   gloss?: string;
   example?: string;
+  /** When true, transitive uses never take partitive du/de la as a COD (use un/une or le/la). */
+  forbids_partitive_object?: boolean;
 }
 
 export interface NounMetadata {
@@ -59,6 +61,10 @@ export interface NounMetadata {
   semantic_tags: string[];
   plural_form?: string;
   gloss?: string;
+  /** Countable nouns take un/une or le/la as COD; mass nouns may take du/de la. */
+  countability?: "countable" | "mass";
+  /** When true, partitive du/de la is an attested COD reading (du fromage, de la tarte). */
+  partitive_ok?: boolean;
 }
 
 export interface SubjectMetadata {
@@ -183,7 +189,7 @@ export interface RollResult {
   locked_auxiliary: "être" | "avoir";
   locked_preposition: string | null;
   complement_noun: NodeRecord | null;
-  determiner_mode: "definite" | "indefinite_partitive" | "none";
+  determiner_mode: "definite" | "indefinite" | "indefinite_partitive" | "none";
   determiner_surface: string | null;
   complement_phrase: string | null;
   modifier_adverb: NodeRecord | null;
@@ -224,6 +230,9 @@ export const AutoTagOutputSchema = z.object({
   semantic_tags: z.array(z.string()).default([]),
   required_object_tags: z.array(z.string()).default([]),
   required_location_tags: z.array(z.string()).default([]),
+  countability: z.enum(["countable", "mass"]).nullable().optional(),
+  partitive_ok: z.boolean().nullable().optional(),
+  forbids_partitive_object: z.boolean().nullable().optional(),
 });
 
 export type AutoTagOutput = z.infer<typeof AutoTagOutputSchema>;

@@ -13,7 +13,9 @@ import {
   getVerbMeta,
 } from "@/lib/engine/constraints";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
+import { applyNaturalnessCheck } from "./naturalness-filter";
 import { ensureRequiredComplementVisible } from "./visible-complement";
+import { allowsPartitiveDirectObject } from "@/lib/engine/naturalness";
 
 const PROMPT_RENDER_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -38,13 +40,15 @@ const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering 
 
 Your output must strictly obey every constraint in the rolled JSON specification:
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "descendre — Passé composé • Labile-Transitive").
-2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise"). You MAY add a locative PP for naturalness (e.g. "de la maison"), but the object NP must still be visible: "Nous ne ______ pas ______ sa valise de la maison." is correct; "Nous ne ______ pas ______ de la maison." is FORBIDDEN because the learner cannot know the object.
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire"). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article: "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." is correct; "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object.
 3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s) (and applying the clause transformation if needed, e.g. negation/interrogation/imperative). Name the complement NP if it is a specific object (e.g. « sa valise »).
 4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
 5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
 6. expected_line2_canonical: The exact natural French canonical Line 2 transformation with correct clitic ordering, elision, auxiliary selection, and past participle agreement.
 
 Double-check French grammar meticulously:
+- Natural collocations: keep the rolled article. "descendre le/un dictionnaire" (take a dictionary down) is fine; "descendre du dictionnaire" as a COD is not. Partitive du/de la is only for mass/food CODs (acheter du fromage) or intransitive source PPs (descendre de l'escalier — auxiliary être).
+- Line 2 clitics follow the rolled determiner: definite object → le/la/l'/les; un/une/du/des → en. Do not force "en" onto "le dictionnaire".
 - Labile-Transitive (e.g. descendre les valises): uses AVOIR! Participle agrees ONLY when COD precedes avoir (e.g. "Elle les a descendues"), NOT with "en" ("Elle en a descendu").
 - Labile-Intransitive (e.g. descendre de l'escalier): uses ÊTRE! Participle agrees with subject ("Elle est descendue de l'escalier" -> "Elle en est descendue").
 - Reflexive + Preposition: uses ÊTRE! "se rendre compte" has an invariable participle ("Elles s'en sont rendu compte"). "se souvenir de" agrees with subject ("Elles s'en sont souvenues").
@@ -392,7 +396,10 @@ export async function renderDrillPrompt(
   roll: RollResult
 ): Promise<{ data: PromptRenderOutput; provider: "gemini" | "fallback" }> {
   if (!isGeminiConfigured()) {
-    return { data: ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), provider: "fallback" };
+    return {
+      data: await applyNaturalnessCheck(ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), roll),
+      provider: "fallback",
+    };
   }
 
   try {
@@ -406,6 +413,18 @@ export async function renderDrillPrompt(
       complement_noun: roll.complement_noun ? { lemma: roll.complement_noun.lemma, metadata: roll.complement_noun.metadata } : null,
       determiner_mode: roll.determiner_mode,
       complement_phrase: roll.complement_phrase,
+      collocation: {
+        keep_complement_phrase_verbatim: true,
+        partitive_cod_allowed: roll.complement_noun
+          ? allowsPartitiveDirectObject(
+              roll.verb,
+              roll.complement_noun,
+              getFrameCode(roll.syntactic_frame)
+            )
+          : false,
+        note:
+          "Countable direct objects take un/une or le/la, never du/de la. descendre du dictionnaire is unnatural as a COD.",
+      },
       modifier_adverb: roll.modifier_adverb?.lemma ?? null,
       modifier_adjective: roll.modifier_adjective?.lemma ?? null,
       relative_or_demo_pronoun: roll.relative_or_demo_pronoun?.lemma ?? null,
@@ -424,9 +443,12 @@ export async function renderDrillPrompt(
       temperature: 0.35,
     });
 
-    return { data: ensureRequiredComplementVisible(data, roll), provider: "gemini" };
+    return { data: await applyNaturalnessCheck(data, roll), provider: "gemini" };
   } catch (err) {
     console.error("[renderDrillPrompt] Gemini error, using fallback:", err);
-    return { data: ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), provider: "fallback" };
+    return {
+      data: await applyNaturalnessCheck(ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), roll),
+      provider: "fallback",
+    };
   }
 }

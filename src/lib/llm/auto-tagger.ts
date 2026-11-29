@@ -35,6 +35,9 @@ const AUTO_TAG_RESPONSE_SCHEMA: Schema = {
     semantic_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
     required_object_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
     required_location_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+    countability: { type: Type.STRING, enum: ["countable", "mass"], nullable: true },
+    partitive_ok: { type: Type.BOOLEAN, nullable: true },
+    forbids_partitive_object: { type: Type.BOOLEAN, nullable: true },
   },
   required: ["category", "lemma", "gloss", "elision", "prepositions", "semantic_tags"],
 };
@@ -51,7 +54,9 @@ Rules:
   * Reflexive verbs (se / s'): set valency = ["reflexive"], aux_intransitive = "être", aux_transitive = null, prepositions = appropriate glue (e.g. ["de"] or ["à"]), and populate required_object_tags.
   * Standard transitive verbs: set valency = ["transitive_direct"], aux_transitive = "avoir", and populate required_object_tags accurately for that verb's meaning (never blindly include #portable_object if nonsensical).
   * Always provide the exact irregular or regular past_participle (e.g. mourir -> "mort", naître -> "né", ouvrir -> "ouvert", prendre -> "pris").
-- Use semantic tags prefixed with '#' from this vocabulary when relevant: #human, #location, #portable_object, #stairs_path, #vehicle, #food, #event, #topic, #abstract, #tool, #pet.`;
+- Use semantic tags prefixed with '#' from this vocabulary when relevant: #human, #location, #portable_object, #stairs_path, #vehicle, #food, #event, #topic, #abstract, #tool, #pet.
+- For nouns: set countability = "countable" for discrete objects (dictionnaire, valise, chien) and "mass" for uncountable/substance nouns (fromage, bruit, politique). Set partitive_ok = true only when "du/de la + noun" is an attested direct object (du fromage, de la tarte), false for countable objects (never "du dictionnaire" as a COD).
+- For labile motion verbs used transitively (descendre, monter, sortir, rentrer, passer, retourner, entrer): set forbids_partitive_object = true.`;
 
 interface KnownVerbFallback {
   valency: NonNullable<AutoTagOutput["valency"]>;
@@ -281,6 +286,15 @@ function fallbackAutoTag(rawWord: string, categoryHint?: string): AutoTagOutput 
       semantic_tags: [],
       required_object_tags: ["#abstract"],
       required_location_tags: ["#location"],
+      forbids_partitive_object: [
+        "descendre",
+        "monter",
+        "sortir",
+        "rentrer",
+        "passer",
+        "retourner",
+        "entrer",
+      ].includes(lemma.toLowerCase()),
     });
   }
 
@@ -303,6 +317,9 @@ function fallbackAutoTag(rawWord: string, categoryHint?: string): AutoTagOutput 
     semantic_tags: category === "noun" ? ["#portable_object"] : [],
     required_object_tags: [],
     required_location_tags: [],
+    countability: category === "noun" ? "countable" : null,
+    partitive_ok: category === "noun" ? false : null,
+    forbids_partitive_object: null,
   });
 }
 

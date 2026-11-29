@@ -168,6 +168,7 @@ export function LexiconManager() {
               : valency.includes("intransitive_motion")
               ? ["#location"]
               : [],
+          forbids_partitive_object: taggedDraft.forbids_partitive_object ?? false,
         };
       } else if (taggedDraft.category === "noun") {
         metadata = {
@@ -176,6 +177,8 @@ export function LexiconManager() {
           number: taggedDraft.number ?? "sg",
           plural_form: taggedDraft.plural_form ?? `${taggedDraft.lemma}s`,
           semantic_tags: taggedDraft.semantic_tags ?? [],
+          countability: taggedDraft.countability ?? "countable",
+          partitive_ok: taggedDraft.partitive_ok ?? false,
         };
       } else {
         metadata = {
