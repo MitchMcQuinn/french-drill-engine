@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   applyCreditAssignment,
+  getAllNodes,
   getEngineConfig,
   recordDrillAttempt,
 } from "@/db/repository";
+import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { gradeDrillResponse } from "@/lib/llm/grader";
 import { PromptRenderOutputSchema, type RollResult } from "@/lib/types";
 
@@ -26,8 +28,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const roll = parsed.data.roll as unknown as RollResult;
-    const { prompt, userLine1, userLine2 } = parsed.data;
+    const incomingRoll = parsed.data.roll as unknown as RollResult;
+    const { userLine1, userLine2 } = parsed.data;
+    const aligned = alignDrillToClozePolarity(
+      incomingRoll,
+      parsed.data.prompt,
+      getAllNodes()
+    );
+    const { roll, prompt } = aligned;
     const config = getEngineConfig();
 
     const { data: grade, provider } = await gradeDrillResponse({

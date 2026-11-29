@@ -12,6 +12,10 @@ import {
   type MechanicalAnalysis,
 } from "@/lib/grade-match";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
+import {
+  alignDrillToClozePolarity,
+  remapGradeNodesToClausePolarity,
+} from "@/lib/engine/clause-polarity";
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -91,19 +95,20 @@ function collectCandidateNodeIds(roll: RollResult): string[] {
   return Array.from(set);
 }
 
-function whitelistGrade(raw: GradeOutput, candidateNodeIds: string[]): GradeOutput {
+function whitelistGrade(raw: GradeOutput, candidateNodeIds: string[], roll: RollResult): GradeOutput {
+  const remapped = remapGradeNodesToClausePolarity(raw, roll);
   const validSet = new Set(candidateNodeIds);
-  const cleanedErrors = Array.from(new Set(raw.error_nodes.filter((id) => validSet.has(id))));
+  const cleanedErrors = Array.from(new Set(remapped.error_nodes.filter((id) => validSet.has(id))));
   const errorSet = new Set(cleanedErrors);
   const cleanedMastered = Array.from(
     new Set(
-      (raw.mastered_nodes.length > 0 ? raw.mastered_nodes : candidateNodeIds).filter(
+      (remapped.mastered_nodes.length > 0 ? remapped.mastered_nodes : candidateNodeIds).filter(
         (id) => validSet.has(id) && !errorSet.has(id)
       )
     )
   );
   return {
-    ...raw,
+    ...remapped,
     error_nodes: cleanedErrors,
     mastered_nodes: cleanedMastered,
   };
@@ -266,7 +271,8 @@ async function reviewGradeWithLlm(params: {
       canonical_line2: params.grade.canonical_line2,
       canonical_correction: params.grade.canonical_correction,
     },
-    params.candidateNodeIds
+    params.candidateNodeIds,
+    params.roll
   );
 }
 
@@ -276,22 +282,25 @@ export async function gradeDrillResponse(params: {
   userLine1: string;
   userLine2: string;
 }): Promise<{ data: GradeOutput; provider: "gemini" | "fallback" }> {
-  const candidateNodeIds = collectCandidateNodeIds(params.roll);
+  const aligned = alignDrillToClozePolarity(params.roll, params.prompt);
+  const roll = aligned.roll;
+  const prompt = aligned.prompt;
+  const candidateNodeIds = collectCandidateNodeIds(roll);
   const analysis = analyzeDrillSubmission({
-    roll: params.roll,
-    canonicalLine1: params.prompt.expected_line1_canonical,
-    canonicalLine2: params.prompt.expected_line2_canonical,
+    roll,
+    canonicalLine1: prompt.expected_line1_canonical,
+    canonicalLine2: prompt.expected_line2_canonical,
     userLine1: params.userLine1,
     userLine2: params.userLine2,
   });
 
   const applyGuards = (grade: GradeOutput) =>
-    applyMechanicalGuards(grade, analysis, candidateNodeIds, params.roll);
+    applyMechanicalGuards(grade, analysis, candidateNodeIds, roll);
 
   if (!isGeminiConfigured()) {
     return {
       data: applyGuards(
-        fallbackGrade({ ...params, candidateNodeIds, analysis })
+        fallbackGrade({ roll, prompt, userLine1: params.userLine1, userLine2: params.userLine2, candidateNodeIds, analysis })
       ),
       provider: "fallback",
     };
@@ -300,24 +309,24 @@ export async function gradeDrillResponse(params: {
   try {
     const gradingContext = {
       rolled_constraints: {
-        clause_form: params.roll.clause_form.lemma,
-        tense_mood: params.roll.tense_mood.lemma,
-        syntactic_frame: params.roll.syntactic_frame.lemma,
-        verb: params.roll.verb.lemma,
-        locked_auxiliary: params.roll.locked_auxiliary,
-        locked_preposition: params.roll.locked_preposition,
-        complement_phrase: params.roll.complement_phrase,
-        determiner_mode: params.roll.determiner_mode,
-        target_clitics: params.roll.target_clitics,
-        subject: params.roll.subject.lemma,
+        clause_form: roll.clause_form.lemma,
+        tense_mood: roll.tense_mood.lemma,
+        syntactic_frame: roll.syntactic_frame.lemma,
+        verb: roll.verb.lemma,
+        locked_auxiliary: roll.locked_auxiliary,
+        locked_preposition: roll.locked_preposition,
+        complement_phrase: roll.complement_phrase,
+        determiner_mode: roll.determiner_mode,
+        target_clitics: roll.target_clitics,
+        subject: roll.subject.lemma,
         subject_pronoun: analysis.alias.pronoun,
-        modifier_adverb: params.roll.modifier_adverb?.lemma ?? null,
+        modifier_adverb: roll.modifier_adverb?.lemma ?? null,
       },
       prompt_shown: {
-        line1_prompt: params.prompt.line1_prompt,
-        line2_instruction: params.prompt.line2_instruction,
-        reference_line1: params.prompt.expected_line1_canonical,
-        reference_line2: params.prompt.expected_line2_canonical,
+        line1_prompt: prompt.line1_prompt,
+        line2_instruction: prompt.line2_instruction,
+        reference_line1: prompt.expected_line1_canonical,
+        reference_line2: prompt.expected_line2_canonical,
       },
       user_submission: {
         line1: params.userLine1,
@@ -338,12 +347,15 @@ export async function gradeDrillResponse(params: {
       temperature: 0.1,
     });
 
-    let grade = whitelistGrade(raw, candidateNodeIds);
+    let grade = whitelistGrade(raw, candidateNodeIds, roll);
 
     if (needsHighLevelReview(grade, analysis)) {
       try {
         grade = await reviewGradeWithLlm({
-          ...params,
+          roll,
+          prompt,
+          userLine1: params.userLine1,
+          userLine2: params.userLine2,
           candidateNodeIds,
           analysis,
           grade,
@@ -358,7 +370,14 @@ export async function gradeDrillResponse(params: {
     console.error("[gradeDrillResponse] Gemini error, using fallback:", err);
     return {
       data: applyGuards(
-        fallbackGrade({ ...params, candidateNodeIds, analysis })
+        fallbackGrade({
+          roll,
+          prompt,
+          userLine1: params.userLine1,
+          userLine2: params.userLine2,
+          candidateNodeIds,
+          analysis,
+        })
       ),
       provider: "fallback",
     };

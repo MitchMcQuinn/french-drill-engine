@@ -21,6 +21,7 @@ import { diffFrenchWords } from "@/lib/diff";
 import { getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
+import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 
@@ -140,12 +141,15 @@ export function DrillWorkspace() {
         throw new Error(data.error || "Failed to generate exercise.");
       }
       const payload = data as GeneratedDrillPayload;
+      const repairedPrompt = finalizeNaturalPrompt(
+        ensureRequiredComplementVisible(payload.prompt, payload.roll),
+        payload.roll
+      );
+      const aligned = alignDrillToClozePolarity(payload.roll, repairedPrompt);
       setDrill({
         ...payload,
-        prompt: finalizeNaturalPrompt(
-          ensureRequiredComplementVisible(payload.prompt, payload.roll),
-          payload.roll
-        ),
+        roll: aligned.roll,
+        prompt: aligned.prompt,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAllNodes, getEngineConfig } from "@/db/repository";
+import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll } from "@/lib/engine/dice-roll";
 import { renderDrillPrompt } from "@/lib/llm/prompt-renderer";
 
@@ -32,10 +33,11 @@ export async function POST(request: Request) {
     const config = getEngineConfig();
     const roll = executeSixStageRoll(allNodes, config, options);
     const { data: prompt, provider } = await renderDrillPrompt(roll);
+    const aligned = alignDrillToClozePolarity(roll, prompt, allNodes);
 
     return NextResponse.json({
-      roll,
-      prompt,
+      roll: aligned.roll,
+      prompt: aligned.prompt,
       llm_provider: provider,
     });
   } catch (err) {
