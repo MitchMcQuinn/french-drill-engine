@@ -49,6 +49,12 @@ export function getNounMeta(node: NodeRecord): NounMetadata {
     gloss: m.gloss,
     countability: m.countability === "mass" ? "mass" : m.countability === "countable" ? "countable" : undefined,
     partitive_ok: typeof m.partitive_ok === "boolean" ? m.partitive_ok : undefined,
+    locative_ok: typeof m.locative_ok === "boolean" ? m.locative_ok : undefined,
+    locative_prepositions: Array.isArray(m.locative_prepositions)
+      ? m.locative_prepositions.filter((p): p is string => typeof p === "string")
+      : undefined,
+    preferred_locative_prep:
+      typeof m.preferred_locative_prep === "string" ? m.preferred_locative_prep : undefined,
   };
 }
 

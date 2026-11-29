@@ -179,6 +179,9 @@ export function LexiconManager() {
           semantic_tags: taggedDraft.semantic_tags ?? [],
           countability: taggedDraft.countability ?? "countable",
           partitive_ok: taggedDraft.partitive_ok ?? false,
+          locative_ok: taggedDraft.locative_ok ?? true,
+          locative_prepositions: taggedDraft.locative_prepositions ?? [],
+          preferred_locative_prep: taggedDraft.preferred_locative_prep ?? undefined,
         };
       } else {
         metadata = {

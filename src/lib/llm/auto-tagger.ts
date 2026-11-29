@@ -38,6 +38,9 @@ const AUTO_TAG_RESPONSE_SCHEMA: Schema = {
     countability: { type: Type.STRING, enum: ["countable", "mass"], nullable: true },
     partitive_ok: { type: Type.BOOLEAN, nullable: true },
     forbids_partitive_object: { type: Type.BOOLEAN, nullable: true },
+    locative_ok: { type: Type.BOOLEAN, nullable: true },
+    locative_prepositions: { type: Type.ARRAY, items: { type: Type.STRING } },
+    preferred_locative_prep: { type: Type.STRING, nullable: true },
   },
   required: ["category", "lemma", "gloss", "elision", "prepositions", "semantic_tags"],
 };
@@ -55,7 +58,7 @@ Rules:
   * Standard transitive verbs: set valency = ["transitive_direct"], aux_transitive = "avoir", and populate required_object_tags accurately for that verb's meaning (never blindly include #portable_object if nonsensical).
   * Always provide the exact irregular or regular past_participle (e.g. mourir -> "mort", naître -> "né", ouvrir -> "ouvert", prendre -> "pris").
 - Use semantic tags prefixed with '#' from this vocabulary when relevant: #human, #location, #portable_object, #stairs_path, #vehicle, #food, #event, #topic, #abstract, #tool, #pet.
-- For nouns: set countability = "countable" for discrete objects (dictionnaire, valise, chien) and "mass" for uncountable/substance nouns (fromage, bruit, politique). Set partitive_ok = true only when "du/de la + noun" is an attested direct object (du fromage, de la tarte), false for countable objects (never "du dictionnaire" as a COD).
+- For nouns: set countability = "countable" for discrete objects (dictionnaire, valise, chien) and "mass" for uncountable/substance nouns (fromage, bruit, politique). Set partitive_ok = true only when "du/de la + noun" is an attested direct object (du fromage, de la tarte), false for countable objects (never "du dictionnaire" as a COD). Set locative_ok = false for stair-steps (marches) that are a COD not a "dans" PP. Institutions (hôtel, gare) prefer locative preposition à; interiors (cave, bibliothèque) prefer dans; escalier prefers de.
 - For labile motion verbs used transitively (descendre, monter, sortir, rentrer, passer, retourner, entrer): set forbids_partitive_object = true.`;
 
 interface KnownVerbFallback {
