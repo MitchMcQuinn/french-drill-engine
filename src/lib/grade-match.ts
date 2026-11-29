@@ -1,10 +1,15 @@
-import { getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
+import { getNounMeta, getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
 import {
   coerceNegatedObjectArticle,
   learnerUsedArticleOfNegation,
   shouldApplyArticleOfNegation,
 } from "@/lib/engine/naturalness";
 import { unescapeGraderApostrophes } from "@/lib/grader-text";
+import {
+  INDEFINITE_COD_CUE,
+  indefiniteCodNumeral,
+  isTransitiveIndefiniteCod,
+} from "@/lib/llm/indefinite-cod-cue";
 import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { GradeOutput, RollResult } from "@/lib/types";
 
@@ -20,6 +25,8 @@ export interface LineMatch {
   orderMismatch: boolean;
   adverbParticipleOrderMismatch: boolean;
   negatedArticleAccepted: boolean;
+  /** Countable indefinite leftover un/une after en (Tu en as descendu une). */
+  indefiniteNumeralAccepted: boolean;
   /** Canonical spellings whose diacritics the learner omitted (lexical; not a fail). */
   missingAccents: string[];
   /** é vs e on the rolled past participle — conjugation, still a fail. */
@@ -181,6 +188,7 @@ function emptyLineMatch(): LineMatch {
     orderMismatch: false,
     adverbParticipleOrderMismatch: false,
     negatedArticleAccepted: false,
+    indefiniteNumeralAccepted: false,
     missingAccents: [],
     participleAccentMismatch: false,
   };
@@ -429,11 +437,15 @@ export function stripWrongAuxiliaryElisionAdvice(
 
 export function formatGradeFeedback(
   summary: string,
-  lockedAuxiliary?: string | null
+  lockedAuxiliary?: string | null,
+  roll?: RollResult | null
 ): string {
   const plain = unescapeGraderApostrophes(summary);
-  if (!lockedAuxiliary) return plain;
-  return stripWrongAuxiliaryElisionAdvice(plain, lockedAuxiliary);
+  const afterElision = lockedAuxiliary
+    ? stripWrongAuxiliaryElisionAdvice(plain, lockedAuxiliary)
+    : plain;
+  if (!roll) return afterElision;
+  return rewriteIndefiniteCodFeedback(afterElision, roll);
 }
 
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
@@ -583,6 +595,53 @@ function isValidLine1Partial(user: string[], canonical: string[]): boolean {
   return true;
 }
 
+/**
+ * "Tu en as descendu une" and "Tu en as descendu" are the same mapping.
+ * Do not strip un/une when the noun is still present (incomplete clitic).
+ */
+export function dropIndefiniteQuantityToken(
+  tokens: string[],
+  roll?: Pick<RollResult, "determiner_mode" | "syntactic_frame" | "complement_noun"> | null
+): { tokens: string[]; dropped: boolean } {
+  const article = roll ? indefiniteCodNumeral(roll) : null;
+  if (!article || !roll?.complement_noun) return { tokens, dropped: false };
+  if (!tokens.some((t) => sameFrenchToken(t, "en"))) return { tokens, dropped: false };
+
+  const noun = roll.complement_noun;
+  const plural = getNounMeta(noun).plural_form;
+  if (
+    tokens.some(
+      (t) =>
+        sameFrenchToken(t, noun.lemma) || (plural ? sameFrenchToken(t, plural) : false)
+    )
+  ) {
+    return { tokens, dropped: false };
+  }
+
+  const idx = tokens.findIndex((t) => sameFrenchToken(t, article));
+  if (idx < 0) return { tokens, dropped: false };
+  return { tokens: tokens.filter((_, i) => i !== idx), dropped: true };
+}
+
+export function rewriteIndefiniteCodFeedback(feedback: string, roll: RollResult): string {
+  if (!isTransitiveIndefiniteCod(roll)) return feedback;
+  let out = normalizeFeedbackText(feedback);
+
+  out = out.replace(/\bprepositional objects?\b/gi, "indefinite object");
+  out = out.replace(/\bprepositional phrases?\b/gi, "indefinite object");
+  out = out.replace(/\bprepositional complements?\b/gi, "indefinite object");
+  out = out.replace(/\bcompl[eé]ments? pr[eé]positionnels?\b/gi, "complément indéfini");
+
+  if (!/indefinite\s+un\s*\/\s*une\s*→\s*en/i.test(out.replace(/[–—]/g, "→"))) {
+    out = out.replace(
+      /requires the pronoun\s+['"«]?\s*en\s*['"»]?/i,
+      `requires the pronoun 'en' (${INDEFINITE_COD_CUE}, not the COD pronoun le/la)`
+    );
+  }
+
+  return tidyFeedback(out);
+}
+
 export function analyzeLineMatch(
   userText: string,
   canonicalText: string,
@@ -592,6 +651,7 @@ export function analyzeLineMatch(
     complementNoun?: RollResult["complement_noun"];
     articleOfNegation?: boolean;
     pastParticiple?: string;
+    roll?: RollResult;
   }
 ): LineMatch {
   const applyNegationArticle = Boolean(opts?.articleOfNegation && opts.complementNoun);
@@ -610,8 +670,14 @@ export function analyzeLineMatch(
   const canonicalTokens = tokenizeFrench(compareCanonical);
   const userCollapsed = collapseSubjectTokens(userTokens, alias);
   const canonicalCollapsed = collapseSubjectTokens(canonicalTokens, alias);
-  const u = userCollapsed.tokens.filter(Boolean);
-  const c = canonicalCollapsed.tokens.filter(Boolean);
+  const userQuantity = dropIndefiniteQuantityToken(userCollapsed.tokens.filter(Boolean), opts?.roll);
+  const canonicalQuantity = dropIndefiniteQuantityToken(
+    canonicalCollapsed.tokens.filter(Boolean),
+    opts?.roll
+  );
+  const u = userQuantity.tokens;
+  const c = canonicalQuantity.tokens;
+  const indefiniteNumeralAccepted = userQuantity.dropped || canonicalQuantity.dropped;
 
   const subjectPronounAccepted =
     userCollapsed.usedPronoun && canonicalCollapsed.usedNamed && u.length > 0;
@@ -635,6 +701,7 @@ export function analyzeLineMatch(
     orderMismatch,
     adverbParticipleOrderMismatch: advPp,
     negatedArticleAccepted,
+    indefiniteNumeralAccepted,
     missingAccents: accentInfo.missingAccents,
     participleAccentMismatch: accentInfo.participleAccentMismatch,
   };
@@ -656,10 +723,12 @@ export function analyzeDrillSubmission(params: {
   const line1 = analyzeLineMatch(params.userLine1, params.canonicalLine1, alias, {
     allowPartial: true,
     ...articleOpts,
+    roll: params.roll,
   });
   const line2 = analyzeLineMatch(params.userLine2, params.canonicalLine2, alias, {
     allowPartial: false,
     ...articleOpts,
+    roll: params.roll,
   });
   const elision = analyzeAuxiliaryElision({
     lockedAuxiliary: params.roll.locked_auxiliary,
@@ -688,7 +757,10 @@ export function appendAccentNote(feedback: string, analysis: MechanicalAnalysis)
   return `${feedback.trim()} ${note}`;
 }
 
-export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
+export function buildMechanicalFeedback(
+  analysis: MechanicalAnalysis,
+  roll?: RollResult
+): string {
   const { alias, line1, line2, line1Correct, line2Correct, elision } = analysis;
   const pronounNote = line1.subjectPronounAccepted || line2.subjectPronounAccepted
     ? `« ${capitalize(alias.pronoun)} » is a valid subject pronoun for « ${alias.namedSurface} ».`
@@ -724,6 +796,10 @@ export function buildMechanicalFeedback(analysis: MechanicalAnalysis): string {
     orderLines.push("Line 2");
   } else if (!line2Correct && line2.participleAccentMismatch) {
     parts.push("Line 2 still needs the expected past participle (é vs e changes the conjugation).");
+  } else if (!line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
+    parts.push(
+      `Line 2 still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
+    );
   } else if (!line2Correct) {
     parts.push("Line 2 still needs the expected clitic transformation and agreement.");
   }
@@ -761,6 +837,7 @@ function capitalize(str: string): string {
  * - missing lexical accents cannot by themselves fail a line (note only)
  * - é vs e on the rolled past participle cannot pass a line
  * - elision feedback / elision_liaison only for the required auxiliary
+ * - indefinite COD une clé is not a prepositional object; leftover un/une after en is fine
  */
 export function applyMechanicalGuards(
   grade: GradeOutput,
@@ -839,6 +916,9 @@ export function applyMechanicalGuards(
     allMissingAccents(analysis).length > 0 &&
     !analysis.line1.participleAccentMismatch &&
     !analysis.line2.participleAccentMismatch;
+  const modelMislabelledIndefiniteCod =
+    isTransitiveIndefiniteCod(roll) &&
+    /prepositional (?:object|phrase|complement)/i.test(grade.feedback_summary);
 
   let feedback = grade.feedback_summary;
   if (
@@ -848,11 +928,14 @@ export function applyMechanicalGuards(
     modelMissedAccentPolicy ||
     !feedback.trim()
   ) {
-    feedback = buildMechanicalFeedback({
-      ...analysis,
-      line1Correct,
-      line2Correct,
-    });
+    feedback = buildMechanicalFeedback(
+      {
+        ...analysis,
+        line1Correct,
+        line2Correct,
+      },
+      roll
+    );
   } else {
     feedback = appendAccentNote(feedback, analysis);
   }
@@ -862,11 +945,18 @@ export function applyMechanicalGuards(
     !feedback.trim() ||
     feedbackMentionsWrongAuxiliaryElision(feedback, roll.locked_auxiliary)
   ) {
-    feedback = buildMechanicalFeedback({
-      ...analysis,
-      line1Correct,
-      line2Correct,
-    });
+    feedback = buildMechanicalFeedback(
+      {
+        ...analysis,
+        line1Correct,
+        line2Correct,
+      },
+      roll
+    );
+  }
+
+  if (modelMislabelledIndefiniteCod || isTransitiveIndefiniteCod(roll)) {
+    feedback = rewriteIndefiniteCodFeedback(feedback, roll);
   }
 
   return {

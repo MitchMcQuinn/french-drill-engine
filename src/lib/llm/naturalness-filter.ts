@@ -12,6 +12,7 @@ import { generateStructuredJson, isGeminiConfigured } from "./client";
 import { ensureAdverbPositionLocked } from "./adverb-position";
 import { ensureClozeVerbBlanksConsistent } from "./cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "./visible-complement";
+import { ensureIndefiniteCodCue } from "./indefinite-cod-cue";
 import { ensureSubjectGenderVisible } from "./visible-subject-gender";
 
 const NaturalnessRewriteSchema = z.object({
@@ -82,7 +83,10 @@ export function applyMechanicalNaturalness(
   return ensureAdverbPositionLocked(
     ensureClozeVerbBlanksConsistent(
       finalizeNaturalPrompt(
-        ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+        ensureIndefiniteCodCue(
+          ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+          roll
+        ),
         roll
       ),
       roll
