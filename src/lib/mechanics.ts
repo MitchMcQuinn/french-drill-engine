@@ -20,9 +20,9 @@ export const MECHANIC_CATALOG: Record<string, MechanicInfo> = {
       "Adding -e, -s, or -es to match a feminine or plural subject or direct object.",
   },
   en_no_agreement: {
-    title: "Invariable Participle with « en »",
+    title: "Invariable Participle (partitive → en)",
     description:
-      "Keeping the past participle invariable when the object is replaced by partitive or indefinite en.",
+      "Keeping the past participle invariable when a partitive or indefinite object is replaced.",
   },
   prep_pronoun_mismatch: {
     title: "Preposition-to-Pronoun Mapping",

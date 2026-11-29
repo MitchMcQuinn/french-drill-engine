@@ -20,7 +20,7 @@ import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
 import { getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { getMechanicInfo } from "@/lib/mechanics";
+import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { ensureAdverbPositionLocked } from "@/lib/llm/adverb-position";
@@ -238,6 +238,9 @@ export function DrillWorkspace() {
     }
   };
 
+  const practiceHint = drill ? buildPracticeHint(drill.roll, drill.prompt.context_hint) : null;
+  const breakdownDump = drill ? grammarBreakdownFacts(drill.roll) : null;
+
   return (
     <div className={`space-y-6 ${focusedField ? "md:pb-20" : ""}`}>
       {/* Header Bar */}
@@ -373,7 +376,7 @@ export function DrillWorkspace() {
                 </button>
               </div>
 
-              {showHint && (
+              {showHint && practiceHint && (
                 <div className="rounded-lg border border-amber-500/40 bg-zinc-950 p-4 space-y-3 text-xs">
                   <div className="space-y-1.5 border-b border-zinc-800 pb-3">
                     <div className="flex items-baseline gap-2">
@@ -381,7 +384,7 @@ export function DrillWorkspace() {
                         Auxiliary
                       </span>
                       <span className="text-sm font-semibold text-amber-200">
-                        {drill.roll.locked_auxiliary}
+                        {practiceHint.auxiliary}
                       </span>
                     </div>
 
@@ -390,16 +393,16 @@ export function DrillWorkspace() {
                         Frame
                       </span>
                       <span className="text-sm font-semibold text-white">
-                        {drill.roll.syntactic_frame.lemma}
+                        {practiceHint.frame}
                       </span>
                     </div>
 
                     <div className="flex items-baseline gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
-                        Target Clitics
+                        Mechanic
                       </span>
-                      <span className="text-sm font-mono font-semibold text-amber-200">
-                        {drill.roll.target_clitics.join(" + ") || "none"}
+                      <span className="text-sm font-semibold text-amber-200">
+                        {practiceHint.mechanic}
                       </span>
                     </div>
                   </div>
@@ -408,34 +411,30 @@ export function DrillWorkspace() {
                     <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
                       Active Mechanics
                     </div>
-                    {drill.roll.active_mechanics.length === 0 ? (
+                    {practiceHint.mechanics.length === 0 ? (
                       <p className="text-zinc-400">Core conjugation and sentence structure.</p>
                     ) : (
                       <ul className="space-y-2">
-                        {drill.roll.active_mechanics.map((mechanicId) => {
-                          const info = getMechanicInfo(mechanicId);
-                          return (
-                            <li
-                              key={mechanicId}
-                              className="rounded-md border border-zinc-800 bg-black px-3 py-2"
-                            >
-                              <div className="font-semibold text-zinc-100">{info.title}</div>
-                              <div className="text-zinc-400 mt-0.5 leading-relaxed">
-                                {info.description}
-                              </div>
-                            </li>
-                          );
-                        })}
+                        {practiceHint.mechanics.map((info) => (
+                          <li
+                            key={info.id}
+                            className="rounded-md border border-zinc-800 bg-black px-3 py-2"
+                          >
+                            <div className="font-semibold text-zinc-100">{info.title}</div>
+                            <div className="text-zinc-400 mt-0.5 leading-relaxed">
+                              {info.description}
+                            </div>
+                          </li>
+                        ))}
                       </ul>
                     )}
                   </div>
 
-                  {drill.prompt.context_hint &&
-                    !drill.prompt.context_hint.startsWith("Auxiliary:") && (
-                      <div className="pt-2 border-t border-zinc-800 text-amber-200/90 leading-relaxed">
-                        {drill.prompt.context_hint}
-                      </div>
-                    )}
+                  {practiceHint.contextCue && (
+                    <div className="pt-2 border-t border-zinc-800 text-amber-200/90 leading-relaxed">
+                      {practiceHint.contextCue}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -710,6 +709,29 @@ export function DrillWorkspace() {
               ))}
             </div>
           </div>
+
+          {breakdownDump && (
+              <div className="grid gap-2 sm:grid-cols-3 text-xs border border-zinc-800 rounded-lg bg-black px-4 py-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                    Auxiliary
+                  </span>
+                  <span className="font-semibold text-zinc-200">{breakdownDump.auxiliary}</span>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                    Frame
+                  </span>
+                  <span className="font-semibold text-zinc-200">{breakdownDump.frame}</span>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                    Target clitics
+                  </span>
+                  <span className="font-mono font-semibold text-amber-200">{breakdownDump.targetClitics}</span>
+                </div>
+              </div>
+          )}
 
           <div className="divide-y divide-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
             {drill.roll.stage_audits.map((stage) => (

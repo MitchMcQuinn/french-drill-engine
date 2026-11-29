@@ -23,6 +23,7 @@ import {
   line1ParticipleSurface,
 } from "./cloze-verb-blanks";
 import { applyNaturalnessCheck } from "./naturalness-filter";
+import { softenContextHint } from "@/lib/practice-hint";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { subjectGenderCue, subjectPromptSurface } from "./visible-subject-gender";
 import { allowsPartitiveDirectObject } from "@/lib/engine/naturalness";
@@ -53,7 +54,7 @@ Your output must strictly obey every constraint in the rolled JSON specification
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "arriver — Passé composé • Négative" or "arriver — Passé composé • Déclarative").
 2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank conjugated verb material according to line1_cloze_blanks.pattern — one pattern per mechanic, never mixed. aux_and_participle: blank BOTH the auxiliary AND the past participle; do not print a conjugated auxiliary (a, ont, sont, n'a, n'ont, est…) or the participle (sorti, descendues…). Negative: "ne ______ pas ______" (e.g. "Les étudiants ne ______ pas ______ le dictionnaire."). NEVER write "n'a ______ pas ______" or "n'ont ______ pas ______" — that pre-fills the auxiliary and leaves a blank with nothing to put in it. aux_only: blank ONLY the auxiliary; keep the agreed Line 1 participle visible. Negative: "ne ______ pas sorti" (one blank). Never also blank the participle, and never pre-fill n'a. If modifier_adverb.cloze_placement is between_the_blanks_between_aux_and_pp, print that adverb BETWEEN the two blanks. If it is after_pas_or_aux_blank_before_visible_participle, print it after pas / after the aux blank and BEFORE the visible participle ("ne ______ pas immédiatement sorti"). Never print that adverb after the object. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ à l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
 3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s). Apply the rolled clause_form only — do not add negation, interrogation, or imperative unless that is the rolled code. Name the complement NP if it is a specific object (e.g. « sa valise »).
-4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
+4. context_hint: A 1-line subtle grammatical cue that names the mechanic without printing this drill's target clitic as the answer. Fine: "partitive → en", "Watch auxiliary eviction on labile-transitive descendre." Never write "the clitic en/y/le/la/les", never list target_clitics, never say "use en".
 5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
 6. expected_line2_canonical: The exact natural French canonical Line 2 transformation with correct clitic ordering, elision, auxiliary selection, and past participle agreement.
 
@@ -427,7 +428,10 @@ export async function renderDrillPrompt(
 ): Promise<{ data: PromptRenderOutput; provider: "gemini" | "fallback" }> {
   if (!isGeminiConfigured()) {
     return {
-      data: await applyNaturalnessCheck(ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), roll),
+      data: withSoftContextHint(
+        await applyNaturalnessCheck(ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), roll),
+        roll
+      ),
       provider: "fallback",
     };
   }
@@ -508,12 +512,22 @@ export async function renderDrillPrompt(
       temperature: 0.35,
     });
 
-    return { data: await applyNaturalnessCheck(data, roll), provider: "gemini" };
+    return { data: withSoftContextHint(await applyNaturalnessCheck(data, roll), roll), provider: "gemini" };
   } catch (err) {
     console.error("[renderDrillPrompt] Gemini error, using fallback:", err);
     return {
-      data: await applyNaturalnessCheck(ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), roll),
+      data: withSoftContextHint(
+        await applyNaturalnessCheck(ensureRequiredComplementVisible(buildFallbackPrompt(roll), roll), roll),
+        roll
+      ),
       provider: "fallback",
     };
   }
+}
+
+function withSoftContextHint(prompt: PromptRenderOutput, roll: RollResult): PromptRenderOutput {
+  return {
+    ...prompt,
+    context_hint: softenContextHint(prompt.context_hint ?? "", roll.target_clitics),
+  };
 }
