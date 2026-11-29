@@ -1,4 +1,9 @@
 import { getSubjectMeta } from "@/lib/engine/constraints";
+import {
+  coerceNegatedObjectArticle,
+  learnerUsedArticleOfNegation,
+  shouldApplyArticleOfNegation,
+} from "@/lib/engine/naturalness";
 import type { GradeOutput, RollResult } from "@/lib/types";
 
 export interface SubjectAlias {
@@ -12,6 +17,7 @@ export interface LineMatch {
   subjectPronounAccepted: boolean;
   orderMismatch: boolean;
   adverbParticipleOrderMismatch: boolean;
+  negatedArticleAccepted: boolean;
 }
 
 export interface MechanicalAnalysis {
@@ -218,10 +224,25 @@ export function analyzeLineMatch(
   userText: string,
   canonicalText: string,
   alias: SubjectAlias,
-  opts?: { allowPartial?: boolean }
+  opts?: {
+    allowPartial?: boolean;
+    complementNoun?: RollResult["complement_noun"];
+    articleOfNegation?: boolean;
+  }
 ): LineMatch {
-  const userTokens = tokenizeFrench(userText);
-  const canonicalTokens = tokenizeFrench(canonicalText);
+  const applyNegationArticle = Boolean(opts?.articleOfNegation && opts.complementNoun);
+  const noun = opts?.complementNoun ?? null;
+  const compareUser = applyNegationArticle
+    ? coerceNegatedObjectArticle(userText, noun, "user")
+    : userText;
+  const compareCanonical = applyNegationArticle
+    ? coerceNegatedObjectArticle(canonicalText, noun, "canonical")
+    : canonicalText;
+  const negatedArticleAccepted =
+    applyNegationArticle && learnerUsedArticleOfNegation(userText, noun);
+
+  const userTokens = tokenizeFrench(compareUser);
+  const canonicalTokens = tokenizeFrench(compareCanonical);
   const userCollapsed = collapseSubjectTokens(userTokens, alias);
   const canonicalCollapsed = collapseSubjectTokens(canonicalTokens, alias);
   const u = userCollapsed.tokens.filter(Boolean);
@@ -236,6 +257,7 @@ export function analyzeLineMatch(
       subjectPronounAccepted: false,
       orderMismatch: false,
       adverbParticipleOrderMismatch: false,
+      negatedArticleAccepted: false,
     };
   }
 
@@ -251,6 +273,7 @@ export function analyzeLineMatch(
     subjectPronounAccepted,
     orderMismatch,
     adverbParticipleOrderMismatch: advPp,
+    negatedArticleAccepted,
   };
 }
 
@@ -262,11 +285,17 @@ export function analyzeDrillSubmission(params: {
   userLine2: string;
 }): MechanicalAnalysis {
   const alias = subjectAliasFromRoll(params.roll);
+  const articleOpts = {
+    complementNoun: params.roll.complement_noun,
+    articleOfNegation: shouldApplyArticleOfNegation(params.roll),
+  };
   const line1 = analyzeLineMatch(params.userLine1, params.canonicalLine1, alias, {
     allowPartial: true,
+    ...articleOpts,
   });
   const line2 = analyzeLineMatch(params.userLine2, params.canonicalLine2, alias, {
     allowPartial: false,
+    ...articleOpts,
   });
 
   return {
@@ -363,6 +392,14 @@ export function applyMechanicalGuards(
     }
   }
 
+  const nounId = roll.complement_noun?.node_id;
+  if (
+    nounId &&
+    (analysis.line1.negatedArticleAccepted || analysis.line2.negatedArticleAccepted)
+  ) {
+    errorNodes.delete(nounId);
+  }
+
   if (!isCorrect && errorNodes.size === 0) {
     errorNodes.add(roll.active_mechanics[0] ?? roll.verb.node_id);
   }
@@ -376,9 +413,14 @@ export function applyMechanicalGuards(
     (analysis.line1.subjectPronounAccepted && !grade.line2_correct && line2Correct) ||
     (analysis.line1.subjectPronounAccepted && !grade.line1_correct && line1Correct) ||
     (analysis.line2.subjectPronounAccepted && !grade.line2_correct && line2Correct);
+  const modelMissedNegatedArticle =
+    (analysis.line1Correct && !grade.line1_correct) ||
+    (analysis.line2Correct && !grade.line2_correct) ||
+    ((analysis.line1.negatedArticleAccepted || analysis.line2.negatedArticleAccepted) &&
+      /\bde\b.{0,24}\bdes\b|\binstead of ['']des['']/i.test(grade.feedback_summary));
 
   let feedback = grade.feedback_summary;
-  if (modelMissedOrder || modelMissedPronoun || !feedback.trim()) {
+  if (modelMissedOrder || modelMissedPronoun || modelMissedNegatedArticle || !feedback.trim()) {
     feedback = buildMechanicalFeedback({
       ...analysis,
       line1Correct,

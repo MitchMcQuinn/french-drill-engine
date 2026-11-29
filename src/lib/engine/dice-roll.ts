@@ -325,6 +325,7 @@ export function executeSixStageRoll(
     preposition: lockedPreposition,
     determinerMode,
     determinerNode: chosenDeterminerNode,
+    negative: clauseCode === "negative",
   });
 
   // Optional adverb (~40% chance if enabled)

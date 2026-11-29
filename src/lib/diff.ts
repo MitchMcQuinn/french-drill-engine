@@ -4,6 +4,8 @@ import {
   tokenizeFrench,
   type SubjectAlias,
 } from "@/lib/grade-match";
+import { coerceNegatedObjectArticle } from "@/lib/engine/naturalness";
+import type { NodeRecord } from "@/lib/types";
 
 export interface DiffToken {
   text: string;
@@ -13,6 +15,8 @@ export interface DiffToken {
 export interface DiffOptions {
   subjectLemma?: string;
   subjectPronoun?: string;
+  complementNoun?: NodeRecord | null;
+  articleOfNegation?: boolean;
 }
 
 const SUBJECT_PLACEHOLDER = "__SUBJ__";
@@ -65,8 +69,16 @@ export function diffFrenchWords(
   canonicalText: string,
   options?: DiffOptions
 ): DiffToken[] {
-  const rawA = tokenizeFrench(userText);
-  const rawB = tokenizeFrench(canonicalText);
+  const compareUser =
+    options?.articleOfNegation && options.complementNoun
+      ? coerceNegatedObjectArticle(userText, options.complementNoun, "user")
+      : userText;
+  const compareCanonical =
+    options?.articleOfNegation && options.complementNoun
+      ? coerceNegatedObjectArticle(canonicalText, options.complementNoun, "canonical")
+      : canonicalText;
+  const rawA = tokenizeFrench(compareUser);
+  const rawB = tokenizeFrench(compareCanonical);
   const alias = aliasFromOptions(options);
   const collapsedA = collapseForDiff(rawA, alias);
   const collapsedB = collapseForDiff(rawB, alias);

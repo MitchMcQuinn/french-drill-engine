@@ -269,6 +269,8 @@ export function formatFrenchComplement(params: {
   preposition: string | null;
   determinerMode: "definite" | "indefinite" | "indefinite_partitive" | "none";
   determinerNode?: NodeRecord | null;
+  /** When true, rolled des/du/de la/de l' surface as de/d' (article of negation). */
+  negative?: boolean;
 }): { determinerSurface: string | null; complementPhrase: string } {
   const meta = getNounMeta(params.noun);
   const nounSurface = params.noun.lemma;
@@ -316,6 +318,16 @@ export function formatFrenchComplement(params: {
       else if (meta.gender === "F") article = "la";
       else article = "le";
     }
+  }
+
+  // After ne … pas, indefinite/partitive des/du/de la/de l' roll to de/d'.
+  if (
+    params.negative &&
+    !prep &&
+    (params.determinerMode === "indefinite" || params.determinerMode === "indefinite_partitive") &&
+    /^(des|du|de la|de l['’])$/i.test(article)
+  ) {
+    article = meta.elision ? "d'" : "de";
   }
 
   const joinArticleNoun = (art: string, n: string) =>

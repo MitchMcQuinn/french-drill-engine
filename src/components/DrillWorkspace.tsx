@@ -21,7 +21,7 @@ import { diffFrenchWords } from "@/lib/diff";
 import { getSubjectMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { getMechanicInfo } from "@/lib/mechanics";
-import { finalizeNaturalPrompt } from "@/lib/engine/naturalness";
+import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
@@ -570,6 +570,8 @@ export function DrillWorkspace() {
                 {diffFrenchWords(userLine1, result.grade.canonical_line1, {
                   subjectLemma: drill?.roll.subject.lemma,
                   subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
+                  complementNoun: drill?.roll.complement_noun,
+                  articleOfNegation: drill ? shouldApplyArticleOfNegation(drill.roll) : false,
                 }).map((tok, idx) => (
                   <span
                     key={idx}
@@ -599,6 +601,8 @@ export function DrillWorkspace() {
                 {diffFrenchWords(userLine2, result.grade.canonical_line2, {
                   subjectLemma: drill?.roll.subject.lemma,
                   subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
+                  complementNoun: drill?.roll.complement_noun,
+                  articleOfNegation: drill ? shouldApplyArticleOfNegation(drill.roll) : false,
                 }).map((tok, idx) => (
                   <span
                     key={idx}
