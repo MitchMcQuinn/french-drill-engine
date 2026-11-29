@@ -24,6 +24,7 @@ import { getMechanicInfo } from "@/lib/mechanics";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { ensureAdverbPositionLocked } from "@/lib/llm/adverb-position";
+import { ensureClozeVerbBlanksConsistent } from "@/lib/llm/cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 import {
   ensureSubjectGenderVisible,
@@ -150,9 +151,12 @@ export function DrillWorkspace() {
       }
       const payload = data as GeneratedDrillPayload;
       const repairedPrompt = ensureAdverbPositionLocked(
-        finalizeNaturalPrompt(
-          ensureSubjectGenderVisible(
-            ensureRequiredComplementVisible(payload.prompt, payload.roll),
+        ensureClozeVerbBlanksConsistent(
+          finalizeNaturalPrompt(
+            ensureSubjectGenderVisible(
+              ensureRequiredComplementVisible(payload.prompt, payload.roll),
+              payload.roll
+            ),
             payload.roll
           ),
           payload.roll

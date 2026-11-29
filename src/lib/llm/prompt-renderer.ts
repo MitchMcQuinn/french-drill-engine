@@ -18,6 +18,10 @@ import {
   adverbSlots,
   getAdverbPosition,
 } from "./adverb-position";
+import {
+  line1ClozeBlankPattern,
+  line1ParticipleSurface,
+} from "./cloze-verb-blanks";
 import { applyNaturalnessCheck } from "./naturalness-filter";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { subjectGenderCue, subjectPromptSurface } from "./visible-subject-gender";
@@ -47,7 +51,7 @@ const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering 
 Your output must strictly obey every constraint in the rolled JSON specification:
 0. Clause polarity is mandatory and must match clause_form.code. Declarative = affirmative: NEVER insert ne / n' / pas. Negative = the cloze AND both canonicals MUST wrap the verb with ne … pas (e.g. "Vous ne ______ pas ______ à l'hôtel."). Do not render a negative cloze for a declarative roll, and do not omit ne … pas for a negative roll.
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "arriver — Passé composé • Négative" or "arriver — Passé composé • Déclarative").
-2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank ONLY the conjugated verb material (auxiliary, past participle, and if required the reflexive pronoun / negation around the verb). Do NOT reveal the conjugated auxiliary or past participle. If modifier_adverb.cloze_placement is between_the_blanks_between_aux_and_pp, print that adverb BETWEEN the blanks (e.g. "ne ______ pas immédiatement ______") and never after the object. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ à l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
+2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank conjugated verb material according to line1_cloze_blanks.pattern — one pattern per mechanic, never mixed. aux_and_participle: blank BOTH the auxiliary AND the past participle; do not print a conjugated auxiliary (a, ont, sont, n'a, n'ont, est…) or the participle (sorti, descendues…). Negative: "ne ______ pas ______" (e.g. "Les étudiants ne ______ pas ______ le dictionnaire."). NEVER write "n'a ______ pas ______" or "n'ont ______ pas ______" — that pre-fills the auxiliary and leaves a blank with nothing to put in it. aux_only: blank ONLY the auxiliary; keep the agreed Line 1 participle visible. Negative: "ne ______ pas sorti" (one blank). Never also blank the participle, and never pre-fill n'a. If modifier_adverb.cloze_placement is between_the_blanks_between_aux_and_pp, print that adverb BETWEEN the two blanks. If it is after_pas_or_aux_blank_before_visible_participle, print it after pas / after the aux blank and BEFORE the visible participle ("ne ______ pas immédiatement sorti"). Never print that adverb after the object. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ à l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
 3. line2_instruction: A concise, crisp transformation instruction telling the learner to rewrite Line 1 by pronominalizing the subject (if noun phrase) and complement into the target clitic pronoun(s). Apply the rolled clause_form only — do not add negation, interrogation, or imperative unless that is the rolled code. Name the complement NP if it is a specific object (e.g. « sa valise »).
 4. context_hint: A 1-line subtle grammatical cue (e.g. "Pay attention to auxiliary choice and COD agreement") without giving away the answer.
 5. expected_line1_canonical: The exact natural French canonical completion of Line 1 (full sentence). It must complete the SAME sentence as line1_prompt (same complement NP, same locatives). Do not introduce an object in the canonical that was hidden from the cloze.
@@ -62,7 +66,7 @@ Double-check French grammar meticulously:
 - Infinitif passé: frame with "Après _______ ..." (e.g. "Après avoir descendu les valises, elle est partie." -> "Après les avoir descendues, elle est partie.").
 - Imperative: use tu/nous/vous without explicit subject pronoun, hyphenated post-verbal clitics in affirmative ("Descends-les !", "Souviens-t'en !").
 - Passive: promote the complement noun to subject with passive être + participle agreement.
-- Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. Put the adverb BETWEEN the cloze blanks, never after the object: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.`;
+- Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. When both are blanked, put the adverb BETWEEN the cloze blanks: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." When aux_only, put it before the visible participle: "Julien ne ______ pas immédiatement sorti de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.`;
 
 // =========================================================================
 // Deterministic French Fallback Renderer (for zero-key / offline demo mode)
@@ -264,10 +268,13 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     );
     const refl = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, true) : "";
     const extraTail = roll.verb.lemma === "se rendre compte" ? " compte" : "";
+    const auxOnly = line1ClozeBlankPattern(roll) === "aux_only";
 
-    line1Prompt = midAdv
-      ? `Après ______${midAdv} ______ ${complement}, ${subjMeta.pronoun} a souri.`
-      : `Après _______ ${complement}${tailAdv}, ${subjMeta.pronoun} a souri.`;
+    line1Prompt = auxOnly
+      ? `Après ______${midAdv} ${ppLine1}${extraTail} ${complement}${tailAdv}, ${subjMeta.pronoun} a souri.`
+      : midAdv
+        ? `Après ______${midAdv} ______ ${complement}, ${subjMeta.pronoun} a souri.`
+        : `Après _______ ${complement}${tailAdv}, ${subjMeta.pronoun} a souri.`;
     canonicalLine1 = `Après ${refl}${aux}${midAdv} ${ppLine1}${extraTail} ${complement}${tailAdv}, ${subjMeta.pronoun} a souri.`;
 
     // Line 2 with clitic before infinitive auxiliary
@@ -322,12 +329,17 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
           : `${startsWithVowel(auxForm) ? "n'" : "ne "}${auxForm} pas${midAdv} ${ppLine1}${extraTail}`
         : `${refl1}${auxForm}${midAdv} ${ppLine1}${extraTail}`;
 
+    const auxOnly = line1ClozeBlankPattern(roll) === "aux_only";
     line1Prompt =
       clauseCode === "negative"
-        ? `${questPrefix}${line1Subj} ne ______ pas${midAdv} ______ ${complement}${tailAdv}${endPunct}`
-        : midAdv
-          ? `${questPrefix}${line1Subj} ______${midAdv} ______ ${complement}${tailAdv}${endPunct}`
-          : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
+        ? auxOnly
+          ? `${questPrefix}${line1Subj} ne ______ pas${midAdv} ${ppLine1}${extraTail} ${complement}${tailAdv}${endPunct}`
+          : `${questPrefix}${line1Subj} ne ______ pas${midAdv} ______ ${complement}${tailAdv}${endPunct}`
+        : auxOnly
+          ? `${questPrefix}${line1Subj} ______${midAdv} ${ppLine1}${extraTail} ${complement}${tailAdv}${endPunct}`
+          : midAdv
+            ? `${questPrefix}${line1Subj} ______${midAdv} ______ ${complement}${tailAdv}${endPunct}`
+            : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
     canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${tailAdv}${endPunct}`;
 
     // Line 2 with clitics
@@ -455,10 +467,25 @@ export async function renderDrillPrompt(
             lemma: roll.modifier_adverb.lemma,
             position: getAdverbPosition(roll.modifier_adverb),
             cloze_placement: adverbGoesBetweenAuxAndParticiple(roll)
-              ? "between_the_blanks_between_aux_and_pp"
+              ? line1ClozeBlankPattern(roll) === "aux_only"
+                ? "after_pas_or_aux_blank_before_visible_participle"
+                : "between_the_blanks_between_aux_and_pp"
               : getAdverbPosition(roll.modifier_adverb),
           }
         : null,
+      line1_cloze_blanks: (() => {
+        const pattern = line1ClozeBlankPattern(roll);
+        const participle = line1ParticipleSurface(roll);
+        if (!pattern) return { pattern: "non_compound" };
+        return {
+          pattern,
+          line1_participle: participle,
+          note:
+            pattern === "aux_only"
+              ? `Blank ONLY the auxiliary. Keep "${participle}" visible. Negative: "ne ______ pas ${participle}". NEVER pre-fill n'a/n'ont/sont.`
+              : `Blank BOTH auxiliary and past participle. Negative: "ne ______ pas ______". NEVER write "n'a ______ pas ______". Do not print "${participle}".`,
+        };
+      })(),
       modifier_adjective: roll.modifier_adjective?.lemma ?? null,
       relative_or_demo_pronoun: roll.relative_or_demo_pronoun?.lemma ?? null,
       target_clitics: roll.target_clitics,
