@@ -13,6 +13,7 @@ import { ensureAdverbPositionLocked } from "./adverb-position";
 import { ensureClozeVerbBlanksConsistent } from "./cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { ensureIndefiniteCodCue } from "./indefinite-cod-cue";
+import { ensureLine2InstructionMatchesGrade } from "./line2-instruction";
 import { ensureSubjectGenderVisible } from "./visible-subject-gender";
 
 const NaturalnessRewriteSchema = z.object({
@@ -84,7 +85,10 @@ export function applyMechanicalNaturalness(
     ensureClozeVerbBlanksConsistent(
       finalizeNaturalPrompt(
         ensureIndefiniteCodCue(
-          ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+          ensureLine2InstructionMatchesGrade(
+            ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+            roll
+          ),
           roll
         ),
         roll
