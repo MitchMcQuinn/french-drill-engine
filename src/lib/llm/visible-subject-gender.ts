@@ -2,13 +2,12 @@ import {
   getClauseCode,
   getSubjectMeta,
   getTenseCode,
+  isCompoundTense,
 } from "@/lib/engine/constraints";
 import { surfaceContainsPhrase } from "@/lib/llm/visible-complement";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 
 const GENDER_AMBIGUOUS_PRONOUNS = new Set(["je", "tu", "nous", "vous", "on"]);
-
-const COMPOUND_TENSES = new Set(["passe_compose", "plus_que_parfait", "infinitif_passe"]);
 
 const GENDER_TAG_RE = /[\[(]\s*[MF]\s*\/\s*(?:sg|pl)\s*[\])]/i;
 
@@ -43,7 +42,7 @@ function isGenderAmbiguousPronoun(lemma: string, pronoun: string): boolean {
 
 /** Être + compound tense: the participle agrees with the grammatical subject. */
 export function subjectParticipleAgreementRequired(roll: RollResult): boolean {
-  if (!COMPOUND_TENSES.has(getTenseCode(roll.tense_mood))) return false;
+  if (!isCompoundTense(getTenseCode(roll.tense_mood))) return false;
   if (getClauseCode(roll.clause_form) === "passive") return false;
   return roll.locked_auxiliary === "être";
 }

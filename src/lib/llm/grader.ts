@@ -18,6 +18,7 @@ import {
   alignDrillToClozePolarity,
   remapGradeNodesToClausePolarity,
 } from "@/lib/engine/clause-polarity";
+import { getTenseCode, isFuturProche } from "@/lib/engine/constraints";
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -58,6 +59,7 @@ Fuzzy Multi-Answer Validation Rules:
   * Missing lexical diacritics (immediatement / immédiatement, bibliotheque / bibliothèque) do NOT fail a line. PASS the line if grammar is otherwise correct, and add a short note: "missing accent on X". Apply this to EVERY line — never PASS one line and FIX another for the same missing-accent miss.
 - STRICTLY ENFORCE target French syntax mechanics:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
+  * Futur proche is aller (present) + infinitive ("elle va descendre", "je vais parler"). Do not accept futur simple ("elle descendra") or a compound past. Negation wraps aller ("elle ne va pas descendre"). Line 2 clitics precede the infinitive ("elle va les descendre"), not aller.
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
   * Indefinite un/une CODs (une clé, un dictionnaire) are DIRECT objects, not prepositional objects. Line 2 uses en (not le/la). Accept keeping the numeral after en ("Tu en as descendu une"). If the learner used la/l', explain "indefinite un/une → en" — never write "prepositional object".
@@ -150,6 +152,11 @@ function fallbackGrade(params: {
     if ((wantsAvoir && usedEtre) || (!wantsAvoir && usedAvoir)) {
       if (candidateNodeIds.includes("aux_eviction")) errorNodes.add("aux_eviction");
       errorNodes.add(roll.verb.node_id);
+    }
+
+    if (isFuturProche(getTenseCode(roll.tense_mood))) {
+      const usedAller = /\b(vais|vas|va|allons|allez|vont)\b/.test(combinedUser);
+      if (!usedAller) errorNodes.add(roll.tense_mood.node_id);
     }
 
     if (!line2Correct && roll.target_clitics.length > 0 && !analysis.line2.orderMismatch) {

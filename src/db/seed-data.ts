@@ -94,7 +94,7 @@ export const SEED_NODES: NodeRecord[] = [
   }, { static_weight: 40 }),
 
   // =========================================================================
-  // ROLL 1: Tenses & Moods (6)
+  // ROLL 1: Tenses & Moods (7)
   // =========================================================================
   makeNode("tense_passe_compose", "tense_mood", "Passé composé", {
     code: "passe_compose",
@@ -143,6 +143,14 @@ export const SEED_NODES: NodeRecord[] = [
     example: "Descends-les ! / Ne les descends pas !",
     compound: false,
     imperative_only: true,
+    phase: 2,
+  }, { static_weight: 50 }),
+  makeNode("tense_futur_proche", "tense_mood", "Futur proche", {
+    code: "futur_proche",
+    label: "Futur proche",
+    description: "Near future using aller in the present + infinitive",
+    example: "Je vais parler. / Elle va descendre.",
+    compound: false,
     phase: 2,
   }, { static_weight: 50 }),
 

@@ -3,12 +3,14 @@ import {
   getSubjectMeta,
   getTenseCode,
   getVerbMeta,
+  isCompoundTense,
+  isFuturProche,
 } from "@/lib/engine/constraints";
 import { clozeHasNePas } from "@/lib/engine/clause-polarity";
 import { normalizeFrenchSurface } from "@/lib/llm/visible-complement";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 
-const COMPOUND_TENSES = new Set(["passe_compose", "plus_que_parfait", "infinitif_passe"]);
+const ALLER_PRESENT_FORMS_NORM = ["allons", "allez", "vont", "vais", "vas", "va"] as const;
 
 /** Line 1 tests the agreed participle — do not print it in the cloze. */
 const LINE1_PARTICIPLE_MECHANICS = new Set([
@@ -51,7 +53,7 @@ const AUX_FORMS_NORM = [
   "etre",
 ] as const;
 
-export type ClozeVerbBlankPattern = "aux_and_participle" | "aux_only";
+export type ClozeVerbBlankPattern = "aux_and_participle" | "aux_only" | "aller_and_infinitive";
 
 function collapseSpaces(text: string): string {
   return text.replace(/\s{2,}/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim();
@@ -85,6 +87,21 @@ export function isConjugatedAuxForm(token: string): boolean {
   return AUX_FORMS_NORM.includes(n as (typeof AUX_FORMS_NORM)[number]);
 }
 
+export function isConjugatedAllerForm(token: string): boolean {
+  const raw = tokenBare(token);
+  if (!raw || isAccentedA(raw)) return false;
+  const n = normalizeFrenchSurface(raw);
+  return ALLER_PRESENT_FORMS_NORM.includes(n as (typeof ALLER_PRESENT_FORMS_NORM)[number]);
+}
+
+/** n'allons / n'allez — elided ne + present of aller as one token. */
+export function splitElidedNeAller(token: string): string | null {
+  const raw = tokenBare(token).replace(/[’‘‛`]/g, "'");
+  const match = raw.match(/^n'(.+)$/i);
+  if (!match) return null;
+  return isConjugatedAllerForm(match[1]) ? match[1] : null;
+}
+
 /** n'a / n'ont / n'est… — elided ne + auxiliary as one token. */
 export function splitElidedNeAux(token: string): string | null {
   const raw = tokenBare(token).replace(/[’‘‛`]/g, "'");
@@ -104,6 +121,27 @@ function agreeParticiple(
   if (gender === "F" && !result.endsWith("e")) result += "e";
   if (number === "pl" && !result.endsWith("s")) result += "s";
   return result;
+}
+
+export function line1InfinitiveSurface(roll: RollResult): string {
+  return roll.verb.lemma.replace(/^(se\s+|s')/i, "").trim();
+}
+
+function infinitiveMatchForms(roll: RollResult): Set<string> {
+  const forms = new Set<string>();
+  const inf = line1InfinitiveSurface(roll);
+  if (!inf) return forms;
+  for (const part of inf.split(/\s+/).filter(Boolean)) {
+    forms.add(normalizeFrenchSurface(part));
+  }
+  forms.add(normalizeFrenchSurface(inf));
+  return forms;
+}
+
+export function tokenIsLine1Infinitive(token: string, roll: RollResult): boolean {
+  const n = normalizeFrenchSurface(tokenBare(token));
+  if (!n) return false;
+  return infinitiveMatchForms(roll).has(n);
 }
 
 export function line1ParticipleSurface(roll: RollResult): string {
@@ -139,7 +177,9 @@ export function tokenIsLine1Participle(token: string, roll: RollResult): boolean
 export function line1ClozeBlankPattern(roll: RollResult): ClozeVerbBlankPattern | null {
   const clause = getClauseCode(roll.clause_form);
   if (clause === "imperative" || clause === "passive") return null;
-  if (!COMPOUND_TENSES.has(getTenseCode(roll.tense_mood))) return null;
+  const tense = getTenseCode(roll.tense_mood);
+  if (isFuturProche(tense)) return "aller_and_infinitive";
+  if (!isCompoundTense(tense)) return null;
   const mechanics = new Set(roll.active_mechanics);
   if ([...LINE1_PARTICIPLE_MECHANICS].some((id) => mechanics.has(id))) {
     return "aux_and_participle";
@@ -156,6 +196,18 @@ export function clozeRevealsConjugatedAux(text: string): boolean {
   return false;
 }
 
+export function clozeRevealsConjugatedAller(text: string): boolean {
+  for (const raw of text.split(/\s+/)) {
+    if (isEstCeToken(raw)) continue;
+    if (splitElidedNeAller(raw) || isConjugatedAllerForm(raw)) return true;
+  }
+  return false;
+}
+
+export function clozeRevealsLine1Infinitive(text: string, roll: RollResult): boolean {
+  return text.split(/\s+/).some((tok) => tokenIsLine1Infinitive(tok, roll));
+}
+
 export function clozeRevealsLine1Participle(text: string, roll: RollResult): boolean {
   return text.split(/\s+/).some((tok) => tokenIsLine1Participle(tok, roll));
 }
@@ -166,6 +218,69 @@ function nextContent(tokens: string[], from: number, dir: 1 | -1): string | null
     return tokens[i];
   }
   return null;
+}
+
+function replaceFusedNeAller(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!tok.trim()) {
+      out.push(tok);
+      continue;
+    }
+    if (!splitElidedNeAller(tok)) {
+      out.push(tok);
+      continue;
+    }
+    const punct = trailingPunct(tok);
+    const following = nextContent(tokens, i, 1);
+    out.push("ne");
+    if (!following || !isBlankToken(following)) {
+      out.push(" ");
+      out.push(BLANK);
+    }
+    if (punct) out.push(punct);
+  }
+  return out;
+}
+
+function replaceStandaloneAller(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!tok.trim()) {
+      out.push(tok);
+      continue;
+    }
+    if (isEstCeToken(tok) || !isConjugatedAllerForm(tok)) {
+      out.push(tok);
+      continue;
+    }
+    const prev = nextContent(tokens, i, -1);
+    const next = nextContent(tokens, i, 1);
+    const punct = trailingPunct(tok);
+    if ((prev && isBlankToken(prev)) || (next && isBlankToken(next))) {
+      if (punct) out.push(punct);
+      continue;
+    }
+    out.push(BLANK);
+    if (punct) out.push(punct);
+  }
+  return out;
+}
+
+function replaceInfinitiveWithBlank(tokens: string[], roll: RollResult): string[] {
+  const out: string[] = [];
+  for (const tok of tokens) {
+    if (tok.trim() && tokenIsLine1Infinitive(tok, roll)) {
+      const punct = trailingPunct(tok);
+      out.push(BLANK);
+      if (punct) out.push(punct);
+      continue;
+    }
+    out.push(tok);
+  }
+  return out;
 }
 
 function replaceFusedNeAux(tokens: string[]): string[] {
@@ -299,12 +414,32 @@ function normalizeAuxOnly(text: string, roll: RollResult, negative: boolean): st
  * Repair Gemini leaks so Line 1 never pre-fills n'a/ont/sont while still
  * drawing blanks, and so each mechanic uses one blank pattern.
  */
+function repairAllerInfinitiveCloze(text: string, roll: RollResult): string {
+  if (!/_{3,}/.test(text)) return text;
+
+  let tokens: string[] = Array.from(text.match(/\S+|\s+/g) ?? [text]);
+  tokens = replaceFusedNeAller(tokens);
+  tokens = replaceStandaloneAller(tokens);
+  tokens = replaceInfinitiveWithBlank(tokens, roll);
+
+  const negative =
+    clozeHasNePas(text) ||
+    clozeHasNePas(tokens.join("")) ||
+    getClauseCode(roll.clause_form) === "negative";
+
+  return normalizeAuxAndParticiple(tokens.join(""), negative);
+}
+
 export function repairLine1ClozeBlanks(
   text: string,
   roll: RollResult,
   pattern: ClozeVerbBlankPattern
 ): string {
   if (!/_{3,}/.test(text)) return text;
+
+  if (pattern === "aller_and_infinitive") {
+    return repairAllerInfinitiveCloze(text, roll);
+  }
 
   let tokens: string[] = Array.from(text.match(/\S+|\s+/g) ?? [text]);
   tokens = replaceFusedNeAux(tokens);

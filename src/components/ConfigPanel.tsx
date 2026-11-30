@@ -15,7 +15,7 @@ const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }
   {
     key: "tense_mood",
     label: "Tenses & Moods",
-    tip: "Selects which French tenses and moods can be practiced (compound tenses like passé composé or simple tenses like imparfait).",
+    tip: "Selects which French tenses and moods can be practiced (compound tenses like passé composé, periphrastic futur proche, or simple tenses like imparfait).",
   },
   {
     key: "syntactic_frame",

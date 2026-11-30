@@ -218,6 +218,16 @@ describe("hintAuxiliaryLabel / hintFrameLabel", () => {
     expect(aux).not.toMatch(/\bavoir\b/i);
     expect(frame).toBe("Labile-Transitive");
   });
+
+  it("teaches futur proche as aller + infinitive without dumping va/vais", () => {
+    const aux = hintAuxiliaryLabel(
+      screenshotRoll({ tense_mood: node("tense_futur_proche") })
+    );
+    expect(aux).toMatch(/aller/i);
+    expect(aux).toMatch(/infinitive/i);
+    expect(aux).not.toMatch(/\b(vais|vas|va|allons|allez|vont)\b/i);
+    expect(hintLeaksEnYEtre(aux)).toBe(false);
+  });
 });
 
 describe("softenContextHint (screenshot leak)", () => {

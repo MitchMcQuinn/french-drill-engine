@@ -109,7 +109,8 @@ export interface TenseMoodMetadata {
     | "infinitif_passe"
     | "indicatif_present"
     | "imparfait"
-    | "imperatif_present";
+    | "imperatif_present"
+    | "futur_proche";
   label: string;
   compound: boolean;
   imperative_only?: boolean;

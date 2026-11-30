@@ -3,6 +3,7 @@ import {
   getFrameCode,
   getSubjectMeta,
   getTenseCode,
+  isFuturProche,
 } from "@/lib/engine/constraints";
 import {
   findSubjectSpan,
@@ -178,6 +179,12 @@ export function buildGradedLine2Instruction(
   }
   if (tense === "infinitif_passe") {
     return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun in the past infinitive.`;
+  }
+  if (isFuturProche(tense)) {
+    if (replaceSubject) {
+      return `${REWRITE_VERB} Line 1 by replacing the subject with the matching pronoun and replacing ${complement} with the correct pronoun before the infinitive.`;
+    }
+    return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun before the infinitive.`;
   }
   if (clause === "passive") {
     return `${REWRITE_VERB} Line 1 by replacing the passive subject with the matching subject pronoun.`;

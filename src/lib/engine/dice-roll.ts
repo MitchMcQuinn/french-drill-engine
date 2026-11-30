@@ -15,6 +15,7 @@ import {
   getSubjectMeta,
   getTenseCode,
   getVerbMeta,
+  isCompoundTense,
   pruneFramesForClause,
   pruneSubjectsForClause,
   pruneTensesForClause,
@@ -505,7 +506,7 @@ function deriveActiveMechanics(params: {
   targetClitics: string[];
 }): string[] {
   const mechanics = new Set<string>();
-  const isCompound = ["passe_compose", "plus_que_parfait", "infinitif_passe"].includes(params.tenseCode);
+  const isCompound = isCompoundTense(params.tenseCode);
   const nounMeta = getNounMeta(params.complementNoun);
   const subjMeta = getSubjectMeta(params.subject);
   const verbMeta = getVerbMeta(params.verb);

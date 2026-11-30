@@ -17,6 +17,20 @@ export function getTenseCode(node: NodeRecord): TenseMoodMetadata["code"] {
   return (node.metadata.code as TenseMoodMetadata["code"]) ?? "passe_compose";
 }
 
+const COMPOUND_TENSE_CODES = new Set<TenseMoodMetadata["code"]>([
+  "passe_compose",
+  "plus_que_parfait",
+  "infinitif_passe",
+]);
+
+export function isCompoundTense(code: string): boolean {
+  return COMPOUND_TENSE_CODES.has(code as TenseMoodMetadata["code"]);
+}
+
+export function isFuturProche(code: string): boolean {
+  return code === "futur_proche";
+}
+
 export function getFrameCode(node: NodeRecord): SyntacticFrameMetadata["code"] {
   return (node.metadata.code as SyntacticFrameMetadata["code"]) ?? "labile_intransitive";
 }

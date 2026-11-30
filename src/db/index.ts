@@ -124,6 +124,27 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
     const existingById = new Map(existingRows.map((r) => [r.nodeId, r.metadataJson]));
 
     for (const seed of SEED_NODES) {
+      if (existingById.has(seed.node_id)) continue;
+      db.insert(schema.nodes)
+        .values({
+          nodeId: seed.node_id,
+          category: seed.category,
+          lemma: seed.lemma,
+          metadataJson: JSON.stringify(seed.metadata),
+          enabled: seed.config.enabled,
+          staticWeight: seed.config.static_weight,
+          dynamicWeight: seed.config.dynamic_weight,
+          attempts: seed.stats.attempts,
+          errors: seed.stats.errors,
+          lastSeen: seed.stats.last_seen,
+          createdAt: now,
+        })
+        .onConflictDoNothing()
+        .run();
+      existingById.set(seed.node_id, JSON.stringify(seed.metadata));
+    }
+
+    for (const seed of SEED_NODES) {
       const rawJson = existingById.get(seed.node_id);
       if (!rawJson) continue;
       let parsed: Record<string, unknown> = {};
