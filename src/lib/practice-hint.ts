@@ -1,4 +1,10 @@
-import { getClauseCode, getFrameCode, getTenseCode, isFuturProche } from "@/lib/engine/constraints";
+import {
+  getClauseCode,
+  getFrameCode,
+  getTenseCode,
+  isFuturProche,
+  isIndicatifPresent,
+} from "@/lib/engine/constraints";
 import { getMechanicInfo, type MechanicInfo } from "@/lib/mechanics";
 import type { RollResult } from "@/lib/types";
 
@@ -86,6 +92,10 @@ export function hintAuxiliaryLabel(
 
   if (isFuturProche(getTenseCode(roll.tense_mood))) {
     return "near future — conjugate aller in the present and keep the infinitive";
+  }
+
+  if (isIndicatifPresent(getTenseCode(roll.tense_mood))) {
+    return "present — conjugate the verb for the subject";
   }
 
   const frameCode = getFrameCode(roll.syntactic_frame);

@@ -123,8 +123,8 @@ export const SEED_NODES: NodeRecord[] = [
   makeNode("tense_indicatif_present", "tense_mood", "Indicatif présent", {
     code: "indicatif_present",
     label: "Indicatif présent",
-    description: "Current action or habitual statement in the present",
-    example: "Elle les descend maintenant.",
+    description: "Current or habitual action in the présent de l'indicatif",
+    example: "Je parle. / Elle descend.",
     compound: false,
     phase: 2,
   }, { static_weight: 45 }),
