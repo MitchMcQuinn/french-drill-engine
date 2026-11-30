@@ -5,8 +5,10 @@ import {
   getVerbMeta,
   isCompoundTense,
   isFuturProche,
+  isIndicatifPresent,
 } from "@/lib/engine/constraints";
 import { clozeHasNePas } from "@/lib/engine/clause-polarity";
+import { conjugateSimpleTense } from "@/lib/llm/french-conjugation";
 import { normalizeFrenchSurface } from "@/lib/llm/visible-complement";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 
@@ -53,7 +55,11 @@ const AUX_FORMS_NORM = [
   "etre",
 ] as const;
 
-export type ClozeVerbBlankPattern = "aux_and_participle" | "aux_only" | "aller_and_infinitive";
+export type ClozeVerbBlankPattern =
+  | "aux_and_participle"
+  | "aux_only"
+  | "aller_and_infinitive"
+  | "conjugated_verb";
 
 function collapseSpaces(text: string): string {
   return text.replace(/\s{2,}/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim();
@@ -127,6 +133,24 @@ export function line1InfinitiveSurface(roll: RollResult): string {
   return roll.verb.lemma.replace(/^(se\s+|s')/i, "").trim();
 }
 
+export function line1PresentVerbSurface(roll: RollResult): string {
+  const subj = getSubjectMeta(roll.subject);
+  return conjugateSimpleTense(roll.verb.lemma, "indicatif_present", subj.person, subj.number);
+}
+
+function presentVerbMatchForms(roll: RollResult): Set<string> {
+  const forms = new Set<string>();
+  const expected = line1PresentVerbSurface(roll);
+  if (expected) forms.add(normalizeFrenchSurface(expected));
+  return forms;
+}
+
+export function tokenIsLine1PresentVerb(token: string, roll: RollResult): boolean {
+  const n = normalizeFrenchSurface(tokenBare(token));
+  if (!n) return false;
+  return presentVerbMatchForms(roll).has(n);
+}
+
 function infinitiveMatchForms(roll: RollResult): Set<string> {
   const forms = new Set<string>();
   const inf = line1InfinitiveSurface(roll);
@@ -179,6 +203,7 @@ export function line1ClozeBlankPattern(roll: RollResult): ClozeVerbBlankPattern 
   if (clause === "imperative" || clause === "passive") return null;
   const tense = getTenseCode(roll.tense_mood);
   if (isFuturProche(tense)) return "aller_and_infinitive";
+  if (isIndicatifPresent(tense)) return "conjugated_verb";
   if (!isCompoundTense(tense)) return null;
   const mechanics = new Set(roll.active_mechanics);
   if ([...LINE1_PARTICIPLE_MECHANICS].some((id) => mechanics.has(id))) {
@@ -206,6 +231,21 @@ export function clozeRevealsConjugatedAller(text: string): boolean {
 
 export function clozeRevealsLine1Infinitive(text: string, roll: RollResult): boolean {
   return text.split(/\s+/).some((tok) => tokenIsLine1Infinitive(tok, roll));
+}
+
+export function splitElidedNePresentVerb(token: string, roll: RollResult): string | null {
+  const raw = tokenBare(token).replace(/[’‘‛`]/g, "'");
+  const match = raw.match(/^n'(.+)$/i);
+  if (!match) return null;
+  return tokenIsLine1PresentVerb(match[1], roll) ? match[1] : null;
+}
+
+export function clozeRevealsConjugatedPresent(text: string, roll: RollResult): boolean {
+  for (const raw of text.split(/\s+/)) {
+    if (isEstCeToken(raw)) continue;
+    if (splitElidedNePresentVerb(raw, roll) || tokenIsLine1PresentVerb(raw, roll)) return true;
+  }
+  return false;
 }
 
 export function clozeRevealsLine1Participle(text: string, roll: RollResult): boolean {
@@ -253,6 +293,55 @@ function replaceStandaloneAller(tokens: string[]): string[] {
       continue;
     }
     if (isEstCeToken(tok) || !isConjugatedAllerForm(tok)) {
+      out.push(tok);
+      continue;
+    }
+    const prev = nextContent(tokens, i, -1);
+    const next = nextContent(tokens, i, 1);
+    const punct = trailingPunct(tok);
+    if ((prev && isBlankToken(prev)) || (next && isBlankToken(next))) {
+      if (punct) out.push(punct);
+      continue;
+    }
+    out.push(BLANK);
+    if (punct) out.push(punct);
+  }
+  return out;
+}
+
+function replaceFusedNePresent(tokens: string[], roll: RollResult): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!tok.trim()) {
+      out.push(tok);
+      continue;
+    }
+    if (!splitElidedNePresentVerb(tok, roll)) {
+      out.push(tok);
+      continue;
+    }
+    const punct = trailingPunct(tok);
+    const following = nextContent(tokens, i, 1);
+    out.push("ne");
+    if (!following || !isBlankToken(following)) {
+      out.push(" ");
+      out.push(BLANK);
+    }
+    if (punct) out.push(punct);
+  }
+  return out;
+}
+
+function replaceStandalonePresent(tokens: string[], roll: RollResult): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (!tok.trim()) {
+      out.push(tok);
+      continue;
+    }
+    if (isEstCeToken(tok) || !tokenIsLine1PresentVerb(tok, roll)) {
       out.push(tok);
       continue;
     }
@@ -430,6 +519,23 @@ function repairAllerInfinitiveCloze(text: string, roll: RollResult): string {
   return normalizeAuxAndParticiple(tokens.join(""), negative);
 }
 
+function repairConjugatedVerbCloze(text: string, roll: RollResult): string {
+  if (!/_{3,}/.test(text)) return text;
+
+  let tokens: string[] = Array.from(text.match(/\S+|\s+/g) ?? [text]);
+  tokens = replaceFusedNePresent(tokens, roll);
+  tokens = replaceStandalonePresent(tokens, roll);
+
+  const negative =
+    clozeHasNePas(text) ||
+    clozeHasNePas(tokens.join("")) ||
+    getClauseCode(roll.clause_form) === "negative";
+
+  let next = tokens.join("");
+  if (negative) next = ensureNePasShape(next, true);
+  return collapseSpaces(collapseConsecutiveBlanks(next));
+}
+
 export function repairLine1ClozeBlanks(
   text: string,
   roll: RollResult,
@@ -439,6 +545,10 @@ export function repairLine1ClozeBlanks(
 
   if (pattern === "aller_and_infinitive") {
     return repairAllerInfinitiveCloze(text, roll);
+  }
+
+  if (pattern === "conjugated_verb") {
+    return repairConjugatedVerbCloze(text, roll);
   }
 
   let tokens: string[] = Array.from(text.match(/\S+|\s+/g) ?? [text]);

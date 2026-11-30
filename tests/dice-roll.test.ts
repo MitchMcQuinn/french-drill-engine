@@ -137,6 +137,19 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
     expect(roll.active_mechanics).not.toContain("aux_eviction");
   });
 
+  it("rolls indicatif présent when that tense is forced", () => {
+    const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(506),
+      forceClauseNodeId: "clause_declarative",
+      forceTenseNodeId: "tense_indicatif_present",
+      forceFrameNodeId: "frame_labile_transitive",
+      forceVerbNodeId: "verb_descendre",
+    });
+    expect(getTenseCode(roll.tense_mood)).toBe("indicatif_present");
+    expect(roll.tense_mood.lemma).toBe("Indicatif présent");
+    expect(roll.active_mechanics).not.toContain("aux_eviction");
+  });
+
   it("locks auxiliary avoir for labile_transitive and être for labile_intransitive", () => {
     const rng = makeSeededRng(303);
 

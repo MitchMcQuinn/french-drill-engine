@@ -228,6 +228,17 @@ describe("hintAuxiliaryLabel / hintFrameLabel", () => {
     expect(aux).not.toMatch(/\b(vais|vas|va|allons|allez|vont)\b/i);
     expect(hintLeaksEnYEtre(aux)).toBe(false);
   });
+
+  it("teaches présent as conjugate-for-subject without dumping descend/parle", () => {
+    const aux = hintAuxiliaryLabel(
+      screenshotRoll({ tense_mood: node("tense_indicatif_present") })
+    );
+    expect(aux).toMatch(/present/i);
+    expect(aux).toMatch(/conjugate/i);
+    expect(aux).not.toMatch(/\b(descend|descends|parle|parles)\b/i);
+    expect(aux).not.toMatch(/past participle/i);
+    expect(hintLeaksEnYEtre(aux)).toBe(false);
+  });
 });
 
 describe("softenContextHint (screenshot leak)", () => {

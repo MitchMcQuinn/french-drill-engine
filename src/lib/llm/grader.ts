@@ -18,7 +18,7 @@ import {
   alignDrillToClozePolarity,
   remapGradeNodesToClausePolarity,
 } from "@/lib/engine/clause-polarity";
-import { getTenseCode, isFuturProche } from "@/lib/engine/constraints";
+import { getTenseCode, isFuturProche, isIndicatifPresent } from "@/lib/engine/constraints";
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -59,6 +59,7 @@ Fuzzy Multi-Answer Validation Rules:
   * Missing lexical diacritics (immediatement / immédiatement, bibliotheque / bibliothèque) do NOT fail a line. PASS the line if grammar is otherwise correct, and add a short note: "missing accent on X". Apply this to EVERY line — never PASS one line and FIX another for the same missing-accent miss.
 - STRICTLY ENFORCE target French syntax mechanics:
   * Auxiliary choice (être vs avoir — especially auxiliary eviction on labile verbs).
+  * Indicatif présent (présent de l'indicatif) conjugates the verb in the present ("elle descend", "je parle"). Do not accept passé composé ("elle a descendu"), futur proche ("elle va descendre"), imparfait ("elle descendait"), or futur simple ("elle descendra"). Negation wraps the conjugated verb ("elle ne descend pas"). Line 2 clitics precede the conjugated verb ("elle la descend").
   * Futur proche is aller (present) + infinitive ("elle va descendre", "je vais parler"). Do not accept futur simple ("elle descendra") or a compound past. Negation wraps aller ("elle ne va pas descendre"). Line 2 clitics precede the infinitive ("elle va les descendre"), not aller.
   * Past participle agreement (COD before avoir, être subject agreement, reflexive agreement, NO agreement with "en").
   * Clitic pronoun selection (le/la/les vs lui/leur vs y vs en) and clitic cluster ordering.
@@ -157,6 +158,10 @@ function fallbackGrade(params: {
     if (isFuturProche(getTenseCode(roll.tense_mood))) {
       const usedAller = /\b(vais|vas|va|allons|allez|vont)\b/.test(combinedUser);
       if (!usedAller) errorNodes.add(roll.tense_mood.node_id);
+    }
+
+    if (isIndicatifPresent(getTenseCode(roll.tense_mood)) && !line1Correct) {
+      errorNodes.add(roll.tense_mood.node_id);
     }
 
     if (!line2Correct && roll.target_clitics.length > 0 && !analysis.line2.orderMismatch) {

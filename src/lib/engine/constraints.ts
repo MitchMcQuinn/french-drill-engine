@@ -31,6 +31,10 @@ export function isFuturProche(code: string): boolean {
   return code === "futur_proche";
 }
 
+export function isIndicatifPresent(code: string): boolean {
+  return code === "indicatif_present";
+}
+
 export function getFrameCode(node: NodeRecord): SyntacticFrameMetadata["code"] {
   return (node.metadata.code as SyntacticFrameMetadata["code"]) ?? "labile_intransitive";
 }

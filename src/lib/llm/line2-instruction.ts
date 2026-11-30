@@ -4,6 +4,7 @@ import {
   getSubjectMeta,
   getTenseCode,
   isFuturProche,
+  isIndicatifPresent,
 } from "@/lib/engine/constraints";
 import {
   findSubjectSpan,
@@ -185,6 +186,12 @@ export function buildGradedLine2Instruction(
       return `${REWRITE_VERB} Line 1 by replacing the subject with the matching pronoun and replacing ${complement} with the correct pronoun before the infinitive.`;
     }
     return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun before the infinitive.`;
+  }
+  if (isIndicatifPresent(tense)) {
+    if (replaceSubject) {
+      return `${REWRITE_VERB} Line 1 by replacing the subject with the matching pronoun and replacing ${complement} with the correct pronoun before the conjugated verb.`;
+    }
+    return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun before the conjugated verb.`;
   }
   if (clause === "passive") {
     return `${REWRITE_VERB} Line 1 by replacing the passive subject with the matching subject pronoun.`;
