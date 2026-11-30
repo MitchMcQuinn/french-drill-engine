@@ -74,6 +74,11 @@ describe("Chromium PWA installability", () => {
     expect(sw).not.toContain("caches.open");
   });
 
+  it("copies public/ into the Fly runner image so /sw.js and icons ship", () => {
+    const dockerfile = fs.readFileSync(path.join(ROOT, "Dockerfile"), "utf8");
+    expect(dockerfile).toContain("COPY --from=builder /app/public ./public");
+  });
+
   it("registers the service worker from the root layout", () => {
     const layout = fs.readFileSync(LAYOUT_PATH, "utf8");
     const register = fs.readFileSync(REGISTER_PATH, "utf8");
