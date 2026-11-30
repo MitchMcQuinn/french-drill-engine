@@ -217,6 +217,38 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
       }
     }
   }
+
+  enableIndicatifPresentUnlessUsed(db);
+}
+
+/**
+ * Turn on présent de l'indicatif for existing DBs that still have it off from
+ * Core Compound / phase presets. Do not override a learner who practiced it
+ * and then disabled it (attempts or last_seen set).
+ */
+export function enableIndicatifPresentUnlessUsed(
+  db: ReturnType<typeof drizzle<typeof schema>>
+): boolean {
+  const row = db
+    .select({
+      enabled: schema.nodes.enabled,
+      attempts: schema.nodes.attempts,
+      lastSeen: schema.nodes.lastSeen,
+    })
+    .from(schema.nodes)
+    .where(eq(schema.nodes.nodeId, "tense_indicatif_present"))
+    .get();
+
+  if (!row) return false;
+  if (row.enabled) return false;
+  const used = row.attempts > 0 || Boolean(row.lastSeen);
+  if (used) return false;
+
+  db.update(schema.nodes)
+    .set({ enabled: true })
+    .where(eq(schema.nodes.nodeId, "tense_indicatif_present"))
+    .run();
+  return true;
 }
 
 export function getDb() {
