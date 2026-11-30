@@ -11,6 +11,8 @@ import {
   getSubjectMeta,
   getTenseCode,
   getVerbMeta,
+  isCompoundTense,
+  isFuturProche,
 } from "@/lib/engine/constraints";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
 import {
@@ -20,6 +22,7 @@ import {
 } from "./adverb-position";
 import {
   line1ClozeBlankPattern,
+  line1InfinitiveSurface,
   line1ParticipleSurface,
 } from "./cloze-verb-blanks";
 import { applyNaturalnessCheck } from "./naturalness-filter";
@@ -67,6 +70,7 @@ Double-check French grammar meticulously:
 - Labile-Intransitive (e.g. descendre de l'escalier): uses ÊTRE! Participle agrees with subject ("Elle est descendue de l'escalier" -> "Elle en est descendue").
 - Reflexive + Preposition: uses ÊTRE! "se rendre compte" has an invariable participle ("Elles s'en sont rendu compte"). "se souvenir de" agrees with subject ("Elles s'en sont souvenues").
 - Infinitif passé: frame with "Après _______ ..." (e.g. "Après avoir descendu les valises, elle est partie." -> "Après les avoir descendues, elle est partie.").
+- Futur proche: present of aller + infinitive ("je vais parler", "elle va descendre"). NEVER futur simple ("elle descendra") and NEVER a compound past for this tense. Negation wraps aller ("elle ne va pas descendre", "nous n'allons pas descendre"). Line 2 object pronouns sit immediately before the infinitive ("elle va les descendre", "elle va en descendre", "elles vont s'en souvenir"), not before aller. When line1_cloze_blanks.pattern is aller_and_infinitive, blank BOTH the aller form AND the infinitive. Negative: "ne ______ pas ______". NEVER pre-fill va/vais/vont/allons.
 - Imperative: use tu/nous/vous without explicit subject pronoun, hyphenated post-verbal clitics in affirmative ("Descends-les !", "Souviens-t'en !").
 - Passive: promote the complement noun to subject with passive être + participle agreement.
 - Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. When both are blanked, put the adverb BETWEEN the cloze blanks: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." When aux_only, put it before the visible participle: "Julien ne ______ pas immédiatement sorti de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.`;
@@ -134,6 +138,18 @@ function conjugateAux(
     "3_pl": "ont",
   };
   return aux === "être" ? etrePres[key] ?? "est" : avoirPres[key] ?? "a";
+}
+
+function conjugateAllerPresent(person: 1 | 2 | 3, number: "sg" | "pl"): string {
+  const forms: Record<string, string> = {
+    "1_sg": "vais",
+    "2_sg": "vas",
+    "3_sg": "va",
+    "1_pl": "allons",
+    "2_pl": "allez",
+    "3_pl": "vont",
+  };
+  return forms[`${person}_${number}`] ?? "va";
 }
 
 function reflexivePronoun(person: 1 | 2 | 3, number: "sg" | "pl", elide: boolean): string {
@@ -218,7 +234,7 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
   const complement = roll.complement_phrase ?? "";
   const { mid: midAdv, tail: tailAdv } = adverbSlots(roll);
   const basePp = verbMeta.past_participle ?? "fait";
-  const isCompound = ["passe_compose", "plus_que_parfait", "infinitif_passe"].includes(tenseCode);
+  const isCompound = isCompoundTense(tenseCode);
   const isReflexive = frameCode === "reflexive_preposition";
   const isInvariableReflexive = roll.verb.lemma === "se rendre compte";
 
@@ -298,9 +314,11 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     line2Instruction = `Remplacez "${complement}" par le pronom clitique (${roll.target_clitics.join(" + ")}) dans l'infinitif passé.`;
   } else if (clauseCode === "passive" && roll.complement_noun && nounMeta) {
     const passiveSubj = capitalize(complement);
-    const auxForm = isCompound
-      ? `${conjugateAux("avoir", tenseCode, 3, nounMeta.number)} été`
-      : conjugateAux("être", "passe_compose", 3, nounMeta.number);
+    const auxForm = isFuturProche(tenseCode)
+      ? `${conjugateAllerPresent(3, nounMeta.number)} être`
+      : isCompound
+        ? `${conjugateAux("avoir", tenseCode, 3, nounMeta.number)} été`
+        : conjugateAux("être", "passe_compose", 3, nounMeta.number);
     const pp = agreeParticiple(basePp, nounMeta.gender, nounMeta.number, false);
     line1Prompt = `${passiveSubj} _______ par ${subjSurface.toLowerCase()}.`;
     canonicalLine1 = `${passiveSubj} ${auxForm} ${pp} par ${subjSurface.toLowerCase()}.`;
@@ -375,6 +393,48 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
 
     canonicalLine2 = `${questPrefix}${line2Subj} ${cliticAuxChunk}${tailAdv}${endPunct}`;
     line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")})${negPrefix ? " à la forme négative" : ""}.`;
+  } else if (isFuturProche(tenseCode)) {
+    const allerForm = conjugateAllerPresent(subjMeta.person, subjMeta.number);
+    const inf = line1InfinitiveSurface(roll);
+    const extraTail = roll.verb.lemma === "se rendre compte" && !/\bcompte\b/i.test(inf) ? " compte" : "";
+    const questPrefix = clauseCode === "interrogative" ? "Est-ce que " : "";
+    const endPunct = clauseCode === "interrogative" ? " ?" : ".";
+    const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
+    const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
+    const allerVowel = startsWithVowel(allerForm);
+    const negAller = clauseCode === "negative"
+      ? `${allerVowel ? "n'" : "ne "}${allerForm} pas`
+      : allerForm;
+
+    const refl1 = isReflexive
+      ? reflexivePronoun(subjMeta.person, subjMeta.number, startsWithVowel(inf))
+      : "";
+    const infLine1 = `${refl1}${inf}${extraTail}`.replace(/\s+/g, " ").trim();
+    const verbChunk1 =
+      clauseCode === "negative" ? `${negAller} ${infLine1}` : `${allerForm} ${infLine1}`;
+
+    line1Prompt =
+      clauseCode === "negative"
+        ? `${questPrefix}${line1Subj} ne ______ pas ______ ${complement}${tailAdv}${endPunct}`
+        : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
+    canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${tailAdv}${endPunct}`;
+
+    const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "y";
+    let infLine2 = "";
+    if (isReflexive) {
+      const reflElided = reflexivePronoun(subjMeta.person, subjMeta.number, true);
+      infLine2 = `${reflElided}${mainClitic} ${inf}${extraTail}`.replace(/\s+/g, " ").trim();
+    } else {
+      const cliticStr =
+        (mainClitic === "le" || mainClitic === "la") && startsWithVowel(inf)
+          ? "l'"
+          : `${mainClitic} `;
+      infLine2 = `${cliticStr}${inf}${extraTail}`.replace(/\s+/g, " ").trim();
+    }
+    const verbChunk2 =
+      clauseCode === "negative" ? `${negAller} ${infLine2}` : `${allerForm} ${infLine2}`;
+    canonicalLine2 = `${questPrefix}${line2Subj} ${verbChunk2}${tailAdv}${endPunct}`;
+    line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")}) avant l'infinitif.`;
   } else {
     // Simple tenses (indicatif présent / imparfait)
     const verbForm = conjugateSimpleFallback(
@@ -492,7 +552,15 @@ export async function renderDrillPrompt(
       line1_cloze_blanks: (() => {
         const pattern = line1ClozeBlankPattern(roll);
         const participle = line1ParticipleSurface(roll);
+        const infinitive = line1InfinitiveSurface(roll);
         if (!pattern) return { pattern: "non_compound" };
+        if (pattern === "aller_and_infinitive") {
+          return {
+            pattern,
+            line1_infinitive: infinitive,
+            note: `Blank BOTH the present of aller AND the infinitive "${infinitive}". Negative: "ne ______ pas ______". NEVER pre-fill va/vais/vont/allons/allez. Canonical is aller + infinitive ("va descendre"), never futur simple.`,
+          };
+        }
         return {
           pattern,
           line1_participle: participle,

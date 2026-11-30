@@ -92,6 +92,11 @@ describe("Adverb position metadata", () => {
         screenshotRoll({ tense_mood: node("tense_indicatif_present") })
       )
     ).toBe(false);
+    expect(
+      adverbGoesBetweenAuxAndParticiple(
+        screenshotRoll({ tense_mood: node("tense_futur_proche") })
+      )
+    ).toBe(false);
   });
 });
 

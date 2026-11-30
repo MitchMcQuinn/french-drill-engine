@@ -2,12 +2,11 @@ import {
   getClauseCode,
   getTenseCode,
   getVerbMeta,
+  isCompoundTense,
 } from "@/lib/engine/constraints";
 import { line1ClozeBlankPattern } from "@/lib/llm/cloze-verb-blanks";
 import { normalizeFrenchSurface } from "@/lib/llm/visible-complement";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
-
-const COMPOUND_TENSES = new Set(["passe_compose", "plus_que_parfait", "infinitif_passe"]);
 
 const BLANK_RE = /_{3,}/g;
 
@@ -51,7 +50,7 @@ export function adverbGoesBetweenAuxAndParticiple(roll: RollResult): boolean {
   if (!roll.modifier_adverb) return false;
   const clause = getClauseCode(roll.clause_form);
   if (clause === "imperative" || clause === "passive") return false;
-  if (!COMPOUND_TENSES.has(getTenseCode(roll.tense_mood))) return false;
+  if (!isCompoundTense(getTenseCode(roll.tense_mood))) return false;
   return getAdverbPosition(roll.modifier_adverb) === "between_aux_and_pp";
 }
 

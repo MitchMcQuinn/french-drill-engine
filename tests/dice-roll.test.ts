@@ -124,6 +124,19 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
     }
   });
 
+  it("rolls futur proche when that tense is forced", () => {
+    const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(505),
+      forceClauseNodeId: "clause_declarative",
+      forceTenseNodeId: "tense_futur_proche",
+      forceFrameNodeId: "frame_labile_transitive",
+      forceVerbNodeId: "verb_descendre",
+    });
+    expect(getTenseCode(roll.tense_mood)).toBe("futur_proche");
+    expect(roll.tense_mood.lemma).toBe("Futur proche");
+    expect(roll.active_mechanics).not.toContain("aux_eviction");
+  });
+
   it("locks auxiliary avoir for labile_transitive and être for labile_intransitive", () => {
     const rng = makeSeededRng(303);
 

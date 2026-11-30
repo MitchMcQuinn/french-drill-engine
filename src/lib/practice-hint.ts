@@ -1,4 +1,4 @@
-import { getClauseCode, getFrameCode } from "@/lib/engine/constraints";
+import { getClauseCode, getFrameCode, getTenseCode, isFuturProche } from "@/lib/engine/constraints";
 import { getMechanicInfo, type MechanicInfo } from "@/lib/mechanics";
 import type { RollResult } from "@/lib/types";
 
@@ -77,11 +77,15 @@ export function hintMechanicLabel(
 
 /** Teach auxiliary choice without naming être / avoir. */
 export function hintAuxiliaryLabel(
-  roll: Pick<RollResult, "locked_auxiliary" | "syntactic_frame" | "clause_form">
+  roll: Pick<RollResult, "locked_auxiliary" | "syntactic_frame" | "clause_form" | "tense_mood">
 ): string {
   const clauseCode = getClauseCode(roll.clause_form);
   if (clauseCode === "passive") {
     return "passive — agree the past participle with the promoted subject";
+  }
+
+  if (isFuturProche(getTenseCode(roll.tense_mood))) {
+    return "near future — conjugate aller in the present and keep the infinitive";
   }
 
   const frameCode = getFrameCode(roll.syntactic_frame);

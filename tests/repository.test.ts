@@ -37,6 +37,11 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     const verbs = getAllNodes("verb");
     expect(verbs.length).toBeGreaterThanOrEqual(25);
 
+    const futurProche = getNodeById("tense_futur_proche");
+    expect(futurProche?.category).toBe("tense_mood");
+    expect(futurProche?.lemma).toBe("Futur proche");
+    expect(futurProche?.metadata.code).toBe("futur_proche");
+
     const config = getEngineConfig();
     expect(config.mode).toBe("static");
     expect(config.dynamic_floor_pct).toBe(5);
