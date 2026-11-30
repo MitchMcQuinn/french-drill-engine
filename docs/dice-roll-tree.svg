@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 980" role="img" aria-labelledby="title desc">
+  <title id="title">French Drill Engine — Dice-roll dependency tree</title>
+  <desc id="desc">
+    executeSixStageRoll samples enabled seed nodes in six stages. Lookahead prunes
+    infeasible clause forms first. Roll 0 clause form is sampled, then tense, frame,
+    and subject all depend on that clause. Verb depends on frame and clause and locks
+    auxiliary and preposition. Complement depends on verb, frame, and clause. Subject
+    is sampled last. Active mechanics are derived from the finished roll, not sampled.
+  </desc>
+  <defs>
+    <marker id="arrowGray" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrowAmber" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrowMuted" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+      <path d="M0 0 L7 3.5 L0 7 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="980" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="800" y="48" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="32" font-weight="700" fill="#1e3a5f">French Drill Engine — Dice-roll dependency tree</text>
+  <text x="800" y="78" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#64748b">executeSixStageRoll · weighted sample with constraint pruning</text>
+
+  <!-- Sampling order -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#1e3a5f">
+    <rect x="145" y="100" width="170" height="38" rx="19" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="230" y="124" text-anchor="middle">0 Clause</text>
+    <rect x="365" y="100" width="170" height="38" rx="19" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="450" y="124" text-anchor="middle">1 Tense</text>
+    <rect x="585" y="100" width="170" height="38" rx="19" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="670" y="124" text-anchor="middle">2 Frame</text>
+    <rect x="805" y="100" width="170" height="38" rx="19" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="890" y="124" text-anchor="middle">3 Verb</text>
+    <rect x="1025" y="100" width="190" height="38" rx="19" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="1120" y="124" text-anchor="middle">4 Complement</text>
+    <rect x="1265" y="100" width="190" height="38" rx="19" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="1360" y="124" text-anchor="middle">5 Subject</text>
+  </g>
+  <g fill="none" stroke="#94a3b8" stroke-width="2">
+    <path d="M315 119 H365" marker-end="url(#arrowMuted)"/>
+    <path d="M535 119 H585" marker-end="url(#arrowMuted)"/>
+    <path d="M755 119 H805" marker-end="url(#arrowMuted)"/>
+    <path d="M975 119 H1025" marker-end="url(#arrowMuted)"/>
+    <path d="M1215 119 H1265" marker-end="url(#arrowMuted)"/>
+  </g>
+
+  <!-- Lookahead -->
+  <rect x="220" y="160" width="1160" height="52" rx="26" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="800" y="192" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" fill="#92400e">Lookahead before Roll 0: clause must still have at least one tense, one frame with a compatible verb+noun, and one subject</text>
+
+  <!-- Dashed lookahead into Roll 0 -->
+  <path d="M520 212 C520 230 620 230 640 248" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowAmber)"/>
+  <path d="M1080 212 C1080 230 980 230 960 248" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowAmber)"/>
+
+  <!-- ROLL 0 -->
+  <rect x="520" y="248" width="560" height="108" rx="14" fill="#1e3a5f"/>
+  <text x="800" y="286" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="700" fill="#ffffff">ROLL 0 · Clause Form</text>
+  <text x="800" y="314" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#e2e8f0">declarative · negative · interrogative · imperative · emphatic</text>
+  <text x="800" y="336" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#e2e8f0">impersonal · passive · coordinated · subordinated</text>
+
+  <!-- Arrows from Roll 0 to 1 / 2 / 5 -->
+  <path d="M620 356 C420 356 280 356 250 392" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+  <path d="M800 356 V392" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+  <path d="M980 356 C1180 356 1320 356 1350 392" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+
+  <!-- ROLL 1 -->
+  <rect x="40" y="396" width="420" height="154" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="250" y="432" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#1e3a5f">ROLL 1 · Tense &amp; Mood</text>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#334155">
+    <text x="64" y="466">• Imperative → impératif présent only</text>
+    <text x="64" y="490">• Else drop impératif présent</text>
+    <text x="64" y="514">• Interrogative / impersonal / emphatic /</text>
+    <text x="78" y="534">passive drop infinitif passé</text>
+  </g>
+
+  <!-- ROLL 2 -->
+  <rect x="590" y="396" width="420" height="154" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="800" y="432" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#1e3a5f">ROLL 2 · Syntactic Frame</text>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#334155">
+    <text x="614" y="466">• Passive → transitive frames only</text>
+    <text x="614" y="490">• Impersonal → standard intransitive</text>
+    <text x="614" y="514">• Lookahead: verb valency plus at least</text>
+    <text x="628" y="534">one compatible noun</text>
+  </g>
+
+  <!-- ROLL 5 -->
+  <rect x="1140" y="396" width="420" height="154" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="1350" y="432" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#1e3a5f">ROLL 5 · Subject (sampled last)</text>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#334155">
+    <text x="1164" y="466">• Imperative → tu / nous / vous</text>
+    <text x="1164" y="490">• Impersonal → dummy il</text>
+    <text x="1164" y="514">• Else exclude impersonal-only il</text>
+    <text x="1164" y="538">• Does not depend on rolls 1–4</text>
+  </g>
+
+  <!-- Frame → Verb -->
+  <path d="M800 550 V576" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+
+  <!-- ROLL 3 -->
+  <rect x="590" y="580" width="420" height="130" rx="14" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
+  <text x="800" y="614" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#5b21b6">ROLL 3 · Verb</text>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" fill="#334155">
+    <text x="614" y="644">• Pruned by frame + clause + noun pool</text>
+    <text x="614" y="668">• Locks auxiliary être / avoir</text>
+    <text x="614" y="692">• Reflexive prep now; locative waits for noun</text>
+  </g>
+
+  <!-- Verb → Complement -->
+  <path d="M800 710 V736" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+
+  <!-- ROLL 4 -->
+  <rect x="280" y="740" width="1040" height="118" rx="14" fill="#fff7ed" stroke="#c2410c" stroke-width="2.5"/>
+  <text x="800" y="772" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#9a3412">ROLL 4 · Complement, Article &amp; Modifiers</text>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#9a3412">
+    <rect x="310" y="790" width="176" height="44" rx="22" fill="#ffffff" stroke="#86efac"/>
+    <text x="398" y="817" text-anchor="middle">Noun (semantic tags)</text>
+    <rect x="502" y="790" width="176" height="44" rx="22" fill="#ffffff" stroke="#fdba74"/>
+    <text x="590" y="817" text-anchor="middle">Determiner (le/un/du)</text>
+    <rect x="694" y="790" width="140" height="44" rx="22" fill="#ffffff" stroke="#f9a8d4"/>
+    <text x="764" y="817" text-anchor="middle">Adverb ~40%</text>
+    <rect x="850" y="790" width="156" height="44" rx="22" fill="#ffffff" stroke="#c4b5fd"/>
+    <text x="928" y="817" text-anchor="middle">Adjective ~30%</text>
+    <rect x="1022" y="790" width="270" height="44" rx="22" fill="#ffffff" stroke="#7dd3fc"/>
+    <text x="1157" y="817" text-anchor="middle">Clitics + relative pronoun</text>
+  </g>
+
+  <!-- Complement → derived mechanics -->
+  <path d="M800 858 V878" fill="none" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+
+  <!-- Active mechanics -->
+  <rect x="280" y="882" width="1040" height="56" rx="12" fill="#1f2937"/>
+  <text x="800" y="916" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#f8fafc">Active mechanics (derived, not rolled) · aux eviction · COD agreement · clitic order · negation · relative pronoun · elision</text>
+
+  <!-- Legend -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#475569">
+    <line x1="40" y1="920" x2="78" y2="920" stroke="#64748b" stroke-width="2.5" marker-end="url(#arrowGray)"/>
+    <text x="88" y="924">= depends on</text>
+    <line x1="40" y1="946" x2="78" y2="946" stroke="#d97706" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrowAmber)"/>
+    <text x="88" y="950">= lookahead prune</text>
+  </g>
+
+</svg>

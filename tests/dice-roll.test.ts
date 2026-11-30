@@ -31,6 +31,20 @@ function makeSeededRng(seed: number) {
 }
 
 describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
+  it("records the six documented roll stages in order", () => {
+    const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(7),
+    });
+    expect(roll.stage_audits.map((s) => [s.stage, s.name])).toEqual([
+      [0, "Clause Form / Transformation"],
+      [1, "Tense & Mood"],
+      [2, "Syntactic Frame"],
+      [3, "Verb (Auxiliary & Preposition Lock)"],
+      [4, "Complement, Article & Modifiers"],
+      [5, "Subject"],
+    ]);
+  });
+
   it("completes 100 randomized rolls without grammatical violations", () => {
     const rng = makeSeededRng(42);
     for (let i = 0; i < 100; i++) {
