@@ -39,6 +39,7 @@ export interface VerbMetadata {
     | "transitive_indirect"
     | "reflexive"
     | "impersonal"
+    | "copula"
   >;
   aux_intransitive?: "être" | "avoir";
   aux_transitive?: "avoir" | "être";
@@ -123,7 +124,11 @@ export interface SyntacticFrameMetadata {
     | "labile_transitive"
     | "reflexive_preposition"
     | "standard_transitive"
-    | "standard_intransitive";
+    | "standard_intransitive"
+    | "core_etre"
+    | "core_avoir"
+    | "core_aux_etre"
+    | "core_aux_avoir";
   label: string;
   description: string;
   requires_transitive?: boolean;

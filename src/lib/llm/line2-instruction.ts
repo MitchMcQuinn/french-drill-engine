@@ -1,4 +1,5 @@
 import {
+  frameRequiresLine2,
   getClauseCode,
   getFrameCode,
   getSubjectMeta,
@@ -35,6 +36,8 @@ const LOCATIVE_FRAMES = new Set([
   "labile_intransitive",
   "standard_intransitive",
   "reflexive_preposition",
+  "core_etre",
+  "core_aux_etre",
 ]);
 
 function escapeRegExp(value: string): string {
@@ -202,6 +205,8 @@ export function buildGradedLine2Instruction(
   return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun.`;
 }
 
+const CORE_LINE2_INSTRUCTION = "This drill grades conjugation only.";
+
 /**
  * Force Line 2 copy to match grading: English Rewrite (not Rewite), mention the
  * subject swap when the canonical uses the pronoun, never dump Hint clitics.
@@ -210,6 +215,20 @@ export function ensureLine2InstructionMatchesGrade(
   prompt: PromptRenderOutput,
   roll: RollResult
 ): PromptRenderOutput {
+  if (!frameRequiresLine2(getFrameCode(roll.syntactic_frame))) {
+    const line2_canonical = prompt.expected_line1_canonical;
+    if (
+      prompt.line2_instruction === CORE_LINE2_INSTRUCTION &&
+      prompt.expected_line2_canonical === line2_canonical
+    ) {
+      return prompt;
+    }
+    return {
+      ...prompt,
+      line2_instruction: CORE_LINE2_INSTRUCTION,
+      expected_line2_canonical: line2_canonical,
+    };
+  }
   const line2_instruction = buildGradedLine2Instruction(prompt, roll);
   if (line2_instruction === prompt.line2_instruction) return prompt;
   return { ...prompt, line2_instruction };

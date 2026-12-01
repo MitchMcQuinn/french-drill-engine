@@ -2,8 +2,10 @@ import {
   getClauseCode,
   getFrameCode,
   getTenseCode,
+  isCoreConjugationFrame,
   isFuturProche,
   isIndicatifPresent,
+  isPronounRewriteDirectObjectFrame,
 } from "@/lib/engine/constraints";
 import { getMechanicInfo, type MechanicInfo } from "@/lib/mechanics";
 import type { RollResult } from "@/lib/types";
@@ -40,11 +42,15 @@ export function breakdownMechanicLabel(
 ): string {
   const frameCode = getFrameCode(roll.syntactic_frame);
 
+  if (isCoreConjugationFrame(frameCode)) {
+    return "core conjugation — keep the complement";
+  }
+
   if (frameCode === "reflexive_preposition") {
     return roll.locked_preposition === "de" ? "de + thing → en" : "à/dans/sur + non-human → y";
   }
 
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  if (isPronounRewriteDirectObjectFrame(frameCode)) {
     if (roll.determiner_mode === "indefinite_partitive") return "partitive → en";
     if (roll.determiner_mode === "indefinite") return "indefinite un/une → en";
     return "definite COD → preceding object pronoun";
@@ -64,13 +70,17 @@ export function hintMechanicLabel(
 ): string {
   const frameCode = getFrameCode(roll.syntactic_frame);
 
+  if (isCoreConjugationFrame(frameCode)) {
+    return "core conjugation — keep the complement";
+  }
+
   if (frameCode === "reflexive_preposition") {
     return roll.locked_preposition === "de"
       ? "de + thing → quantity pronoun"
       : "à/dans/sur + non-human → location pronoun";
   }
 
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  if (isPronounRewriteDirectObjectFrame(frameCode)) {
     if (roll.determiner_mode === "indefinite_partitive") return "partitive → quantity pronoun";
     if (roll.determiner_mode === "indefinite") return "indefinite un/une → quantity pronoun";
     return "definite COD → preceding object pronoun";
@@ -99,6 +109,9 @@ export function hintAuxiliaryLabel(
   }
 
   const frameCode = getFrameCode(roll.syntactic_frame);
+  if (isCoreConjugationFrame(frameCode)) {
+    return "core conjugation — conjugate the verb and keep the complement";
+  }
   switch (frameCode) {
     case "labile_intransitive":
     case "standard_intransitive":

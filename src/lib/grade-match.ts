@@ -1,4 +1,10 @@
-import { getNounMeta, getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
+import {
+  frameRequiresLine2,
+  getFrameCode,
+  getNounMeta,
+  getSubjectMeta,
+  getVerbMeta,
+} from "@/lib/engine/constraints";
 import {
   coerceNegatedObjectArticle,
   learnerUsedArticleOfNegation,
@@ -858,6 +864,10 @@ export function applyMechanicalGuards(
   }
   if (analysis.line1.participleAccentMismatch) line1Correct = false;
   if (analysis.line2.participleAccentMismatch) line2Correct = false;
+
+  if (!frameRequiresLine2(getFrameCode(roll.syntactic_frame))) {
+    line2Correct = true;
+  }
 
   const isCorrect = line1Correct && line2Correct;
   const errorNodes = new Set(grade.error_nodes.filter((id) => candidateNodeIds.includes(id)));

@@ -14,6 +14,8 @@ import {
   isCompoundTense,
   isFuturProche,
   isIndicatifPresent,
+  frameRequiresLine2,
+  isPronounRewriteDirectObjectFrame,
 } from "@/lib/engine/constraints";
 import { conjugateSimpleTense } from "./french-conjugation";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
@@ -77,7 +79,8 @@ Double-check French grammar meticulously:
 - Futur proche: present of aller + infinitive ("je vais parler", "elle va descendre"). NEVER futur simple ("elle descendra") and NEVER a compound past for this tense. Negation wraps aller ("elle ne va pas descendre", "nous n'allons pas descendre"). Line 2 object pronouns sit immediately before the infinitive ("elle va les descendre", "elle va en descendre", "elles vont s'en souvenir"), not before aller. When line1_cloze_blanks.pattern is aller_and_infinitive, blank BOTH the aller form AND the infinitive. Negative: "ne ______ pas ______". NEVER pre-fill va/vais/vont/allons.
 - Imperative: use tu/nous/vous without explicit subject pronoun, hyphenated post-verbal clitics in affirmative ("Descends-les !", "Souviens-t'en !").
 - Passive: promote the complement noun to subject with passive être + participle agreement.
-- Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. When both are blanked, put the adverb BETWEEN the cloze blanks: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." When aux_only, put it before the visible participle: "Julien ne ______ pas immédiatement sorti de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.`;
+- Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. When both are blanked, put the adverb BETWEEN the cloze blanks: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." When aux_only, put it before the visible participle: "Julien ne ______ pas immédiatement sorti de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.
+- Core conjugation frames (core_etre, core_avoir, core_aux_etre, core_aux_avoir) are Line-1-only drills. Keep the complement in the sentence. Do NOT pronominalize. expected_line2_canonical MUST equal expected_line1_canonical. line2_instruction may be empty. Examples: "Marie est à la gare.", "Marie a une clé.", "Les voyageuses sont descendues de l'escalier.", "Marie a acheté une clé." Passé composé of être itself uses avoir: "Marie a été à la gare."`;
 
 // =========================================================================
 // Deterministic French Fallback Renderer (for zero-key / offline demo mode)
@@ -426,6 +429,11 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
       : `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")}).`;
   }
 
+  if (!frameRequiresLine2(frameCode)) {
+    canonicalLine2 = canonicalLine1;
+    line2Instruction = "This drill grades conjugation only.";
+  }
+
   return PromptRenderOutputSchema.parse({
     target_verb_display: targetVerbDisplay,
     line1_prompt: line1Prompt,
@@ -466,10 +474,10 @@ export async function renderDrillPrompt(
       locked_preposition: roll.locked_preposition,
       complement_noun: roll.complement_noun ? { lemma: roll.complement_noun.lemma, metadata: roll.complement_noun.metadata } : null,
       determiner_mode: roll.determiner_mode,
+      line2_required: frameRequiresLine2(getFrameCode(roll.syntactic_frame)),
       line2_indefinite_cue:
         roll.determiner_mode === "indefinite" &&
-        (getFrameCode(roll.syntactic_frame) === "labile_transitive" ||
-          getFrameCode(roll.syntactic_frame) === "standard_transitive")
+        isPronounRewriteDirectObjectFrame(getFrameCode(roll.syntactic_frame))
           ? {
               mapping: INDEFINITE_COD_CUE,
               complement_phrase: roll.complement_phrase,

@@ -155,8 +155,40 @@ export const SEED_NODES: NodeRecord[] = [
   }, { static_weight: 50 }),
 
   // =========================================================================
-  // ROLL 2: Syntactic Frames (5)
+  // ROLL 2: Syntactic Frames (9)
   // =========================================================================
+  makeNode("frame_core_etre", "syntactic_frame", "Core Être (conjugation)", {
+    code: "core_etre",
+    label: "Core Être",
+    description: "Conjugate être with a locative complement — no pronoun rewrite",
+    example: "Marie est à la gare.",
+    requires_transitive: false,
+    expected_aux: "varies",
+  }, { static_weight: 90 }),
+  makeNode("frame_core_avoir", "syntactic_frame", "Core Avoir (conjugation)", {
+    code: "core_avoir",
+    label: "Core Avoir",
+    description: "Conjugate avoir with a simple object — no pronoun rewrite",
+    example: "Marie a une clé.",
+    requires_transitive: true,
+    expected_aux: "avoir",
+  }, { static_weight: 90 }),
+  makeNode("frame_core_aux_etre", "syntactic_frame", "Core Auxiliary Être", {
+    code: "core_aux_etre",
+    label: "Core Auxiliary Être",
+    description: "Conjugate a motion verb with être as auxiliary — keep the complement, no clitic rewrite",
+    example: "Les voyageuses sont descendues de l'escalier.",
+    requires_transitive: false,
+    expected_aux: "être",
+  }, { static_weight: 80 }),
+  makeNode("frame_core_aux_avoir", "syntactic_frame", "Core Auxiliary Avoir", {
+    code: "core_aux_avoir",
+    label: "Core Auxiliary Avoir",
+    description: "Conjugate a transitive verb with avoir as auxiliary — keep the object, no clitic rewrite",
+    example: "Marie a acheté une clé.",
+    requires_transitive: true,
+    expected_aux: "avoir",
+  }, { static_weight: 80 }),
   makeNode("frame_labile_intransitive", "syntactic_frame", "Labile-Intransitive (être)", {
     code: "labile_intransitive",
     label: "Labile-Intransitive (être)",
@@ -199,8 +231,28 @@ export const SEED_NODES: NodeRecord[] = [
   }, { static_weight: 50 }),
 
   // =========================================================================
-  // ROLL 3: Verbs (27 pre-seeded labile, reflexive, motion & core verbs)
+  // ROLL 3: Verbs (29 pre-seeded labile, reflexive, motion & core verbs)
   // =========================================================================
+  makeNode("verb_etre", "verb", "être", {
+    valency: ["copula"],
+    aux_intransitive: "avoir",
+    prepositions: ["à", "dans"],
+    required_location_tags: ["#location"],
+    past_participle: "été",
+    elision: true,
+    gloss: "to be",
+    example: "être à la gare",
+  }, { static_weight: 90 }),
+  makeNode("verb_avoir", "verb", "avoir", {
+    valency: ["transitive_direct"],
+    aux_transitive: "avoir",
+    prepositions: [],
+    required_object_tags: ["#portable_object", "#food", "#tool"],
+    past_participle: "eu",
+    elision: true,
+    gloss: "to have",
+    example: "avoir une clé",
+  }, { static_weight: 90 }),
   // --- Labile Verbs (être intransitive / avoir transitive) ---
   makeNode("verb_descendre", "verb", "descendre", {
     valency: ["intransitive_motion", "transitive_direct"],

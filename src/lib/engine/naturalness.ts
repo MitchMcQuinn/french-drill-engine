@@ -10,6 +10,8 @@ import {
   getFrameCode,
   getNounMeta,
   getVerbMeta,
+  isDirectObjectFrame,
+  isLocativeIntransitiveFrame,
 } from "./constraints";
 
 export type TransitiveDeterminerMode = "definite" | "indefinite" | "indefinite_partitive";
@@ -76,7 +78,7 @@ export function allowsPartitiveDirectObject(
   noun: NodeRecord,
   frameCode: SyntacticFrameMetadata["code"]
 ): boolean {
-  if (frameCode !== "labile_transitive" && frameCode !== "standard_transitive") {
+  if (!isDirectObjectFrame(frameCode)) {
     return false;
   }
   if (getVerbMeta(verb).forbids_partitive_object && !nounAllowsPartitiveReading(noun)) {
@@ -231,7 +233,7 @@ export function shouldApplyArticleOfNegation(roll: RollResult): boolean {
   if (getClauseCode(roll.clause_form) !== "negative") return false;
   if (roll.locked_preposition) return false;
   const frameCode = getFrameCode(roll.syntactic_frame);
-  if (frameCode !== "labile_transitive" && frameCode !== "standard_transitive") return false;
+  if (!isDirectObjectFrame(frameCode)) return false;
   return roll.determiner_mode === "indefinite" || roll.determiner_mode === "indefinite_partitive";
 }
 
@@ -296,7 +298,7 @@ export function evaluateRollNaturalness(roll: RollResult): NaturalnessIssue[] {
   const frameCode = getFrameCode(roll.syntactic_frame);
   const noun = roll.complement_noun;
   if (
-    (frameCode === "labile_transitive" || frameCode === "standard_transitive") &&
+    isDirectObjectFrame(frameCode) &&
     noun &&
     roll.determiner_mode === "indefinite_partitive" &&
     !allowsPartitiveDirectObject(roll.verb, noun, frameCode)
@@ -307,7 +309,7 @@ export function evaluateRollNaturalness(roll: RollResult): NaturalnessIssue[] {
     });
   }
   if (
-    (frameCode === "labile_transitive" || frameCode === "standard_transitive") &&
+    isDirectObjectFrame(frameCode) &&
     noun &&
     getNounMeta(noun).number === "pl" &&
     !nounAllowsPartitiveReading(noun) &&
@@ -362,7 +364,7 @@ export function evaluatePromptNaturalness(
   }
   if (
     !noun ||
-    (frameCode !== "labile_transitive" && frameCode !== "standard_transitive")
+    !isDirectObjectFrame(frameCode)
   ) {
     return issues;
   }
@@ -423,7 +425,7 @@ function naturalLocativePhrase(roll: RollResult): string | null {
   const noun = roll.complement_noun;
   if (!noun) return null;
   const frameCode = getFrameCode(roll.syntactic_frame);
-  if (frameCode !== "labile_intransitive" && frameCode !== "standard_intransitive") {
+  if (!isLocativeIntransitiveFrame(frameCode)) {
     return roll.complement_phrase?.trim() ?? null;
   }
   const prep = resolveLocativePreposition({
@@ -488,7 +490,7 @@ export function repairPromptNaturalness(
   if (
     !noun ||
     !phrase ||
-    (frameCode !== "labile_transitive" && frameCode !== "standard_transitive")
+    !isDirectObjectFrame(frameCode)
   ) {
     return next;
   }

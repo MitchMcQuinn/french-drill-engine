@@ -2,7 +2,7 @@ import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 import { PromptRenderOutputSchema } from "@/lib/types";
-import { getFrameCode, getNounMeta } from "@/lib/engine/constraints";
+import { getFrameCode, getNounMeta, isDirectObjectFrame, isLocativeIntransitiveFrame } from "@/lib/engine/constraints";
 import {
   allowsPartitiveDirectObject,
   evaluatePromptNaturalness,
@@ -63,7 +63,7 @@ function collocationHint(roll: RollResult): string {
   if (!noun) return "";
   const meta = getNounMeta(noun);
   const partitiveOk = allowsPartitiveDirectObject(roll.verb, noun, frameCode);
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  if (isDirectObjectFrame(frameCode)) {
     if (!partitiveOk && meta.number === "sg") {
       return `The object "${noun.lemma}" is countable. Use "${roll.complement_phrase}", never "du/de la ${noun.lemma}" as a COD.`;
     }
@@ -71,7 +71,7 @@ function collocationHint(roll: RollResult): string {
       return `The object "${noun.lemma}" is a countable plural, not a mass/food partitive. Use definite "${roll.complement_phrase}" (les poubelles), never des.`;
     }
   }
-  if (frameCode === "labile_intransitive" || frameCode === "standard_intransitive") {
+  if (isLocativeIntransitiveFrame(frameCode)) {
     return `Keep locative complement_phrase "${roll.complement_phrase}" verbatim. Prefer à l'hôtel, de l'escalier; never dans les marches.`;
   }
   return `Keep complement_phrase "${roll.complement_phrase}" verbatim.`;

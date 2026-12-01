@@ -20,7 +20,7 @@ const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }
   {
     key: "syntactic_frame",
     label: "Syntactic Frames",
-    tip: "Core grammatical patterns such as labile verbs switching between être and avoir, or reflexive verbs paired with prepositions.",
+    tip: "Grammatical patterns: core être/avoir conjugation (no pronoun rewrite), labile verbs switching between être and avoir, or reflexive verbs paired with prepositions.",
   },
   {
     key: "verb",

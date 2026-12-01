@@ -3,6 +3,54 @@
  * Gemini is the source of truth in production; this keeps offline / test drills
  * grammatical for regular -er / -re verbs (descendre, parler).
  */
+const ETRE_PRESENT: Record<string, string> = {
+  "1_sg": "suis",
+  "2_sg": "es",
+  "3_sg": "est",
+  "1_pl": "sommes",
+  "2_pl": "êtes",
+  "3_pl": "sont",
+};
+
+const ETRE_IMPARFAIT: Record<string, string> = {
+  "1_sg": "étais",
+  "2_sg": "étais",
+  "3_sg": "était",
+  "1_pl": "étions",
+  "2_pl": "étiez",
+  "3_pl": "étaient",
+};
+
+const ETRE_IMPERATIVE: Record<string, string> = {
+  "2_sg": "sois",
+  "1_pl": "soyons",
+  "2_pl": "soyez",
+};
+
+const AVOIR_PRESENT: Record<string, string> = {
+  "1_sg": "ai",
+  "2_sg": "as",
+  "3_sg": "a",
+  "1_pl": "avons",
+  "2_pl": "avez",
+  "3_pl": "ont",
+};
+
+const AVOIR_IMPARFAIT: Record<string, string> = {
+  "1_sg": "avais",
+  "2_sg": "avais",
+  "3_sg": "avait",
+  "1_pl": "avions",
+  "2_pl": "aviez",
+  "3_pl": "avaient",
+};
+
+const AVOIR_IMPERATIVE: Record<string, string> = {
+  "2_sg": "aie",
+  "1_pl": "ayons",
+  "2_pl": "ayez",
+};
+
 export function conjugateSimpleTense(
   infinitive: string,
   tenseCode: string,
@@ -13,6 +61,17 @@ export function conjugateSimpleTense(
   const rest = infinitive.replace(/^(se\s+|s')/i, "").split(" ").slice(1).join(" ");
   const suffix = rest ? ` ${rest}` : "";
   const key = `${person}_${number}`;
+
+  if (clean === "être") {
+    if (tenseCode === "imparfait") return `${ETRE_IMPARFAIT[key] ?? "était"}${suffix}`;
+    if (tenseCode === "imperatif_present") return `${ETRE_IMPERATIVE[key] ?? "sois"}${suffix}`;
+    return `${ETRE_PRESENT[key] ?? "est"}${suffix}`;
+  }
+  if (clean === "avoir") {
+    if (tenseCode === "imparfait") return `${AVOIR_IMPARFAIT[key] ?? "avait"}${suffix}`;
+    if (tenseCode === "imperatif_present") return `${AVOIR_IMPERATIVE[key] ?? "aie"}${suffix}`;
+    return `${AVOIR_PRESENT[key] ?? "a"}${suffix}`;
+  }
 
   if (tenseCode === "imparfait") {
     const stem = clean.endsWith("er")

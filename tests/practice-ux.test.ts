@@ -29,6 +29,7 @@ import {
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
   shouldShowPracticeAccentBar,
+  shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
   shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
@@ -129,6 +130,19 @@ describe("Practice UX chrome", () => {
     });
   });
 
+  it("hides the Practice header and target-structure card after Check Answer", () => {
+    expect(shouldShowPracticeExerciseChrome(false)).toBe(true);
+    expect(shouldShowPracticeExerciseChrome(true)).toBe(false);
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("shouldShowPracticeExerciseChrome");
+    expect(src).toContain("showExerciseChrome");
+    expect(src).toContain('data-practice-chrome="practice-header"');
+    expect(src).toContain('data-practice-chrome="grade-result"');
+    expect(src).toContain('data-practice-chrome="grade-next"');
+    expect(src).toContain("gradeResultRef");
+    expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+
   it("scrolls Grammar Breakdown to the start of the viewport when opened", () => {
     expect(breakdownScrollIntoViewOptions()).toEqual({
       behavior: "smooth",
@@ -181,9 +195,11 @@ describe("Practice UX chrome", () => {
     expect(src).toContain("max-md:pb-24");
     expect(src).toContain("formActionsRef");
     expect(src).toContain("max-md:scroll-mb-24");
-    expect(src).toContain("scrollIntoView(gradeActionsScrollIntoViewOptions())");
+    expect(src).toContain("gradeResultRef");
+    expect(src).toContain("scrollIntoView(promptScrollIntoViewOptions())");
+    expect(src).toContain('data-practice-chrome="grade-next"');
     expect(src).toContain(
-      'className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"'
+      'className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"'
     );
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
@@ -192,6 +208,14 @@ describe("Practice UX chrome", () => {
 describe("Practice both lines at once", () => {
   it("shows Line 2 from the start so Check Answer grades immediately", () => {
     expect(shouldShowPracticeLine2()).toBe(true);
+    expect(shouldShowPracticeLine2("labile_intransitive")).toBe(true);
+  });
+
+  it("hides Line 2 on core être/avoir conjugation frames", () => {
+    expect(shouldShowPracticeLine2("core_etre")).toBe(false);
+    expect(shouldShowPracticeLine2("core_avoir")).toBe(false);
+    expect(shouldShowPracticeLine2("core_aux_etre")).toBe(false);
+    expect(shouldShowPracticeLine2("core_aux_avoir")).toBe(false);
   });
 
   it("enables Check only when both lines have a response", () => {
@@ -201,6 +225,7 @@ describe("Practice both lines at once", () => {
     expect(
       practiceSubmitEnabled("Les voyageuses sont descendues.", "Elles en sont descendues.")
     ).toBe(true);
+    expect(practiceSubmitEnabled("Marie est à la gare.", "", false)).toBe(true);
   });
 
   it("puts a brief French tense instruction above the two response fields", () => {
@@ -249,7 +274,17 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="line2-task"');
     expect(src).toContain('data-practice-chrome="line2-input"');
     expect(src).toContain('data-practice-chrome="input-instruction"');
-    expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2)");
+    expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2, showLine2)");
+    expect(src).toContain('data-practice-chrome="line1-card"');
+    expect(src).toContain('data-practice-chrome="line1-input"');
+    const line1Card = src.indexOf('data-practice-chrome="line1-card"');
+    const line1Input = src.indexOf('data-practice-chrome="line1-input"');
+    const line2Task = src.indexOf('data-practice-chrome="line2-task"');
+    const line2Input = src.indexOf('data-practice-chrome="line2-input"');
+    expect(line1Card).toBeGreaterThan(-1);
+    expect(line1Input).toBeGreaterThan(line1Card);
+    expect(line2Task).toBeGreaterThan(line1Input);
+    expect(line2Input).toBeGreaterThan(line2Task);
     expect(src).not.toContain("practiceCheckGradesAnswer");
     expect(src).not.toContain("setTaskStep");
     expect(src).not.toContain("Fill Line 1 first");

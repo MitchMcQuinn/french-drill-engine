@@ -1,3 +1,5 @@
+import { frameRequiresLine2 } from "@/lib/engine/constraints";
+
 /** Chrome autofill overlays Practice fields unless this is set on the form and inputs. */
 export const PRACTICE_INPUT_AUTOCOMPLETE = "off" as const;
 
@@ -49,13 +51,23 @@ export function practiceStreakAfterSkippedOrRegenerated(prev: number): number {
   return prev;
 }
 
-/** Both response lines are visible from the start. Check Answer grades immediately. */
-export function shouldShowPracticeLine2(): boolean {
-  return true;
+/**
+ * Pronoun-rewrite frames show Line 2 from the start.
+ * Core être/avoir conjugation frames are Line 1 only.
+ */
+export function shouldShowPracticeLine2(frameCode?: string): boolean {
+  if (!frameCode) return true;
+  return frameRequiresLine2(frameCode);
 }
 
-export function practiceSubmitEnabled(line1: string, line2: string): boolean {
-  return line1.trim().length > 0 && line2.trim().length > 0;
+export function practiceSubmitEnabled(
+  line1: string,
+  line2: string,
+  requireLine2 = true
+): boolean {
+  if (line1.trim().length === 0) return false;
+  if (!requireLine2) return true;
+  return line2.trim().length > 0;
 }
 
 const TENSE_RESPONSE_PHRASE: Record<string, string> = {
@@ -157,6 +169,14 @@ export function shouldShowPracticeAccentBar(params: {
   if (params.hoverNoneAndCoarsePointer) return false;
   if (params.viewportWidth < PRACTICE_ACCENT_BAR_MD_MIN_WIDTH) return false;
   return true;
+}
+
+/**
+ * After Check Answer, hide the Practice header (New Exercise) and the
+ * target-structure card. Only the grade panel and Next remain.
+ */
+export function shouldShowPracticeExerciseChrome(hasGradeResult: boolean): boolean {
+  return !hasGradeResult;
 }
 
 /**
