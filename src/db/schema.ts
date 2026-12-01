@@ -26,6 +26,7 @@ export const engineConfig = sqliteTable("engine_config", {
 
 export const drillAttempts = sqliteTable("drill_attempts", {
   id: text("id").primaryKey(),
+  viewerId: text("viewer_id").notNull().default(""),
   rollJson: text("roll_json").notNull(),
   promptJson: text("prompt_json").notNull(),
   userLine1: text("user_line1").notNull(),

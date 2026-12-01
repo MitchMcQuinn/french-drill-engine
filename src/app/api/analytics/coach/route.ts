@@ -1,11 +1,21 @@
-import { NextResponse } from "next/server";
+import {
+  API_RATE_LIMITS,
+  jsonPrivate,
+  requireApiCaller,
+  viewerDataKey,
+} from "@/lib/api-guard";
 import { polishCoachSummary } from "@/lib/llm/analytics-coach";
 import { getAnalyticsSummary } from "@/db/repository";
 import { isGeminiConfigured } from "@/lib/llm/client";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const caller = await requireApiCaller(request, "analytics-coach", API_RATE_LIMITS.coach);
+  if (caller instanceof Response) return caller;
+
   try {
-    const summary = getAnalyticsSummary();
+    const summary = getAnalyticsSummary(viewerDataKey(caller));
     const draft = summary.ai_summary;
     const allowedFocus = [
       ...new Set(
@@ -36,12 +46,12 @@ export async function GET() {
         ? "gemini"
         : "heuristic";
 
-    return NextResponse.json({
+    return jsonPrivate({
       ai_summary: polished,
       ai_summary_source: source,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to load coach snapshot.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonPrivate({ error: message }, { status: 500 });
   }
 }

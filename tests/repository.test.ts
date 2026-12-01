@@ -102,7 +102,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(updatedConfig.mode).toBe("dynamic");
     expect(updatedConfig.dynamic_floor_pct).toBe(6);
 
-    const summary = getAnalyticsSummary();
+    const summary = getAnalyticsSummary("test-viewer");
     expect(summary.mechanics.length).toBeGreaterThanOrEqual(10);
     expect(summary.ai_summary.headline.length).toBeGreaterThan(0);
     expect(summary.ai_summary.body.length).toBeGreaterThan(0);
@@ -166,6 +166,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     };
 
     recordDrillAttempt({
+      viewerId: "test-viewer",
       roll,
       prompt,
       userLine1: line1,
@@ -173,14 +174,20 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
       grade,
     });
 
-    const row = getAnalyticsSummary().recent_attempts.find(
+    const row = getAnalyticsSummary("test-viewer").recent_attempts.find(
       (a) => a.user_line2 === "Elle l'a sorti de la chambre."
     );
     expect(row).toBeDefined();
     expect(row!.canonical_correction).toBe(formatCanonicalSentences(line1, line2));
     expect(row!.canonical_correction).not.toMatch(/should have/);
 
-    const after = getAnalyticsSummary();
+    expect(
+      getAnalyticsSummary("other-viewer").recent_attempts.find(
+        (a) => a.user_line2 === "Elle l'a sorti de la chambre."
+      )
+    ).toBeUndefined();
+
+    const after = getAnalyticsSummary("test-viewer");
     expect(after.progress.rolling_accuracy.length).toBeGreaterThan(0);
     expect(after.ai_summary.body).toMatch(/graded drill/);
   });

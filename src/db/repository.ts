@@ -296,6 +296,7 @@ export function applyCreditAssignment(params: {
 }
 
 export function recordDrillAttempt(params: {
+  viewerId: string;
   roll: RollResult;
   prompt: PromptRenderOutput;
   userLine1: string;
@@ -309,6 +310,7 @@ export function recordDrillAttempt(params: {
   db.insert(drillAttempts)
     .values({
       id,
+      viewerId: params.viewerId,
       rollJson: JSON.stringify(params.roll),
       promptJson: JSON.stringify(params.prompt),
       userLine1: params.userLine1,
@@ -326,14 +328,17 @@ export function recordDrillAttempt(params: {
   return id;
 }
 
-export function getAnalyticsSummary() {
+export function getAnalyticsSummary(viewerId: string) {
   const db = getDb();
   const allNodes = getAllNodes();
-  const attempts = db
-    .select()
-    .from(drillAttempts)
-    .orderBy(desc(drillAttempts.createdAt))
-    .all();
+  const attempts = viewerId
+    ? db
+        .select()
+        .from(drillAttempts)
+        .where(eq(drillAttempts.viewerId, viewerId))
+        .orderBy(desc(drillAttempts.createdAt))
+        .all()
+    : [];
 
   const history = db
     .select()

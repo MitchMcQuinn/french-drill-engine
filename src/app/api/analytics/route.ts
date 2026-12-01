@@ -1,12 +1,22 @@
-import { NextResponse } from "next/server";
+import {
+  API_RATE_LIMITS,
+  jsonPrivate,
+  requireApiCaller,
+  viewerDataKey,
+} from "@/lib/api-guard";
 import { getAnalyticsSummary } from "@/db/repository";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const caller = await requireApiCaller(request, "analytics-read", API_RATE_LIMITS.analyticsRead);
+  if (caller instanceof Response) return caller;
+
   try {
-    const summary = getAnalyticsSummary();
-    return NextResponse.json(summary);
+    const summary = getAnalyticsSummary(viewerDataKey(caller));
+    return jsonPrivate(summary);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to load analytics.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonPrivate({ error: message }, { status: 500 });
   }
 }
