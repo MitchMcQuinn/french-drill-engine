@@ -49,6 +49,7 @@ function createTables(sqlite: Database.Database) {
 
     CREATE TABLE IF NOT EXISTS drill_attempts (
       id TEXT PRIMARY KEY,
+      viewer_id TEXT NOT NULL DEFAULT '',
       roll_json TEXT NOT NULL,
       prompt_json TEXT NOT NULL,
       user_line1 TEXT NOT NULL,
@@ -73,6 +74,14 @@ function createTables(sqlite: Database.Database) {
 
     CREATE INDEX IF NOT EXISTS idx_weight_history_node ON node_weight_history(node_id);
   `);
+}
+
+function migrateSchema(sqlite: Database.Database) {
+  const cols = sqlite.pragma("table_info(drill_attempts)") as Array<{ name: string }>;
+  if (Array.isArray(cols) && !cols.some((c) => c.name === "viewer_id")) {
+    sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
+  }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_attempts_viewer ON drill_attempts(viewer_id)`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {
@@ -262,6 +271,7 @@ export function getDb() {
     const sqlite = new Database(dbPath);
     sqlite.pragma("journal_mode = WAL");
     createTables(sqlite);
+    migrateSchema(sqlite);
 
     const db = drizzle(sqlite, { schema });
     seedDatabaseIfEmpty(db);

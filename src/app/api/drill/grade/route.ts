@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   applyCreditAssignment,
@@ -6,23 +5,38 @@ import {
   getEngineConfig,
   recordDrillAttempt,
 } from "@/db/repository";
+import {
+  API_MAX_BODY_BYTES,
+  API_MAX_LINE_CHARS,
+  API_RATE_LIMITS,
+  jsonPrivate,
+  readJsonBody,
+  requireApiCaller,
+  viewerDataKey,
+} from "@/lib/api-guard";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { gradeDrillResponse } from "@/lib/llm/grader";
 import { PromptRenderOutputSchema, type RollResult } from "@/lib/types";
 
+export const dynamic = "force-dynamic";
+
 const GradeRequestSchema = z.object({
   roll: z.record(z.string(), z.unknown()),
   prompt: PromptRenderOutputSchema,
-  userLine1: z.string(),
-  userLine2: z.string(),
+  userLine1: z.string().max(API_MAX_LINE_CHARS),
+  userLine2: z.string().max(API_MAX_LINE_CHARS),
 });
 
 export async function POST(request: Request) {
+  const caller = await requireApiCaller(request, "drill-grade", API_RATE_LIMITS.drillGrade);
+  if (caller instanceof Response) return caller;
+
   try {
-    const body = await request.json();
-    const parsed = GradeRequestSchema.safeParse(body);
+    const body = await readJsonBody(request, API_MAX_BODY_BYTES);
+    if (!body.ok) return body.response;
+    const parsed = GradeRequestSchema.safeParse(body.value);
     if (!parsed.success) {
-      return NextResponse.json(
+      return jsonPrivate(
         { error: "Invalid grading payload", details: parsed.error.flatten() },
         { status: 400 }
       );
@@ -46,6 +60,7 @@ export async function POST(request: Request) {
     });
 
     const attemptId = recordDrillAttempt({
+      viewerId: viewerDataKey(caller),
       roll,
       prompt,
       userLine1,
@@ -59,7 +74,7 @@ export async function POST(request: Request) {
       decayAlpha: config.decay_alpha,
     });
 
-    return NextResponse.json({
+    return jsonPrivate({
       attempt_id: attemptId,
       grade,
       weight_updates: weightUpdates,
@@ -67,6 +82,6 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to grade response.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonPrivate({ error: message }, { status: 500 });
   }
 }

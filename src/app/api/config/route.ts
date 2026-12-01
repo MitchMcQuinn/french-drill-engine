@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   applyPhasePreset,
@@ -6,8 +5,17 @@ import {
   resetSeedWeights,
   updateEngineConfig,
 } from "@/db/repository";
+import {
+  API_MAX_BODY_BYTES,
+  API_RATE_LIMITS,
+  jsonPrivate,
+  readJsonBody,
+  requireApiCaller,
+} from "@/lib/api-guard";
 import { getGeminiModelName, isGeminiConfigured } from "@/lib/llm/client";
 import { WEIGHTING_MODES } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 const PatchConfigSchema = z.object({
   mode: z.enum(WEIGHTING_MODES).optional(),
@@ -19,23 +27,33 @@ const PatchConfigSchema = z.object({
   reset_weights: z.boolean().optional(),
 });
 
-export async function GET() {
-  return NextResponse.json({
+function llmPayload() {
+  return {
+    provider: "gemini" as const,
+    configured: isGeminiConfigured(),
+    model: getGeminiModelName(),
+  };
+}
+
+export async function GET(request: Request) {
+  const caller = await requireApiCaller(request, "config-read", API_RATE_LIMITS.configRead);
+  if (caller instanceof Response) return caller;
+  return jsonPrivate({
     config: getEngineConfig(),
-    llm: {
-      provider: "gemini",
-      configured: isGeminiConfigured(),
-      model: getGeminiModelName(),
-    },
+    llm: llmPayload(),
   });
 }
 
 export async function PATCH(request: Request) {
+  const caller = await requireApiCaller(request, "config-write", API_RATE_LIMITS.configWrite);
+  if (caller instanceof Response) return caller;
+
   try {
-    const body = await request.json();
-    const parsed = PatchConfigSchema.safeParse(body);
+    const body = await readJsonBody(request, API_MAX_BODY_BYTES);
+    if (!body.ok) return body.response;
+    const parsed = PatchConfigSchema.safeParse(body.value);
     if (!parsed.success) {
-      return NextResponse.json(
+      return jsonPrivate(
         { error: "Invalid config update", details: parsed.error.flatten() },
         { status: 400 }
       );
@@ -52,16 +70,12 @@ export async function PATCH(request: Request) {
       config = updateEngineConfig(parsed.data);
     }
 
-    return NextResponse.json({
+    return jsonPrivate({
       config,
-      llm: {
-        provider: "gemini",
-        configured: isGeminiConfigured(),
-        model: getGeminiModelName(),
-      },
+      llm: llmPayload(),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update config.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonPrivate({ error: message }, { status: 500 });
   }
 }

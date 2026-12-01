@@ -1,10 +1,24 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { deleteNode, updateNode } from "@/db/repository";
+import {
+  API_MAX_BODY_BYTES,
+  API_MAX_ID_CHARS,
+  API_MAX_LEMMA_CHARS,
+  API_RATE_LIMITS,
+  jsonPrivate,
+  metadataFitsCap,
+  readJsonBody,
+  requireApiCaller,
+} from "@/lib/api-guard";
+
+export const dynamic = "force-dynamic";
 
 const PatchNodeSchema = z.object({
-  lemma: z.string().min(1).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+  lemma: z.string().min(1).max(API_MAX_LEMMA_CHARS).optional(),
+  metadata: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .refine((value) => value === undefined || metadataFitsCap(value), "metadata too large"),
   enabled: z.boolean().optional(),
   static_weight: z.number().min(0).max(100).optional(),
   dynamic_weight: z.number().min(1).max(100).optional(),
@@ -14,12 +28,19 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ nodeId: string }> }
 ) {
+  const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
+  if (caller instanceof Response) return caller;
+
   try {
     const { nodeId } = await context.params;
-    const body = await request.json();
-    const parsed = PatchNodeSchema.safeParse(body);
+    if (!nodeId || nodeId.length > API_MAX_ID_CHARS) {
+      return jsonPrivate({ error: "Node not found" }, { status: 404 });
+    }
+    const body = await readJsonBody(request, API_MAX_BODY_BYTES);
+    if (!body.ok) return body.response;
+    const parsed = PatchNodeSchema.safeParse(body.value);
     if (!parsed.success) {
-      return NextResponse.json(
+      return jsonPrivate(
         { error: "Invalid node update", details: parsed.error.flatten() },
         { status: 400 }
       );
@@ -27,24 +48,30 @@ export async function PATCH(
 
     const updated = updateNode(nodeId, parsed.data);
     if (!updated) {
-      return NextResponse.json({ error: "Node not found" }, { status: 404 });
+      return jsonPrivate({ error: "Node not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ node: updated });
+    return jsonPrivate({ node: updated });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update node.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return jsonPrivate({ error: message }, { status: 500 });
   }
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ nodeId: string }> }
 ) {
+  const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
+  if (caller instanceof Response) return caller;
+
   const { nodeId } = await context.params;
+  if (!nodeId || nodeId.length > API_MAX_ID_CHARS) {
+    return jsonPrivate({ error: "Node not found" }, { status: 404 });
+  }
   const deleted = deleteNode(nodeId);
   if (!deleted) {
-    return NextResponse.json({ error: "Node not found" }, { status: 404 });
+    return jsonPrivate({ error: "Node not found" }, { status: 404 });
   }
-  return NextResponse.json({ deleted: true, node_id: nodeId });
+  return jsonPrivate({ deleted: true, node_id: nodeId });
 }

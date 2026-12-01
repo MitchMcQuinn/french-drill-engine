@@ -6,17 +6,14 @@ export const PRACTICE_INPUT_AUTOCAPITALIZE = "none" as const;
 
 export const PRACTICE_INPUT_AUTOCORRECT = "off" as const;
 
-export type PracticeTaskStep = "line1" | "line2";
-
 export interface PracticeChromeAfterNext {
   showHint: boolean;
   showBreakdown: boolean;
-  taskStep: PracticeTaskStep;
 }
 
 /** Collapse Hint and Grammar Breakdown when the learner presses Next / New Exercise. */
 export function resetPracticeChromeOnNext(): PracticeChromeAfterNext {
-  return { showHint: false, showBreakdown: false, taskStep: "line1" };
+  return { showHint: false, showBreakdown: false };
 }
 
 export type PracticeExerciseSurface = "skeleton" | "drill";
@@ -52,27 +49,29 @@ export function practiceStreakAfterSkippedOrRegenerated(prev: number): number {
   return prev;
 }
 
-/** Line 1 first. Line 2 only after Check. */
-export function shouldShowPracticeLine2(step: PracticeTaskStep): boolean {
-  return step === "line2";
+/** Both response lines are visible from the start. Check Answer grades immediately. */
+export function shouldShowPracticeLine2(): boolean {
+  return true;
 }
 
-/** First Check advances to Line 2. Second Check grades both lines. */
-export function practiceCheckGradesAnswer(step: PracticeTaskStep): boolean {
-  return step === "line2";
+export function practiceSubmitEnabled(line1: string, line2: string): boolean {
+  return line1.trim().length > 0 && line2.trim().length > 0;
 }
 
-export function advancePracticeTaskStep(step: PracticeTaskStep): PracticeTaskStep {
-  return step === "line1" ? "line2" : step;
-}
+const TENSE_RESPONSE_PHRASE: Record<string, string> = {
+  passe_compose: "dans le passé composé",
+  plus_que_parfait: "dans le plus-que-parfait",
+  infinitif_passe: "à l'infinitif passé",
+  indicatif_present: "à l'indicatif présent",
+  imparfait: "à l'imparfait",
+  imperatif_present: "à l'impératif présent",
+  futur_proche: "au futur proche",
+};
 
-export function practiceSubmitEnabled(
-  step: PracticeTaskStep,
-  line1: string,
-  line2: string
-): boolean {
-  if (step === "line1") return line1.trim().length > 0;
-  return line2.trim().length > 0;
+/** Brief French cue above the two response fields. */
+export function practiceInputInstruction(tenseCode: string): string {
+  const phrase = TENSE_RESPONSE_PHRASE[tenseCode] ?? "dans le passé composé";
+  return `Écrivez la réponse ${phrase}.`;
 }
 
 /** Compact cloze underscores so the input placeholder is this drill, not a suitcase example. */
