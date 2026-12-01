@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
-import { getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
+import { getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
@@ -41,15 +41,14 @@ import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
-  advancePracticeTaskStep,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
-  practiceCheckGradesAnswer,
   practiceExerciseSurface,
+  practiceInputInstruction,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
   practiceLinePredictiveTextProps,
@@ -60,7 +59,6 @@ import {
   resetPracticeChromeOnNext,
   shouldShowPracticeLine2,
   shouldShowPracticeWeightChips,
-  type PracticeTaskStep,
 } from "@/lib/practice-ux";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
@@ -94,17 +92,14 @@ export function DrillWorkspace() {
   const line1Ref = useRef<HTMLInputElement>(null);
   const line2Ref = useRef<HTMLInputElement>(null);
   const promptAnchorRef = useRef<HTMLDivElement>(null);
-  const line2AnchorRef = useRef<HTMLDivElement>(null);
   const breakdownAnchorRef = useRef<HTMLDivElement>(null);
   const formActionsRef = useRef<HTMLDivElement>(null);
   const pendingPromptScrollRef = useRef(false);
-  const pendingLine2ScrollRef = useRef(false);
   const pendingBreakdownScrollRef = useRef(false);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const practiceFieldNonceRef = useRef(createPracticeFieldNonce());
 
   const [result, setResult] = useState<GradeResponse | null>(null);
-  const [taskStep, setTaskStep] = useState<PracticeTaskStep>("line1");
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
@@ -169,9 +164,7 @@ export function DrillWorkspace() {
     const chrome = resetPracticeChromeOnNext();
     setShowHint(chrome.showHint);
     setShowBreakdown(chrome.showBreakdown);
-    setTaskStep(chrome.taskStep);
     pendingBreakdownScrollRef.current = false;
-    pendingLine2ScrollRef.current = false;
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -251,16 +244,6 @@ export function DrillWorkspace() {
     promptAnchorRef.current?.scrollIntoView(promptScrollIntoViewOptions());
   }, [drill]);
 
-  useEffect(() => {
-    if (taskStep !== "line2" || !pendingLine2ScrollRef.current) return;
-    pendingLine2ScrollRef.current = false;
-    const node = line2AnchorRef.current;
-    requestAnimationFrame(() => {
-      node?.scrollIntoView(promptScrollIntoViewOptions());
-      line2Ref.current?.focus();
-    });
-  }, [taskStep]);
-
   const toggleBreakdown = () => {
     setShowBreakdown((open) => {
       const next = !open;
@@ -319,13 +302,7 @@ export function DrillWorkspace() {
   const submitAnswer = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!drill || grading) return;
-    if (!practiceSubmitEnabled(taskStep, userLine1, userLine2)) return;
-
-    if (!practiceCheckGradesAnswer(taskStep)) {
-      setTaskStep(advancePracticeTaskStep(taskStep));
-      pendingLine2ScrollRef.current = true;
-      return;
-    }
+    if (!practiceSubmitEnabled(userLine1, userLine2)) return;
 
     setGrading(true);
     setError(null);
@@ -358,7 +335,10 @@ export function DrillWorkspace() {
   const practiceHint = drill ? buildPracticeHint(drill.roll, drill.prompt.context_hint) : null;
   const breakdownDump = drill ? grammarBreakdownFacts(drill.roll) : null;
   const stickyGrade = result ? practiceStickyGradeSummary(result.grade) : null;
-  const showLine2 = shouldShowPracticeLine2(taskStep);
+  const showLine2 = shouldShowPracticeLine2();
+  const inputInstruction = drill
+    ? practiceInputInstruction(getTenseCode(drill.roll.tense_mood))
+    : "";
   const line1Placeholder = drill ? practiceLine1Placeholder(drill.prompt.line1_prompt) : "";
   const line2Placeholder = drill ? practiceLine2Placeholder(drill.prompt.line1_prompt) : "";
   const exerciseSurface = practiceExerciseSurface(loadingExercise, Boolean(drill));
@@ -376,7 +356,7 @@ export function DrillWorkspace() {
             Syntax &amp; Conjugation Practice
           </h1>
           <p className="text-sm text-zinc-400 mt-0.5">
-            Fill Line 1 first. After Check, rewrite Line 2 with the pronoun transformation.
+            Fill Line 1 and rewrite Line 2 with the pronoun transformation, then Check Answer.
           </p>
         </div>
 
@@ -445,7 +425,6 @@ export function DrillWorkspace() {
         <div
           key={drill.roll.roll_id}
           ref={promptAnchorRef}
-          data-practice-task={taskStep}
           data-practice-exercise-surface="drill"
           className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
         >
@@ -516,10 +495,9 @@ export function DrillWorkspace() {
                 )}
               </div>
 
-              {/* Line 2 Cue — after Line 1 Check only */}
+              {/* Line 2 Cue */}
               {showLine2 && (
               <div
-                ref={line2AnchorRef}
                 data-practice-chrome="line2-task"
                 className="rounded-lg bg-black border border-zinc-800 p-4 flex flex-wrap items-center justify-between gap-3 scroll-mt-20"
               >
@@ -620,6 +598,12 @@ export function DrillWorkspace() {
               autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
               className="space-y-4"
             >
+              <p
+                data-practice-chrome="input-instruction"
+                className="text-base sm:text-lg font-medium text-zinc-100"
+              >
+                {inputInstruction}
+              </p>
               <div className="grid gap-4">
                 <div>
                   <label
@@ -705,7 +689,7 @@ export function DrillWorkspace() {
                   )}
                   <button
                     type="submit"
-                    disabled={grading || !practiceSubmitEnabled(taskStep, userLine1, userLine2)}
+                    disabled={grading || !practiceSubmitEnabled(userLine1, userLine2)}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     {grading ? (

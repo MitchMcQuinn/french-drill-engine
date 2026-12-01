@@ -11,13 +11,12 @@ import {
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
-  advancePracticeTaskStep,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
-  practiceCheckGradesAnswer,
   practiceExerciseSurface,
   practiceClozePlaceholder,
+  practiceInputInstruction,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
   practiceLineFieldName,
@@ -70,7 +69,6 @@ describe("Practice UX chrome", () => {
     expect(resetPracticeChromeOnNext()).toEqual({
       showHint: false,
       showBreakdown: false,
-      taskStep: "line1",
     });
   });
 
@@ -191,27 +189,39 @@ describe("Practice UX chrome", () => {
   });
 });
 
-describe("Practice one line at a time", () => {
-  it("hides Line 2 until after Line 1 Check", () => {
-    expect(shouldShowPracticeLine2("line1")).toBe(false);
-    expect(shouldShowPracticeLine2("line2")).toBe(true);
-    expect(practiceCheckGradesAnswer("line1")).toBe(false);
-    expect(practiceCheckGradesAnswer("line2")).toBe(true);
-    expect(advancePracticeTaskStep("line1")).toBe("line2");
-    expect(advancePracticeTaskStep("line2")).toBe("line2");
+describe("Practice both lines at once", () => {
+  it("shows Line 2 from the start so Check Answer grades immediately", () => {
+    expect(shouldShowPracticeLine2()).toBe(true);
   });
 
-  it("enables Check on the active line only", () => {
-    expect(practiceSubmitEnabled("line1", "", "")).toBe(false);
-    expect(practiceSubmitEnabled("line1", "Les voyageuses sont descendues.", "")).toBe(true);
-    expect(practiceSubmitEnabled("line2", "Les voyageuses sont descendues.", "")).toBe(false);
+  it("enables Check only when both lines have a response", () => {
+    expect(practiceSubmitEnabled("", "")).toBe(false);
+    expect(practiceSubmitEnabled("Les voyageuses sont descendues.", "")).toBe(false);
+    expect(practiceSubmitEnabled("", "Elles en sont descendues.")).toBe(false);
     expect(
-      practiceSubmitEnabled(
-        "line2",
-        "Les voyageuses sont descendues.",
-        "Elles en sont descendues."
-      )
+      practiceSubmitEnabled("Les voyageuses sont descendues.", "Elles en sont descendues.")
     ).toBe(true);
+  });
+
+  it("puts a brief French tense instruction above the two response fields", () => {
+    expect(practiceInputInstruction("passe_compose")).toBe(
+      "Écrivez la réponse dans le passé composé."
+    );
+    expect(practiceInputInstruction("plus_que_parfait")).toBe(
+      "Écrivez la réponse dans le plus-que-parfait."
+    );
+    expect(practiceInputInstruction("infinitif_passe")).toBe(
+      "Écrivez la réponse à l'infinitif passé."
+    );
+    expect(practiceInputInstruction("indicatif_present")).toBe(
+      "Écrivez la réponse à l'indicatif présent."
+    );
+    expect(practiceInputInstruction("imparfait")).toBe("Écrivez la réponse à l'imparfait.");
+    expect(practiceInputInstruction("imperatif_present")).toBe(
+      "Écrivez la réponse à l'impératif présent."
+    );
+    expect(practiceInputInstruction("futur_proche")).toBe("Écrivez la réponse au futur proche.");
+    expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
   });
 
   it("uses this cloze as the placeholder instead of a suitcase example", () => {
@@ -229,16 +239,20 @@ describe("Practice one line at a time", () => {
     expect(shouldShowPracticeWeightChips()).toBe(false);
   });
 
-  it("wires sequential Line 2, matching placeholders, and hidden weight chips", () => {
+  it("wires both lines, the French instruction, matching placeholders, and hidden weight chips", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeLine2");
-    expect(src).toContain("practiceCheckGradesAnswer");
+    expect(src).toContain("practiceInputInstruction");
     expect(src).toContain("practiceLine1Placeholder");
     expect(src).toContain("practiceLine2Placeholder");
     expect(src).toContain("shouldShowPracticeWeightChips");
-    expect(src).toContain('data-practice-task={taskStep}');
     expect(src).toContain('data-practice-chrome="line2-task"');
-    expect(src).toContain("setTaskStep(chrome.taskStep)");
+    expect(src).toContain('data-practice-chrome="line2-input"');
+    expect(src).toContain('data-practice-chrome="input-instruction"');
+    expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2)");
+    expect(src).not.toContain("practiceCheckGradesAnswer");
+    expect(src).not.toContain("setTaskStep");
+    expect(src).not.toContain("Fill Line 1 first");
     expect(src).not.toContain("Marie a descendu les valises");
     expect(src).not.toContain("Elle les a descendues");
     expect(src).toContain("shouldShowPracticeWeightChips()");
