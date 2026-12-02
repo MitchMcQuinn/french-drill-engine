@@ -4,22 +4,44 @@ import { describe, expect, it } from "vitest";
 import {
   APP_DESCRIPTION,
   APP_DOCUMENT_TITLE,
-  APP_MARK,
   APP_NAME,
   APP_TAGLINE,
 } from "@/lib/brand";
 
 const NAV = path.resolve(process.cwd(), "src/components/NavShell.tsx");
+const MARK = path.resolve(process.cwd(), "src/components/EncoreMark.tsx");
 const LAYOUT = path.resolve(process.cwd(), "src/app/layout.tsx");
+const BRAND = path.resolve(process.cwd(), "src/lib/brand.ts");
 
 describe("Encore branding and hamburger nav", () => {
   it("uses Encore instead of engine-speak", () => {
     expect(APP_NAME).toBe("Encore");
-    expect(APP_MARK).toBe("EN");
     expect(APP_TAGLINE).toMatch(/one sentence/i);
     expect(APP_DESCRIPTION).not.toMatch(/engine|trainer|clitic/i);
     expect(APP_DOCUMENT_TITLE).toContain(APP_NAME);
     expect(APP_DOCUMENT_TITLE).toContain(APP_TAGLINE);
+  });
+
+  it("uses a fleur-de-lis mark instead of EN letters", () => {
+    const brand = fs.readFileSync(BRAND, "utf8");
+    const mark = fs.readFileSync(MARK, "utf8");
+    const nav = fs.readFileSync(NAV, "utf8");
+    expect(brand).not.toMatch(/APP_MARK/);
+    expect(mark).toContain("data-encore-mark");
+    expect(mark).toContain("viewBox=\"0 0 100 100\"");
+    expect(nav).toContain("EncoreMark");
+    expect(nav).not.toMatch(/\bEN\b/);
+    expect(nav).not.toContain("APP_MARK");
+  });
+
+  it("does not show an AI or Gemini status chip in the header", () => {
+    const nav = fs.readFileSync(NAV, "utf8");
+    expect(nav).not.toContain("Sparkles");
+    expect(nav).not.toContain("geminiConfigured");
+    expect(nav).not.toContain("/api/config");
+    expect(nav).not.toMatch(/["']AI["']/);
+    expect(nav).not.toContain("Fallback");
+    expect(nav).not.toContain("Demo");
   });
 
   it("puts Config, Lexicon, and Analytics behind the hamburger", () => {
@@ -43,7 +65,7 @@ describe("Encore branding and hamburger nav", () => {
     const headerClose = src.indexOf("</header>");
     expect(overlayAt).toBeGreaterThan(headerClose);
     expect(src).toContain("fixed inset-0 z-40 bg-black/60");
-    expect(src).toContain('onClick={() => setMenuOpen(false)}');
+    expect(src).toContain("onClick={() => setMenuOpen(false)}");
   });
 
   it("titles the document from brand constants", () => {

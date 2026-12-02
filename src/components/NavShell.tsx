@@ -8,16 +8,11 @@ import {
   BookOpen,
   Menu,
   SlidersHorizontal,
-  Sparkles,
   Terminal,
   X,
 } from "lucide-react";
-import { APP_MARK, APP_NAME, APP_TAGLINE } from "@/lib/brand";
-
-interface NavStatus {
-  geminiConfigured: boolean;
-  model: string;
-}
+import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
+import { EncoreMark } from "@/components/EncoreMark";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal },
@@ -28,23 +23,8 @@ const MENU_ITEMS = [
 
 export function NavShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [status, setStatus] = useState<NavStatus | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
-
-  useEffect(() => {
-    fetch("/api/config")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.config) {
-          setStatus({
-            geminiConfigured: Boolean(data.llm?.configured),
-            model: data.llm?.model ?? "gemini-3.5-flash-lite",
-          });
-        }
-      })
-      .catch(() => {});
-  }, [pathname]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -65,8 +45,8 @@ export function NavShell({ children }: { children: React.ReactNode }) {
         <div className="relative mx-auto max-w-5xl px-4 sm:px-6">
           <div className="h-14 sm:h-16 flex items-center justify-between gap-3">
             <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-              <div className="h-8 w-8 rounded-md bg-white text-black flex items-center justify-center font-bold text-xs tracking-wider group-hover:bg-zinc-200 transition-colors">
-                {APP_MARK}
+              <div className="h-8 w-8 rounded-md bg-white text-black flex items-center justify-center group-hover:bg-zinc-200 transition-colors">
+                <EncoreMark className="h-5 w-5" />
               </div>
               <div className="leading-tight">
                 <div className="font-semibold text-white text-sm sm:text-base tracking-tight">
@@ -76,40 +56,17 @@ export function NavShell({ children }: { children: React.ReactNode }) {
               </div>
             </Link>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {status && (
-                <span
-                  title={
-                    status.geminiConfigured
-                      ? `Live Google Gemini (${status.model})`
-                      : "Running local rule-based fallback. Set GEMINI_API_KEY for live Gemini."
-                  }
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-mono uppercase tracking-wider border ${
-                    status.geminiConfigured
-                      ? "bg-zinc-900 text-emerald-300 border-emerald-500/40"
-                      : "bg-zinc-950 text-zinc-400 border-zinc-800"
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  <span className="hidden sm:inline">
-                    {status.geminiConfigured ? "Gemini" : "Fallback"}
-                  </span>
-                  <span className="sm:hidden">{status.geminiConfigured ? "AI" : "Demo"}</span>
-                </span>
-              )}
-
-              <button
-                type="button"
-                data-app-menu-toggle
-                aria-expanded={menuOpen}
-                aria-controls={menuId}
-                aria-label={menuOpen ? "Close menu" : "Open menu"}
-                onClick={() => setMenuOpen((open) => !open)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 hover:text-white hover:bg-zinc-900 cursor-pointer"
-              >
-                {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-              </button>
-            </div>
+            <button
+              type="button"
+              data-app-menu-toggle
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              onClick={() => setMenuOpen((open) => !open)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-300 hover:text-white hover:bg-zinc-900 cursor-pointer"
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
 
           {menuOpen && (
