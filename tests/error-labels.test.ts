@@ -65,6 +65,10 @@ describe("Practice Log page", () => {
     expect(dashboard).not.toContain("error_nodes");
     expect(log).toContain("What went wrong:");
     expect(log).toContain("{tag.label}");
+    expect(log).toContain("practiceReplayHref");
+    expect(log).toContain("RotateCcw");
+    expect(log).toContain("data-redo-exercise");
+    expect(log).toContain("Redo this exercise");
     expect(log).not.toContain("Penalized:");
     expect(log).not.toContain("error_nodes");
   });

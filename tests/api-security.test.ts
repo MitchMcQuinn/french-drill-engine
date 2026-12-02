@@ -77,6 +77,7 @@ describe("API route wiring", () => {
       "nodes/[nodeId]/route.ts",
       "lexicon/autotag/route.ts",
       "drill/generate/route.ts",
+      "drill/replay/route.ts",
       "drill/grade/route.ts",
       "analytics/route.ts",
       "analytics/coach/route.ts",

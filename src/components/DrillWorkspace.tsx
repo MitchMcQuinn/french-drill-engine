@@ -61,6 +61,7 @@ import {
   practiceStreakAfterGradedAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
+  replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
   serializePracticeSession,
   shouldRestorePracticeDrill,
@@ -180,6 +181,7 @@ export function DrillWorkspace() {
 
     try {
       const params = new URLSearchParams(window.location.search);
+      const replayId = replayAttemptIdFromSearch(params.toString());
       const forceBody: Record<string, string> = {};
       for (const key of [
         "forceClauseNodeId",
@@ -195,11 +197,13 @@ export function DrillWorkspace() {
         const value = params.get(key);
         if (value) forceBody[key] = value;
       }
-      const res = await fetch("/api/drill/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(forceBody),
-      });
+      const res = replayId
+        ? await fetch(`/api/drill/replay?attemptId=${encodeURIComponent(replayId)}`)
+        : await fetch("/api/drill/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(forceBody),
+          });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate exercise.");
@@ -238,6 +242,12 @@ export function DrillWorkspace() {
             }
           : null
       );
+      if (replayId) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("replay");
+        const next = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState({}, "", next || "/");
+      }
       pendingPromptScrollRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
@@ -247,9 +257,10 @@ export function DrillWorkspace() {
   }, []);
 
   useEffect(() => {
+    const replayId = replayAttemptIdFromSearch(window.location.search);
     const saved = parsePracticeSession(window.localStorage.getItem(PRACTICE_SESSION_STORAGE_KEY));
     if (saved) setStreak(saved.streak);
-    if (shouldRestorePracticeDrill(saved) && saved?.drill) {
+    if (!replayId && shouldRestorePracticeDrill(saved) && saved?.drill) {
       setDrill(saved.drill);
       setUserLine1(saved.userLine1);
       setUserLine2(saved.userLine2);

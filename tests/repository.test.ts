@@ -11,6 +11,7 @@ import {
   deleteNode,
   getAllNodes,
   getAnalyticsSummary,
+  getDrillAttemptForViewer,
   getEngineConfig,
   getNodeById,
   recordDrillAttempt,
@@ -198,5 +199,10 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     const after = getAnalyticsSummary("test-viewer");
     expect(after.progress.rolling_accuracy.length).toBeGreaterThan(0);
     expect(after.ai_summary.body).toMatch(/graded drill/);
+
+    const replay = getDrillAttemptForViewer("test-viewer", row!.id);
+    expect(replay?.roll.verb.lemma).toBe("sortir");
+    expect(replay?.prompt.expected_line1_canonical).toBe(line1);
+    expect(getDrillAttemptForViewer("other-viewer", row!.id)).toBeNull();
   });
 });

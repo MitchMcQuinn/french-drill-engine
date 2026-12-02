@@ -34,7 +34,9 @@ import {
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
+  practiceReplayHref,
   promptScrollIntoViewOptions,
+  replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
   serializePracticeSession,
   shouldRestorePracticeDrill,
@@ -449,5 +451,15 @@ describe("Next Exercise transition", () => {
     expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
     expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+
+  it("replays a logged exercise from /?replay=attemptId", () => {
+    expect(practiceReplayHref("att_abc")).toBe("/?replay=att_abc");
+    expect(replayAttemptIdFromSearch("?replay=att_abc")).toBe("att_abc");
+    expect(replayAttemptIdFromSearch("")).toBeNull();
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("replayAttemptIdFromSearch");
+    expect(src).toContain("/api/drill/replay?attemptId=");
+    expect(src).toContain('url.searchParams.delete("replay")');
   });
 });

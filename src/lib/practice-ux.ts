@@ -11,6 +11,18 @@ import {
 /** Chrome autofill overlays Practice fields unless this is set on the form and inputs. */
 export const PRACTICE_INPUT_AUTOCOMPLETE = "off" as const;
 
+export const PRACTICE_REPLAY_PARAM = "replay";
+
+export function practiceReplayHref(attemptId: string): string {
+  return `/?${PRACTICE_REPLAY_PARAM}=${encodeURIComponent(attemptId)}`;
+}
+
+export function replayAttemptIdFromSearch(search: string): string | null {
+  const raw = search.startsWith("?") ? search.slice(1) : search;
+  const id = new URLSearchParams(raw).get(PRACTICE_REPLAY_PARAM)?.trim() ?? "";
+  return id.length > 0 ? id : null;
+}
+
 /** Sentence autocapitalize feeds mobile predictive text; keep IME capitalization off. */
 export const PRACTICE_INPUT_AUTOCAPITALIZE = "none" as const;
 
@@ -249,7 +261,13 @@ function isNodeLike(value: unknown): boolean {
 export function isPersistedPracticeDrill(value: unknown): value is GeneratedDrillPayload {
   if (!value || typeof value !== "object") return false;
   const payload = value as Record<string, unknown>;
-  if (payload.llm_provider !== "gemini" && payload.llm_provider !== "fallback") return false;
+  if (
+    payload.llm_provider !== "gemini" &&
+    payload.llm_provider !== "fallback" &&
+    payload.llm_provider !== "replay"
+  ) {
+    return false;
+  }
   const prompt = payload.prompt;
   const roll = payload.roll;
   if (!prompt || typeof prompt !== "object" || !roll || typeof roll !== "object") return false;

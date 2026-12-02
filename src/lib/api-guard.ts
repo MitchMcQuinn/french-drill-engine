@@ -14,6 +14,7 @@ export type ApiRateSpec = { limit: number; windowMs: number };
 
 export const API_RATE_LIMITS = {
   drillGenerate: { limit: 20, windowMs: 60_000 },
+  drillReplay: { limit: 20, windowMs: 60_000 },
   drillGrade: { limit: 30, windowMs: 60_000 },
   autotag: { limit: 10, windowMs: 60_000 },
   coach: { limit: 10, windowMs: 60_000 },

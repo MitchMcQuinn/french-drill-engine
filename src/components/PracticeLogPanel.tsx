@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { practiceLogPageBlurb } from "@/lib/config-ux";
+import { practiceReplayHref } from "@/lib/practice-ux";
 
 interface ErrorTag {
   id: string;
@@ -80,9 +82,20 @@ export function PracticeLogPanel() {
                       {att.tense} • {att.frame} • {att.clause_form}
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono text-zinc-500">
-                    {new Date(att.created_at).toLocaleString()}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono text-zinc-500">
+                      {new Date(att.created_at).toLocaleString()}
+                    </span>
+                    <Link
+                      href={practiceReplayHref(att.id)}
+                      data-redo-exercise={att.id}
+                      aria-label="Redo this exercise"
+                      title="Redo this exercise"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </Link>
+                  </div>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-2 text-xs">

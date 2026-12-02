@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import { drillAttempts, engineConfig, nodes, nodeWeightHistory } from "./schema";
 import { SEED_NODES } from "./seed-data";
@@ -311,6 +311,28 @@ export function recordDrillAttempt(params: {
     .run();
 
   return id;
+}
+
+export function getDrillAttemptForViewer(
+  viewerId: string,
+  attemptId: string
+): { roll: RollResult; prompt: PromptRenderOutput } | null {
+  if (!viewerId || !attemptId) return null;
+  const db = getDb();
+  const row = db
+    .select()
+    .from(drillAttempts)
+    .where(and(eq(drillAttempts.id, attemptId), eq(drillAttempts.viewerId, viewerId)))
+    .get();
+  if (!row) return null;
+  try {
+    return {
+      roll: JSON.parse(row.rollJson) as RollResult,
+      prompt: JSON.parse(row.promptJson) as PromptRenderOutput,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function getAnalyticsSummary(viewerId: string) {
