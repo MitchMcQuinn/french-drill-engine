@@ -7,6 +7,7 @@ import {
   API_RATE_LIMITS,
   jsonPrivate,
   readJsonBody,
+  callerEmail,
   requireApiCaller,
   viewerDataKey,
 } from "@/lib/api-guard";
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
     const published = await publishDrillReportToGitHub({
       report,
       message: parsed.data.message,
+      reporterEmail: callerEmail(caller),
     });
     return jsonPrivate(published);
   } catch (err) {

@@ -325,7 +325,7 @@ export interface PracticePersistedGrade {
   grade: GradeOutput;
   conjugation_table?: VerbConjugationTable | null;
   weight_updates: unknown[];
-  llm_provider: "gemini" | "fallback";
+  llm_provider: "gemini" | "fallback" | "catalog";
 }
 
 export interface PracticeSessionSnapshot {
@@ -342,7 +342,7 @@ const PersistedGradeSchema = z.object({
   grade: GradeOutputSchema,
   conjugation_table: VerbConjugationTableSchema.nullable().optional(),
   weight_updates: z.array(z.unknown()).optional().default([]),
-  llm_provider: z.enum(["gemini", "fallback"]),
+  llm_provider: z.enum(["gemini", "fallback", "catalog"]),
 });
 
 function isNodeLike(value: unknown): boolean {
@@ -355,7 +355,8 @@ export function isPersistedPracticeDrill(value: unknown): value is GeneratedDril
   if (
     payload.llm_provider !== "gemini" &&
     payload.llm_provider !== "fallback" &&
-    payload.llm_provider !== "replay"
+    payload.llm_provider !== "replay" &&
+    payload.llm_provider !== "catalog"
   ) {
     return false;
   }

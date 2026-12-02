@@ -65,6 +65,7 @@ function createTables(sqlite: Database.Database) {
 
     CREATE TABLE IF NOT EXISTS node_weight_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      viewer_id TEXT NOT NULL DEFAULT '',
       node_id TEXT NOT NULL,
       dynamic_weight REAL NOT NULL,
       error_rate REAL NOT NULL,
@@ -73,6 +74,43 @@ function createTables(sqlite: Database.Database) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_weight_history_node ON node_weight_history(node_id);
+
+    CREATE TABLE IF NOT EXISTS app_users (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'user',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS shared_drills (
+      catalog_key TEXT PRIMARY KEY,
+      roll_json TEXT,
+      prompt_json TEXT,
+      conjugation_table_json TEXT,
+      approved INTEGER NOT NULL DEFAULT 0,
+      approved_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS viewer_node_stats (
+      viewer_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      dynamic_weight REAL NOT NULL DEFAULT 50,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      errors INTEGER NOT NULL DEFAULT 0,
+      last_seen TEXT,
+      PRIMARY KEY (viewer_id, node_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS usage_daily (
+      viewer_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      uncached_generates INTEGER NOT NULL DEFAULT 0,
+      grades INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (viewer_id, day)
+    );
   `);
 }
 
@@ -81,7 +119,12 @@ function migrateSchema(sqlite: Database.Database) {
   if (Array.isArray(cols) && !cols.some((c) => c.name === "viewer_id")) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
   }
+  const historyCols = sqlite.pragma("table_info(node_weight_history)") as Array<{ name: string }>;
+  if (Array.isArray(historyCols) && !historyCols.some((c) => c.name === "viewer_id")) {
+    sqlite.exec(`ALTER TABLE node_weight_history ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
+  }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_attempts_viewer ON drill_attempts(viewer_id)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_weight_history_viewer ON node_weight_history(viewer_id)`);
   sqlite.exec(`UPDATE engine_config SET mode = 'dynamic' WHERE mode != 'dynamic'`);
 }
 

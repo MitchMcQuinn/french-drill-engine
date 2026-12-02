@@ -312,7 +312,8 @@ export async function gradeDrillResponse(params: {
   prompt: PromptRenderOutput;
   userLine1: string;
   userLine2: string;
-}): Promise<{ data: GradeOutput; provider: "gemini" | "fallback" }> {
+  mechanicalOnly?: boolean;
+}): Promise<{ data: GradeOutput; provider: "gemini" | "fallback" | "catalog" }> {
   const aligned = alignDrillToClozePolarity(params.roll, params.prompt);
   const roll = aligned.roll;
   const prompt = aligned.prompt;
@@ -333,12 +334,12 @@ export async function gradeDrillResponse(params: {
       )
     );
 
-  if (!isGeminiConfigured()) {
+  if (params.mechanicalOnly || !isGeminiConfigured()) {
     return {
       data: applyGuards(
         fallbackGrade({ roll, prompt, userLine1: params.userLine1, userLine2: params.userLine2, candidateNodeIds, analysis })
       ),
-      provider: "fallback",
+      provider: params.mechanicalOnly ? "catalog" : "fallback",
     };
   }
 

@@ -7,17 +7,26 @@ process.env.DATABASE_URL = TEST_DB_PATH;
 
 import {
   applyCreditAssignment,
+  approveSharedDrill,
+  consumeDailyGrade,
+  consumeDailyUncachedGenerate,
   createNode,
+  DAILY_GRADE_LIMIT,
+  DAILY_UNCACHED_GENERATE_LIMIT,
   deleteNode,
   getAllNodes,
   getAnalyticsSummary,
+  getApprovedSharedDrill,
   getDrillAttemptForViewer,
   getDrillAttemptReportForViewer,
   getEngineConfig,
   getNodeById,
   recordDrillAttempt,
+  resolveAppRole,
   updateEngineConfig,
+  upsertAppUser,
 } from "@/db/repository";
+import { BOOTSTRAP_SUPER_ADMIN_EMAIL } from "@/lib/access";
 import { formatCanonicalSentences } from "@/lib/canonical-sentences";
 import { buildPracticeLogPreview } from "@/lib/practice-log-preview";
 import { SEED_NODES } from "@/db/seed-data";
@@ -225,5 +234,67 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(preview.error_tags[0]?.label).not.toMatch(/_/);
     expect(preview.conjugation_table?.infinitive).toBe("sortir");
     expect(preview.feedback_summary.length).toBeGreaterThan(0);
+  });
+
+  it("keeps Mitch as bootstrap super admin and stores an approved shared drill", () => {
+    expect(resolveAppRole(BOOTSTRAP_SUPER_ADMIN_EMAIL)).toBe("super_admin");
+    upsertAppUser({
+      actorRole: "super_admin",
+      email: "classmate@example.com",
+      role: "user",
+    });
+    expect(resolveAppRole("classmate@example.com")).toBe("user");
+
+    const roll = {
+      roll_id: "catalog-1",
+      mode_used: "dynamic" as const,
+      clause_form: getNodeById("clause_declarative")!,
+      tense_mood: getNodeById("tense_passe_compose")!,
+      syntactic_frame: getNodeById("frame_labile_transitive")!,
+      verb: getNodeById("verb_descendre")!,
+      locked_auxiliary: "avoir" as const,
+      locked_preposition: null,
+      complement_noun: getNodeById("noun_poubelles"),
+      determiner_mode: "definite" as const,
+      determiner_surface: "les",
+      complement_phrase: "les poubelles",
+      modifier_adverb: null,
+      modifier_adjective: null,
+      relative_or_demo_pronoun: null,
+      target_clitics: ["les"],
+      subject: getNodeById("subj_on")!,
+      active_mechanics: [],
+      stage_audits: [],
+    } as RollResult;
+    const prompt: PromptRenderOutput = {
+      target_verb_display: "descendre",
+      line1_prompt: "On ______ les poubelles.",
+      line2_instruction: "Réécrivez.",
+      context_hint: "",
+      expected_line1_canonical: "On a descendu les poubelles.",
+      expected_line2_canonical: "On les a descendues.",
+    };
+    expect(getApprovedSharedDrill(roll)).toBeNull();
+    approveSharedDrill({
+      roll,
+      prompt,
+      approvedBy: "mitchmcquinn@gmail.com",
+    });
+    expect(getApprovedSharedDrill(roll)?.prompt?.expected_line1_canonical).toBe(
+      "On a descendu les poubelles."
+    );
+  });
+
+  it("caps uncached generates and grades per UTC day", () => {
+    const viewer = "daily-limit-viewer";
+    const day = new Date("2026-12-02T12:00:00.000Z");
+    for (let i = 0; i < DAILY_UNCACHED_GENERATE_LIMIT; i += 1) {
+      expect(consumeDailyUncachedGenerate(viewer, day)).toBe(true);
+    }
+    expect(consumeDailyUncachedGenerate(viewer, day)).toBe(false);
+    for (let i = 0; i < DAILY_GRADE_LIMIT; i += 1) {
+      expect(consumeDailyGrade(`${viewer}-g`, day)).toBe(true);
+    }
+    expect(consumeDailyGrade(`${viewer}-g`, day)).toBe(false);
   });
 });

@@ -6,7 +6,9 @@ import {
   jsonPrivate,
   readJsonBody,
   requireApiCaller,
+  viewerDataKey,
 } from "@/lib/api-guard";
+import { DailyGenerateLimitError } from "@/db/repository";
 import { generateApprovedDrill } from "@/lib/llm/generate-drill";
 import { parseForceNaturalGateDenies } from "@/lib/llm/natural-french-gate";
 
@@ -43,8 +45,9 @@ export async function POST(request: Request) {
         ? {
             ...options,
             forceNaturalGateDenies: parseForceNaturalGateDenies(options.forceNaturalGateDenies),
+            viewerId: viewerDataKey(caller),
           }
-        : undefined
+        : { viewerId: viewerDataKey(caller) }
     );
 
     return jsonPrivate({
@@ -53,6 +56,12 @@ export async function POST(request: Request) {
       llm_provider: gated.payload.llm_provider,
     });
   } catch (err) {
+    if (err instanceof DailyGenerateLimitError) {
+      return jsonPrivate(
+        { error: "Daily new-exercise limit reached. Try a cached drill later, or come back tomorrow." },
+        { status: 429 }
+      );
+    }
     const message = err instanceof Error ? err.message : "Failed to generate drill.";
     return jsonPrivate({ error: message }, { status: 400 });
   }

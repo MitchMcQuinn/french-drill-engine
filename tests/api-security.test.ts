@@ -83,6 +83,7 @@ describe("API route wiring", () => {
       "drill/grade/route.ts",
       "analytics/route.ts",
       "analytics/coach/route.ts",
+      "access/route.ts",
     ];
     for (const rel of guarded) {
       const src = routeSrc(rel);
@@ -94,6 +95,13 @@ describe("API route wiring", () => {
     expect(health).not.toContain("requireApiCaller");
     expect(health).not.toContain("getEngineConfig");
     expect(health).toContain('{ status: "ok" }');
+  });
+
+  it("keeps grammar and lexicon writes on super admins", () => {
+    expect(routeSrc("config/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("nodes/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("lexicon/autotag/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("access/route.ts")).toContain('requireRole(caller, "admin")');
   });
 
   it("caps Line 1 and Line 2 length on grade", () => {
@@ -117,6 +125,7 @@ describe("API route wiring", () => {
     expect(src).toContain("getDrillAttemptReportForViewer(viewerDataKey(caller)");
     expect(src).toContain("API_MAX_REPORT_MESSAGE_CHARS");
     expect(src).toContain("API_RATE_LIMITS.drillReport");
+    expect(src).toContain("callerEmail(caller)");
     expect(src).not.toContain("identity.email");
     expect(src).not.toContain("identity.sub");
   });

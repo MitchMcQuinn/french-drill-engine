@@ -7,27 +7,50 @@ import {
   Activity,
   BookOpen,
   Layers,
+  LogIn,
+  LogOut,
   Menu,
   ScrollText,
+  Shield,
   SlidersHorizontal,
   Terminal,
   X,
 } from "lucide-react";
 import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
+import type { AppRole } from "@/lib/access";
+import { roleAtLeast } from "@/lib/access";
 
 const MENU_ITEMS = [
-  { href: "/", label: "Practice", hint: "Drills", icon: Terminal },
-  { href: "/practice-log", label: "Practice Log", hint: "Recent drills", icon: ScrollText },
-  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers },
-  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal },
-  { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen },
-  { href: "/dashboard", label: "Analytics", hint: "Progress", icon: Activity },
+  { href: "/", label: "Practice", hint: "Drills", icon: Terminal, minRole: "user" },
+  { href: "/practice-log", label: "Practice Log", hint: "Recent drills", icon: ScrollText, minRole: "user" },
+  { href: "/dashboard", label: "Analytics", hint: "Progress", icon: Activity, minRole: "user" },
+  { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin" },
+  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers, minRole: "super_admin" },
+  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "super_admin" },
+  { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "super_admin" },
 ] as const;
+
+interface AuthMe {
+  signedIn: boolean;
+  allowed: boolean;
+  googleConfigured: boolean;
+  email?: string;
+  role?: AppRole | null;
+  menu?: string[];
+}
 
 export function NavShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [auth, setAuth] = useState<AuthMe | null>(null);
   const menuId = useId();
+
+  useEffect(() => {
+    void fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data: AuthMe) => setAuth(data))
+      .catch(() => setAuth({ signedIn: false, allowed: false, googleConfigured: false }));
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -79,7 +102,10 @@ export function NavShell({ children }: { children: React.ReactNode }) {
               aria-label="App"
               className="absolute left-4 sm:left-6 top-[calc(100%-0.35rem)] z-50 w-64 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
             >
-              {MENU_ITEMS.map((item) => {
+              {MENU_ITEMS.filter((item) => {
+                if (!auth?.allowed || !auth.role) return item.minRole === "user";
+                return roleAtLeast(auth.role, item.minRole);
+              }).map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href;
                 return (
@@ -101,6 +127,24 @@ export function NavShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+              {auth?.googleConfigured && !auth.signedIn ? (
+                <a
+                  href="/signin"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-zinc-300 hover:text-white hover:bg-zinc-900"
+                >
+                  <LogIn className="h-4 w-4 shrink-0" />
+                  <span className="flex-1 text-sm font-medium">Sign in</span>
+                </a>
+              ) : null}
+              {auth?.signedIn && auth.googleConfigured ? (
+                <a
+                  href="/api/auth/logout"
+                  className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-zinc-300 hover:text-white hover:bg-zinc-900"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span className="flex-1 text-sm font-medium">Sign out</span>
+                </a>
+              ) : null}
             </nav>
           )}
         </div>

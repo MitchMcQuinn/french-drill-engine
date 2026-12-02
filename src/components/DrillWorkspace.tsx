@@ -95,7 +95,7 @@ interface GradeResponse {
   grade: GradeOutput;
   conjugation_table?: VerbConjugationTable | null;
   weight_updates: WeightUpdate[];
-  llm_provider: "gemini" | "fallback";
+  llm_provider: "gemini" | "fallback" | "catalog";
 }
 
 export function DrillWorkspace() {

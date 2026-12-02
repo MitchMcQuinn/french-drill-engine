@@ -6,6 +6,7 @@ import {
   jsonPrivate,
   readJsonBody,
   requireApiCaller,
+  requireRole,
 } from "@/lib/api-guard";
 import { autoTagVocabulary } from "@/lib/llm/auto-tagger";
 
@@ -19,6 +20,8 @@ const AutoTagRequestSchema = z.object({
 export async function POST(request: Request) {
   const caller = await requireApiCaller(request, "lexicon-autotag", API_RATE_LIMITS.autotag);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   try {
     const body = await readJsonBody(request, API_MAX_BODY_BYTES);

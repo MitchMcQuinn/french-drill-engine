@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireIdentity, type VerifiedIdentity } from "../../cursor/identity";
+import { requireIdentity, type PersonIdentity, type VerifiedIdentity } from "../../cursor/identity";
+import { roleAtLeast, type AppRole } from "@/lib/access";
+import { resolveAppRole } from "@/db/repository";
+import {
+  ENCORE_SESSION_COOKIE,
+  isGoogleAuthConfigured,
+  parseCookieHeader,
+  readGoogleSession,
+  type GoogleSession,
+} from "@/lib/google-session";
 
 export const API_MAX_BODY_BYTES = 24 * 1024;
 export const API_MAX_LINE_CHARS = 400;
@@ -26,6 +35,8 @@ export const API_RATE_LIMITS = {
   nodesRead: { limit: 60, windowMs: 60_000 },
   analyticsRead: { limit: 60, windowMs: 60_000 },
   drillReport: { limit: 8, windowMs: 60_000 },
+  accessRead: { limit: 60, windowMs: 60_000 },
+  accessWrite: { limit: 20, windowMs: 60_000 },
 } as const;
 
 const buckets = new Map<string, number[]>();
@@ -37,9 +48,53 @@ export function jsonPrivate(data: unknown, init?: { status?: number }) {
   });
 }
 
+export type ApiCaller = VerifiedIdentity & { role: AppRole };
+
 /** Keep preview traffic out of production rows. Never parse `sub`. */
 export function viewerDataKey(identity: VerifiedIdentity): string {
   return `${identity.stage}:${identity.sub}`;
+}
+
+export function callerEmail(caller: ApiCaller): string {
+  return caller.email.trim().toLowerCase();
+}
+
+function googlePersonIdentity(session: GoogleSession): PersonIdentity {
+  return {
+    verified: true,
+    simulated: false,
+    token: "",
+    sub: `google:${session.email}`,
+    email: session.email,
+    emailVerified: true,
+    name: session.name,
+    idp: { provider: "cursor", sub: `google:${session.email}` },
+    stage: "production",
+    expiresAt: new Date(session.exp * 1000),
+    claims: {},
+    kind: "person",
+    userId: 0,
+    appVisibility: "private",
+  };
+}
+
+export async function resolveRequestIdentity(
+  request: Request
+): Promise<VerifiedIdentity | Response> {
+  if (isGoogleAuthConfigured()) {
+    const token = parseCookieHeader(request.headers.get("cookie"), ENCORE_SESSION_COOKIE);
+    const session = readGoogleSession(token);
+    if (session) return googlePersonIdentity(session);
+    if (process.env.NODE_ENV === "production") {
+      return jsonPrivate({ error: "Sign in with Google to continue." }, { status: 401 });
+    }
+  }
+  return requireIdentity(request);
+}
+
+export function requireRole(caller: ApiCaller, minimum: AppRole): Response | null {
+  if (roleAtLeast(caller.role, minimum)) return null;
+  return jsonPrivate({ error: "Forbidden" }, { status: 403 });
 }
 
 export function consumeRateLimit(
@@ -75,15 +130,25 @@ export async function requireApiCaller(
   request: Request,
   route: string,
   spec: ApiRateSpec
-): Promise<VerifiedIdentity | Response> {
-  const identity = await requireIdentity(request);
+): Promise<ApiCaller | Response> {
+  const identity = await resolveRequestIdentity(request);
   if (identity instanceof Response) {
     return withPrivateCache(identity);
   }
+
+  const resolved = identity.email ? resolveAppRole(identity.email) : null;
+  if (isGoogleAuthConfigured() && !resolved) {
+    return jsonPrivate(
+      { error: "This Google account is not on the allow list." },
+      { status: 403 }
+    );
+  }
+  const role: AppRole = resolved ?? "super_admin";
+
   if (!consumeRateLimit(`${viewerDataKey(identity)}:${route}`, spec)) {
     return jsonPrivate({ error: "Too many requests" }, { status: 429 });
   }
-  return identity;
+  return { ...identity, role };
 }
 
 export async function readJsonBody(

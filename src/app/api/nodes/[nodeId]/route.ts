@@ -9,6 +9,7 @@ import {
   metadataFitsCap,
   readJsonBody,
   requireApiCaller,
+  requireRole,
 } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export async function PATCH(
 ) {
   const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   try {
     const { nodeId } = await context.params;
@@ -64,6 +67,8 @@ export async function DELETE(
 ) {
   const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   const { nodeId } = await context.params;
   if (!nodeId || nodeId.length > API_MAX_ID_CHARS) {

@@ -9,6 +9,7 @@ import {
   metadataFitsCap,
   readJsonBody,
   requireApiCaller,
+  requireRole,
 } from "@/lib/api-guard";
 import { NODE_CATEGORIES, type NodeCategory } from "@/lib/types";
 
@@ -30,6 +31,8 @@ const CreateNodeSchema = z.object({
 export async function GET(request: Request) {
   const caller = await requireApiCaller(request, "nodes-read", API_RATE_LIMITS.nodesRead);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const categoryParam = searchParams.get("category");
@@ -46,6 +49,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   try {
     const body = await readJsonBody(request, API_MAX_BODY_BYTES);

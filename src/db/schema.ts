@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, primaryKey } from "drizzle-orm/sqlite-core";
 
 export const nodes = sqliteTable("nodes", {
   nodeId: text("node_id").primaryKey(),
@@ -42,9 +42,53 @@ export const drillAttempts = sqliteTable("drill_attempts", {
 
 export const nodeWeightHistory = sqliteTable("node_weight_history", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  viewerId: text("viewer_id").notNull().default(""),
   nodeId: text("node_id").notNull(),
   dynamicWeight: real("dynamic_weight").notNull(),
   errorRate: real("error_rate").notNull(),
   eventType: text("event_type").notNull(), // "error" | "mastered" | "manual"
   createdAt: text("created_at").notNull(),
 });
+
+export const appUsers = sqliteTable("app_users", {
+  email: text("email").primaryKey(),
+  name: text("name").notNull().default(""),
+  role: text("role").notNull().default("user"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const sharedDrills = sqliteTable("shared_drills", {
+  catalogKey: text("catalog_key").primaryKey(),
+  rollJson: text("roll_json"),
+  promptJson: text("prompt_json"),
+  conjugationTableJson: text("conjugation_table_json"),
+  approved: integer("approved", { mode: "boolean" }).notNull().default(false),
+  approvedBy: text("approved_by"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const viewerNodeStats = sqliteTable(
+  "viewer_node_stats",
+  {
+    viewerId: text("viewer_id").notNull(),
+    nodeId: text("node_id").notNull(),
+    dynamicWeight: real("dynamic_weight").notNull().default(50),
+    attempts: integer("attempts").notNull().default(0),
+    errors: integer("errors").notNull().default(0),
+    lastSeen: text("last_seen"),
+  },
+  (table) => [primaryKey({ columns: [table.viewerId, table.nodeId] })]
+);
+
+export const usageDaily = sqliteTable(
+  "usage_daily",
+  {
+    viewerId: text("viewer_id").notNull(),
+    day: text("day").notNull(),
+    uncachedGenerates: integer("uncached_generates").notNull().default(0),
+    grades: integer("grades").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.viewerId, table.day] })]
+);

@@ -1,7 +1,27 @@
 import crypto from "crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
-import { drillAttempts, engineConfig, nodes, nodeWeightHistory } from "./schema";
+import {
+  appUsers,
+  drillAttempts,
+  engineConfig,
+  nodes,
+  nodeWeightHistory,
+  sharedDrills,
+  usageDaily,
+  viewerNodeStats,
+} from "./schema";
+import {
+  BOOTSTRAP_SUPER_ADMIN_EMAIL,
+  canAssignRole,
+  canManageUser,
+  isAppRole,
+  isBootstrapSuperAdmin,
+  normalizeEmail,
+  type AppRole,
+} from "@/lib/access";
+import { sharedDrillCatalogKey, type SharedDrillRecord } from "@/lib/shared-catalog";
+import type { VerbConjugationTable } from "@/lib/types";
 import { SEED_NODES } from "./seed-data";
 import {
   buildAnalyticsProgress,
@@ -56,6 +76,55 @@ export function getAllNodes(category?: NodeCategory): NodeRecord[] {
     ? db.select().from(nodes).where(eq(nodes.category, category)).all()
     : db.select().from(nodes).all();
   return rows.map(rowToNodeRecord);
+}
+
+function loadViewerStatsMap(viewerId: string): Map<
+  string,
+  { dynamicWeight: number; attempts: number; errors: number; lastSeen: string | null }
+> {
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(viewerNodeStats)
+    .where(eq(viewerNodeStats.viewerId, viewerId))
+    .all();
+  return new Map(
+    rows.map((row) => [
+      row.nodeId,
+      {
+        dynamicWeight: row.dynamicWeight,
+        attempts: row.attempts,
+        errors: row.errors,
+        lastSeen: row.lastSeen ?? null,
+      },
+    ])
+  );
+}
+
+/** Global enabled/static config with this viewer's adaptive weights. */
+export function getAllNodesForViewer(viewerId: string, category?: NodeCategory): NodeRecord[] {
+  const base = getAllNodes(category);
+  if (!viewerId) return base;
+  const stats = loadViewerStatsMap(viewerId);
+  return base.map((node) => {
+    const row = stats.get(node.node_id);
+    if (!row) {
+      return {
+        ...node,
+        config: { ...node.config, dynamic_weight: node.config.static_weight },
+        stats: { attempts: 0, errors: 0, last_seen: null },
+      };
+    }
+    return {
+      ...node,
+      config: { ...node.config, dynamic_weight: row.dynamicWeight },
+      stats: {
+        attempts: row.attempts,
+        errors: row.errors,
+        last_seen: row.lastSeen,
+      },
+    };
+  });
 }
 
 export function getNodeById(nodeId: string): NodeRecord | null {
@@ -217,6 +286,7 @@ export function applyCreditAssignment(params: {
   errorNodes: string[];
   masteredNodes: string[];
   decayAlpha: number;
+  viewerId?: string;
 }): Array<{ node_id: string; lemma: string; before: number; after: number; outcome: "error" | "mastered" }> {
   const db = getDb();
   const now = new Date().toISOString();
@@ -231,32 +301,72 @@ export function applyCreditAssignment(params: {
   const errorSet = new Set(params.errorNodes);
   const masteredSet = new Set(params.masteredNodes.filter((id) => !errorSet.has(id)));
 
+  const viewerStats = params.viewerId ? loadViewerStatsMap(params.viewerId) : null;
+
   const processNode = (nodeId: string, hadError: boolean) => {
     const node = getNodeById(nodeId);
     if (!node) return;
 
-    const nextAttempts = node.stats.attempts + 1;
-    const nextErrors = node.stats.errors + (hadError ? 1 : 0);
+    const current = params.viewerId
+      ? viewerStats?.get(nodeId)
+      : {
+          dynamicWeight: node.config.dynamic_weight,
+          attempts: node.stats.attempts,
+          errors: node.stats.errors,
+          lastSeen: node.stats.last_seen,
+        };
+    const beforeWeight = current?.dynamicWeight ?? node.config.static_weight;
+    const nextAttempts = (current?.attempts ?? 0) + 1;
+    const nextErrors = (current?.errors ?? 0) + (hadError ? 1 : 0);
     const nextDynamic = computeNextDynamicWeight({
-      currentDynamicWeight: node.config.dynamic_weight,
+      currentDynamicWeight: beforeWeight,
       attempts: nextAttempts,
       errors: nextErrors,
       hadError,
       alpha: params.decayAlpha,
     });
 
-    db.update(nodes)
-      .set({
+    if (params.viewerId) {
+      db.insert(viewerNodeStats)
+        .values({
+          viewerId: params.viewerId,
+          nodeId,
+          dynamicWeight: nextDynamic,
+          attempts: nextAttempts,
+          errors: nextErrors,
+          lastSeen: now,
+        })
+        .onConflictDoUpdate({
+          target: [viewerNodeStats.viewerId, viewerNodeStats.nodeId],
+          set: {
+            dynamicWeight: nextDynamic,
+            attempts: nextAttempts,
+            errors: nextErrors,
+            lastSeen: now,
+          },
+        })
+        .run();
+      viewerStats?.set(nodeId, {
+        dynamicWeight: nextDynamic,
         attempts: nextAttempts,
         errors: nextErrors,
-        dynamicWeight: nextDynamic,
         lastSeen: now,
-      })
-      .where(eq(nodes.nodeId, nodeId))
-      .run();
+      });
+    } else {
+      db.update(nodes)
+        .set({
+          attempts: node.stats.attempts + 1,
+          errors: node.stats.errors + (hadError ? 1 : 0),
+          dynamicWeight: nextDynamic,
+          lastSeen: now,
+        })
+        .where(eq(nodes.nodeId, nodeId))
+        .run();
+    }
 
     db.insert(nodeWeightHistory)
       .values({
+        viewerId: params.viewerId ?? "",
         nodeId,
         dynamicWeight: nextDynamic,
         errorRate: nextAttempts > 0 ? nextErrors / nextAttempts : 0,
@@ -268,7 +378,7 @@ export function applyCreditAssignment(params: {
     changes.push({
       node_id: nodeId,
       lemma: node.lemma,
-      before: Number(node.config.dynamic_weight.toFixed(1)),
+      before: Number((params.viewerId ? beforeWeight : node.config.dynamic_weight).toFixed(1)),
       after: Number(nextDynamic.toFixed(1)),
       outcome: hadError ? "error" : "mastered",
     });
@@ -367,7 +477,7 @@ export function getDrillAttemptReportForViewer(
 
 export function getAnalyticsSummary(viewerId: string) {
   const db = getDb();
-  const allNodes = getAllNodes();
+  const allNodes = viewerId ? getAllNodesForViewer(viewerId) : getAllNodes();
   const attempts = viewerId
     ? db
         .select()
@@ -377,12 +487,15 @@ export function getAnalyticsSummary(viewerId: string) {
         .all()
     : [];
 
-  const history = db
-    .select()
-    .from(nodeWeightHistory)
-    .orderBy(desc(nodeWeightHistory.id))
-    .limit(200)
-    .all();
+  const history = viewerId
+    ? db
+        .select()
+        .from(nodeWeightHistory)
+        .where(eq(nodeWeightHistory.viewerId, viewerId))
+        .orderBy(desc(nodeWeightHistory.id))
+        .limit(200)
+        .all()
+    : [];
 
   const totalAttempts = attempts.length;
   const totalCorrect = attempts.filter((a) => a.isCorrect).length;
@@ -490,4 +603,280 @@ export function getAnalyticsSummary(viewerId: string) {
     ai_summary,
     ai_summary_source: "heuristic" as const,
   };
+}
+
+function ensureBootstrapSuperAdmin(): void {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const existing = db
+    .select()
+    .from(appUsers)
+    .where(eq(appUsers.email, BOOTSTRAP_SUPER_ADMIN_EMAIL))
+    .get();
+  if (existing) {
+    if (existing.role !== "super_admin") {
+      db.update(appUsers)
+        .set({ role: "super_admin", updatedAt: now })
+        .where(eq(appUsers.email, BOOTSTRAP_SUPER_ADMIN_EMAIL))
+        .run();
+    }
+    return;
+  }
+  db.insert(appUsers)
+    .values({
+      email: BOOTSTRAP_SUPER_ADMIN_EMAIL,
+      name: "Mitch",
+      role: "super_admin",
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
+export function resolveAppRole(email: string): AppRole | null {
+  ensureBootstrapSuperAdmin();
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  if (isBootstrapSuperAdmin(normalized)) return "super_admin";
+  const row = getDb().select().from(appUsers).where(eq(appUsers.email, normalized)).get();
+  if (!row || !isAppRole(row.role)) return null;
+  return row.role;
+}
+
+export function listAppUsers(): Array<{ email: string; name: string; role: AppRole; createdAt: string }> {
+  ensureBootstrapSuperAdmin();
+  return getDb()
+    .select()
+    .from(appUsers)
+    .all()
+    .map((row) => ({
+      email: row.email,
+      name: row.name,
+      role: isAppRole(row.role) ? row.role : "user",
+      createdAt: row.createdAt,
+    }))
+    .sort((a, b) => a.email.localeCompare(b.email));
+}
+
+export function upsertAppUser(params: {
+  actorRole: AppRole;
+  email: string;
+  name?: string;
+  role: AppRole;
+}): { email: string; name: string; role: AppRole } {
+  ensureBootstrapSuperAdmin();
+  const email = normalizeEmail(params.email);
+  if (!email || !email.includes("@")) {
+    throw new Error("Enter a valid email.");
+  }
+  if (!canAssignRole(params.actorRole, params.role)) {
+    throw new Error("You cannot assign that role.");
+  }
+  const existing = getDb().select().from(appUsers).where(eq(appUsers.email, email)).get();
+  const currentRole: AppRole = existing && isAppRole(existing.role) ? existing.role : "user";
+  if (existing && !canManageUser(params.actorRole, email, currentRole)) {
+    throw new Error("You cannot change that account.");
+  }
+  if (isBootstrapSuperAdmin(email) && params.role !== "super_admin") {
+    throw new Error("The bootstrap super admin cannot be changed.");
+  }
+  const now = new Date().toISOString();
+  const name = params.name?.trim() || existing?.name || email;
+  if (existing) {
+    getDb()
+      .update(appUsers)
+      .set({ role: params.role, name, updatedAt: now })
+      .where(eq(appUsers.email, email))
+      .run();
+  } else {
+    getDb()
+      .insert(appUsers)
+      .values({
+        email,
+        name,
+        role: params.role,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+  }
+  return { email, name, role: params.role };
+}
+
+export function removeAppUser(params: { actorRole: AppRole; email: string }): boolean {
+  ensureBootstrapSuperAdmin();
+  const email = normalizeEmail(params.email);
+  const existing = getDb().select().from(appUsers).where(eq(appUsers.email, email)).get();
+  if (!existing) return false;
+  const currentRole: AppRole = isAppRole(existing.role) ? existing.role : "user";
+  if (!canManageUser(params.actorRole, email, currentRole)) {
+    throw new Error("You cannot remove that account.");
+  }
+  getDb().delete(appUsers).where(eq(appUsers.email, email)).run();
+  return true;
+}
+
+export function getSharedDrill(catalogKey: string): SharedDrillRecord | null {
+  const row = getDb().select().from(sharedDrills).where(eq(sharedDrills.catalogKey, catalogKey)).get();
+  if (!row) return null;
+  let roll: RollResult | null = null;
+  let prompt: PromptRenderOutput | null = null;
+  let conjugationTable: VerbConjugationTable | null = null;
+  try {
+    if (row.rollJson) roll = JSON.parse(row.rollJson) as RollResult;
+  } catch {
+    roll = null;
+  }
+  try {
+    if (row.promptJson) prompt = JSON.parse(row.promptJson) as PromptRenderOutput;
+  } catch {
+    prompt = null;
+  }
+  try {
+    if (row.conjugationTableJson) {
+      conjugationTable = JSON.parse(row.conjugationTableJson) as VerbConjugationTable;
+    }
+  } catch {
+    conjugationTable = null;
+  }
+  return {
+    catalogKey: row.catalogKey,
+    roll,
+    prompt,
+    conjugationTable,
+    approved: Boolean(row.approved),
+  };
+}
+
+export function getApprovedSharedDrill(roll: RollResult): SharedDrillRecord | null {
+  const entry = getSharedDrill(sharedDrillCatalogKey(roll));
+  if (!entry?.approved || !entry.roll || !entry.prompt) return null;
+  return entry;
+}
+
+export function saveSharedDrillConjugationTable(
+  roll: RollResult,
+  table: VerbConjugationTable
+): void {
+  const db = getDb();
+  const catalogKey = sharedDrillCatalogKey(roll);
+  const now = new Date().toISOString();
+  const existing = db.select().from(sharedDrills).where(eq(sharedDrills.catalogKey, catalogKey)).get();
+  if (existing) {
+    db.update(sharedDrills)
+      .set({ conjugationTableJson: JSON.stringify(table), updatedAt: now })
+      .where(eq(sharedDrills.catalogKey, catalogKey))
+      .run();
+    return;
+  }
+  db.insert(sharedDrills)
+    .values({
+      catalogKey,
+      conjugationTableJson: JSON.stringify(table),
+      approved: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .run();
+}
+
+export function approveSharedDrill(params: {
+  roll: RollResult;
+  prompt: PromptRenderOutput;
+  conjugationTable?: VerbConjugationTable | null;
+  approvedBy: string;
+}): void {
+  const db = getDb();
+  const catalogKey = sharedDrillCatalogKey(params.roll);
+  const now = new Date().toISOString();
+  const existing = db.select().from(sharedDrills).where(eq(sharedDrills.catalogKey, catalogKey)).get();
+  const tableJson =
+    params.conjugationTable != null
+      ? JSON.stringify(params.conjugationTable)
+      : existing?.conjugationTableJson ?? null;
+  if (existing) {
+    db.update(sharedDrills)
+      .set({
+        rollJson: JSON.stringify(params.roll),
+        promptJson: JSON.stringify(params.prompt),
+        conjugationTableJson: tableJson,
+        approved: true,
+        approvedBy: params.approvedBy,
+        updatedAt: now,
+      })
+      .where(eq(sharedDrills.catalogKey, catalogKey))
+      .run();
+    return;
+  }
+  db.insert(sharedDrills)
+    .values({
+      catalogKey,
+      rollJson: JSON.stringify(params.roll),
+      promptJson: JSON.stringify(params.prompt),
+      conjugationTableJson: tableJson,
+      approved: true,
+      approvedBy: params.approvedBy,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .run();
+}
+
+export const DAILY_UNCACHED_GENERATE_LIMIT = 40;
+export const DAILY_GRADE_LIMIT = 120;
+
+function utcDay(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+function loadUsageRow(viewerId: string, day: string) {
+  return getDb()
+    .select()
+    .from(usageDaily)
+    .where(and(eq(usageDaily.viewerId, viewerId), eq(usageDaily.day, day)))
+    .get();
+}
+
+export function consumeDailyUncachedGenerate(viewerId: string, now = new Date()): boolean {
+  const db = getDb();
+  const day = utcDay(now);
+  const row = loadUsageRow(viewerId, day);
+  if ((row?.uncachedGenerates ?? 0) >= DAILY_UNCACHED_GENERATE_LIMIT) return false;
+  if (row) {
+    db.update(usageDaily)
+      .set({ uncachedGenerates: row.uncachedGenerates + 1 })
+      .where(and(eq(usageDaily.viewerId, viewerId), eq(usageDaily.day, day)))
+      .run();
+    return true;
+  }
+  db.insert(usageDaily)
+    .values({ viewerId, day, uncachedGenerates: 1, grades: 0 })
+    .run();
+  return true;
+}
+
+export function consumeDailyGrade(viewerId: string, now = new Date()): boolean {
+  const db = getDb();
+  const day = utcDay(now);
+  const row = loadUsageRow(viewerId, day);
+  if ((row?.grades ?? 0) >= DAILY_GRADE_LIMIT) return false;
+  if (row) {
+    db.update(usageDaily)
+      .set({ grades: row.grades + 1 })
+      .where(and(eq(usageDaily.viewerId, viewerId), eq(usageDaily.day, day)))
+      .run();
+    return true;
+  }
+  db.insert(usageDaily)
+    .values({ viewerId, day, uncachedGenerates: 0, grades: 1 })
+    .run();
+  return true;
+}
+
+export class DailyGenerateLimitError extends Error {
+  constructor() {
+    super("Daily uncached generation limit reached");
+    this.name = "DailyGenerateLimitError";
+  }
 }

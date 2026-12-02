@@ -10,6 +10,7 @@ import {
   jsonPrivate,
   readJsonBody,
   requireApiCaller,
+  requireRole,
 } from "@/lib/api-guard";
 import { GUARDRAIL_RANGES } from "@/lib/config-ux";
 import { getGeminiModelName, isGeminiConfigured } from "@/lib/llm/client";
@@ -46,6 +47,8 @@ function llmPayload() {
 export async function GET(request: Request) {
   const caller = await requireApiCaller(request, "config-read", API_RATE_LIMITS.configRead);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
   return jsonPrivate({
     config: getEngineConfig(),
     llm: llmPayload(),
@@ -55,6 +58,8 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const caller = await requireApiCaller(request, "config-write", API_RATE_LIMITS.configWrite);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   try {
     const body = await readJsonBody(request, API_MAX_BODY_BYTES);

@@ -71,6 +71,13 @@ describe("drill report GitHub payload", () => {
     expect(body).not.toMatch(/viewer|email|user:dev|@/i);
   });
 
+  it("attaches the reporter Google email when provided", () => {
+    const body = drillReportBody(sampleReport(), "Broken cloze.", {
+      reporterEmail: "ada@example.com",
+    });
+    expect(body).toContain("ada@example.com");
+  });
+
   it("builds a prefilled GitHub new-issue URL when no write token is set", async () => {
     delete process.env.GITHUB_TOKEN;
     delete process.env.DRILL_REPORT_GITHUB_TOKEN;
