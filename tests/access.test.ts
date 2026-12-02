@@ -58,6 +58,7 @@ describe("unsigned visitor gate", () => {
       expect(shouldRedirectUnsignedToSignIn("/practice-log")).toBe(true);
       expect(shouldRedirectUnsignedToSignIn("/signin")).toBe(false);
       expect(shouldRedirectUnsignedToSignIn("/pending")).toBe(false);
+      expect(isAuthPublicPath("/pending")).toBe(true);
       expect(shouldRedirectUnsignedToSignIn("/api/health")).toBe(false);
       expect(shouldRedirectUnsignedToSignIn("/api/auth/google")).toBe(false);
       expect(shouldRedirectUnsignedToSignIn("/api/drill/generate")).toBe(false);

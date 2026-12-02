@@ -1,4 +1,4 @@
-import { resolveAppRole } from "@/db/repository";
+import { getAccessRequest, resolveAppRole } from "@/db/repository";
 import { menuHrefsForRole } from "@/lib/access";
 import { jsonPrivate, resolveRequestIdentity } from "@/lib/api-guard";
 import { isGoogleAuthConfigured } from "@/lib/google-session";
@@ -28,5 +28,6 @@ export async function GET(request: Request) {
     name: identity.name,
     role: allowed ? effectiveRole : null,
     menu: allowed ? menuHrefsForRole(effectiveRole) : [],
+    accessRequest: identity.email ? getAccessRequest(identity.email) : null,
   });
 }

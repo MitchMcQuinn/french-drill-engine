@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listAppUsers, removeAppUser, upsertAppUser } from "@/db/repository";
+import { listAccessRequests, listAppUsers, removeAppUser, upsertAppUser } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
   API_MAX_LEMMA_CHARS,
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   if (caller instanceof Response) return caller;
   const forbidden = requireRole(caller, "admin");
   if (forbidden) return forbidden;
-  return jsonPrivate({ users: listAppUsers() });
+  return jsonPrivate({ users: listAppUsers(), requests: listAccessRequests() });
 }
 
 export async function POST(request: Request) {

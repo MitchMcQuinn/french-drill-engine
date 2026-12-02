@@ -58,6 +58,15 @@ export const appUsers = sqliteTable("app_users", {
   updatedAt: text("updated_at").notNull(),
 });
 
+export const accessRequests = sqliteTable("access_requests", {
+  email: text("email").primaryKey(),
+  name: text("name").notNull(),
+  status: text("status").notNull().default("pending"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  reviewedBy: text("reviewed_by"),
+});
+
 export const sharedDrills = sqliteTable("shared_drills", {
   catalogKey: text("catalog_key").primaryKey(),
   rollJson: text("roll_json"),

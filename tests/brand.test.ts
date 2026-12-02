@@ -9,6 +9,7 @@ import {
 } from "@/lib/brand";
 
 const NAV = path.resolve(process.cwd(), "src/components/NavShell.tsx");
+const WORDMARK = path.resolve(process.cwd(), "src/components/AppWordmark.tsx");
 const LAYOUT = path.resolve(process.cwd(), "src/app/layout.tsx");
 const BRAND = path.resolve(process.cwd(), "src/lib/brand.ts");
 const FONTS = path.resolve(process.cwd(), "src/lib/fonts.ts");
@@ -27,6 +28,7 @@ describe("Encore branding and hamburger nav", () => {
   it("sets Encore in Silkscreen with no square mark", () => {
     const brand = fs.readFileSync(BRAND, "utf8");
     const nav = fs.readFileSync(NAV, "utf8");
+    const wordmark = fs.readFileSync(WORDMARK, "utf8");
     const layout = fs.readFileSync(LAYOUT, "utf8");
     const fonts = fs.readFileSync(FONTS, "utf8");
     const css = fs.readFileSync(GLOBALS, "utf8");
@@ -34,8 +36,12 @@ describe("Encore branding and hamburger nav", () => {
     expect(fonts).toContain("Silkscreen-Bold.ttf");
     expect(layout).toContain("silkscreen.variable");
     expect(css).toContain("--font-silkscreen");
-    expect(nav).toContain("data-app-wordmark");
-    expect(nav).toContain("font-wordmark");
+    expect(wordmark).toContain("data-app-wordmark");
+    expect(wordmark).toContain("font-wordmark");
+    expect(wordmark).toContain("text-yellow-400");
+    expect(wordmark).toContain("APP_NAME.slice(0, 2)");
+    expect(wordmark).toContain("APP_NAME.slice(2)");
+    expect(nav).toContain("AppWordmark");
     expect(nav).not.toContain("EncoreMark");
     expect(nav).not.toContain("data-encore-mark");
     expect(brand).not.toMatch(/APP_MARK/);
@@ -57,7 +63,7 @@ describe("Encore branding and hamburger nav", () => {
   it("puts Practice Log, Grammar, Guardrails, Lexicon, and Analytics behind a left hamburger", () => {
     const src = fs.readFileSync(NAV, "utf8");
     const toggleAt = src.indexOf("data-app-menu-toggle");
-    const wordmarkAt = src.indexOf("data-app-wordmark");
+    const wordmarkAt = src.lastIndexOf("AppWordmark");
     expect(toggleAt).toBeGreaterThan(-1);
     expect(wordmarkAt).toBeGreaterThan(toggleAt);
     expect(src).toContain("data-app-menu");
@@ -76,8 +82,15 @@ describe("Encore branding and hamburger nav", () => {
     expect(src).not.toContain("right-4 sm:right-6");
     expect(src).not.toContain("grid-cols-4");
     expect(src).not.toContain("hidden md:flex");
-    expect(src).toContain("APP_NAME");
+    expect(src).toContain("APP_TAGLINE");
     expect(src).not.toContain("French Drill Engine");
+  });
+
+  it("hides the top bar on the sign-in and request-access pages", () => {
+    const src = fs.readFileSync(NAV, "utf8");
+    expect(src).toContain('pathname === "/signin"');
+    expect(src).toContain('pathname === "/pending"');
+    expect(src).toContain("hideChrome");
   });
 
   it("dims the page with an overlay outside the header so outside clicks close the menu", () => {

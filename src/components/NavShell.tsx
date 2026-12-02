@@ -16,9 +16,10 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
+import { APP_TAGLINE } from "@/lib/brand";
 import type { AppRole } from "@/lib/access";
 import { roleAtLeast } from "@/lib/access";
+import { AppWordmark } from "@/components/AppWordmark";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal, minRole: "user" },
@@ -68,6 +69,8 @@ export function NavShell({ children }: { children: React.ReactNode }) {
     setMenuOpen(false);
   }, [pathname]);
 
+  const hideChrome = pathname === "/signin" || pathname === "/pending";
+
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -76,6 +79,14 @@ export function NavShell({ children }: { children: React.ReactNode }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [menuOpen]);
+
+  if (hideChrome) {
+    return (
+      <div className="min-h-screen flex flex-col bg-black text-white">
+        <main className="relative z-0 flex-1">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-black text-white">
@@ -95,12 +106,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
             </button>
 
             <Link href="/" className="flex flex-col justify-center gap-0.5 shrink-0 group">
-              <span
-                data-app-wordmark
-                className="font-wordmark text-[1.45rem] sm:text-[1.7rem] leading-none text-white group-hover:text-zinc-200 transition-colors"
-              >
-                {APP_NAME}
-              </span>
+              <AppWordmark className="text-[1.45rem] sm:text-[1.7rem]" />
               <span className="text-[11px] text-zinc-500 hidden sm:block leading-none">
                 {APP_TAGLINE}
               </span>

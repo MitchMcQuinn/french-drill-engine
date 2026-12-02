@@ -23,6 +23,8 @@ import {
   getNodeById,
   recordDrillAttempt,
   resolveAppRole,
+  reviewAccessRequest,
+  submitAccessRequest,
   updateEngineConfig,
   upsertAppUser,
 } from "@/db/repository";
@@ -296,5 +298,21 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
       expect(consumeDailyGrade(`${viewer}-g`, day)).toBe(true);
     }
     expect(consumeDailyGrade(`${viewer}-g`, day)).toBe(false);
+  });
+
+  it("lets a classmate request access and an admin approve them onto the allow list", () => {
+    const email = "new-classmate@example.com";
+    const request = submitAccessRequest({ email, name: "Ada" });
+    expect(request.status).toBe("pending");
+    expect(resolveAppRole(email)).toBeNull();
+
+    const approved = reviewAccessRequest({
+      actorRole: "admin",
+      actorEmail: "admin@example.com",
+      email,
+      action: "approve",
+    });
+    expect(approved.status).toBe("approved");
+    expect(resolveAppRole(email)).toBe("user");
   });
 });

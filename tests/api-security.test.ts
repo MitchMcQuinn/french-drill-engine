@@ -104,6 +104,13 @@ describe("API route wiring", () => {
     expect(health).toContain('{ status: "ok" }');
   });
 
+  it("lets unsigned-in Google users file an access request", () => {
+    const src = routeSrc("access/request/route.ts");
+    expect(src).toContain("requireSessionCaller");
+    expect(src).not.toContain("requireApiCaller");
+    expect(routeSrc("access/review/route.ts")).toContain('requireRole(caller, "admin")');
+  });
+
   it("keeps grammar and lexicon writes on super admins", () => {
     expect(routeSrc("config/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("nodes/route.ts")).toContain('requireRole(caller, "super_admin")');

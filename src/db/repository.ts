@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import {
+  accessRequests,
   appUsers,
   drillAttempts,
   engineConfig,
@@ -715,6 +716,132 @@ export function removeAppUser(params: { actorRole: AppRole; email: string }): bo
   }
   getDb().delete(appUsers).where(eq(appUsers.email, email)).run();
   return true;
+}
+
+export const ACCESS_REQUEST_STATUSES = ["pending", "approved", "denied"] as const;
+export type AccessRequestStatus = (typeof ACCESS_REQUEST_STATUSES)[number];
+
+export type AccessRequestRecord = {
+  email: string;
+  name: string;
+  status: AccessRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+  reviewedBy: string | null;
+};
+
+function rowToAccessRequest(row: typeof accessRequests.$inferSelect): AccessRequestRecord {
+  const status = ACCESS_REQUEST_STATUSES.includes(row.status as AccessRequestStatus)
+    ? (row.status as AccessRequestStatus)
+    : "pending";
+  return {
+    email: row.email,
+    name: row.name,
+    status,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    reviewedBy: row.reviewedBy ?? null,
+  };
+}
+
+export function getAccessRequest(email: string): AccessRequestRecord | null {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  const row = getDb().select().from(accessRequests).where(eq(accessRequests.email, normalized)).get();
+  return row ? rowToAccessRequest(row) : null;
+}
+
+export function listAccessRequests(): AccessRequestRecord[] {
+  const rank: Record<AccessRequestStatus, number> = { pending: 0, denied: 1, approved: 2 };
+  return getDb()
+    .select()
+    .from(accessRequests)
+    .all()
+    .map(rowToAccessRequest)
+    .sort((a, b) => {
+      if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+}
+
+export function submitAccessRequest(params: { email: string; name: string }): AccessRequestRecord {
+  const email = normalizeEmail(params.email);
+  const name = params.name.trim();
+  if (!email || !email.includes("@")) throw new Error("Sign in with Google first.");
+  if (name.length < 1 || name.length > 80) throw new Error("Enter your name.");
+  if (resolveAppRole(email)) throw new Error("This account already has access.");
+
+  const now = new Date().toISOString();
+  const existing = getAccessRequest(email);
+  if (existing?.status === "pending") {
+    getDb()
+      .update(accessRequests)
+      .set({ name, updatedAt: now })
+      .where(eq(accessRequests.email, email))
+      .run();
+    return getAccessRequest(email)!;
+  }
+
+  if (existing) {
+    getDb()
+      .update(accessRequests)
+      .set({ name, status: "pending", updatedAt: now, reviewedBy: null })
+      .where(eq(accessRequests.email, email))
+      .run();
+    return getAccessRequest(email)!;
+  }
+
+  getDb()
+    .insert(accessRequests)
+    .values({
+      email,
+      name,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    })
+    .run();
+  return getAccessRequest(email)!;
+}
+
+export function reviewAccessRequest(params: {
+  actorRole: AppRole;
+  actorEmail: string;
+  email: string;
+  action: "approve" | "deny";
+}): AccessRequestRecord {
+  const email = normalizeEmail(params.email);
+  const existing = getAccessRequest(email);
+  if (!existing) throw new Error("No request found for that email.");
+  const now = new Date().toISOString();
+  if (params.action === "approve") {
+    upsertAppUser({
+      actorRole: params.actorRole,
+      email,
+      name: existing.name,
+      role: "user",
+    });
+    getDb()
+      .update(accessRequests)
+      .set({
+        status: "approved",
+        updatedAt: now,
+        reviewedBy: params.actorEmail,
+      })
+      .where(eq(accessRequests.email, email))
+      .run();
+  } else {
+    getDb()
+      .update(accessRequests)
+      .set({
+        status: "denied",
+        updatedAt: now,
+        reviewedBy: params.actorEmail,
+      })
+      .where(eq(accessRequests.email, email))
+      .run();
+  }
+  return getAccessRequest(email)!;
 }
 
 export function getSharedDrill(catalogKey: string): SharedDrillRecord | null {

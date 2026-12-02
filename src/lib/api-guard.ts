@@ -37,6 +37,7 @@ export const API_RATE_LIMITS = {
   drillReport: { limit: 8, windowMs: 60_000 },
   accessRead: { limit: 60, windowMs: 60_000 },
   accessWrite: { limit: 20, windowMs: 60_000 },
+  accessRequest: { limit: 8, windowMs: 60_000 },
 } as const;
 
 const buckets = new Map<string, number[]>();
@@ -126,15 +127,28 @@ function withPrivateCache(response: Response): Response {
   });
 }
 
+export async function requireSessionCaller(
+  request: Request,
+  route: string,
+  spec: ApiRateSpec
+): Promise<VerifiedIdentity | Response> {
+  const identity = await resolveRequestIdentity(request);
+  if (identity instanceof Response) {
+    return withPrivateCache(identity);
+  }
+  if (!consumeRateLimit(`${viewerDataKey(identity)}:${route}`, spec)) {
+    return jsonPrivate({ error: "Too many requests" }, { status: 429 });
+  }
+  return identity;
+}
+
 export async function requireApiCaller(
   request: Request,
   route: string,
   spec: ApiRateSpec
 ): Promise<ApiCaller | Response> {
-  const identity = await resolveRequestIdentity(request);
-  if (identity instanceof Response) {
-    return withPrivateCache(identity);
-  }
+  const identity = await requireSessionCaller(request, route, spec);
+  if (identity instanceof Response) return identity;
 
   const resolved = identity.email ? resolveAppRole(identity.email) : null;
   if (isGoogleAuthConfigured() && !resolved) {
@@ -144,10 +158,6 @@ export async function requireApiCaller(
     );
   }
   const role: AppRole = resolved ?? "super_admin";
-
-  if (!consumeRateLimit(`${viewerDataKey(identity)}:${route}`, spec)) {
-    return jsonPrivate({ error: "Too many requests" }, { status: 429 });
-  }
   return { ...identity, role };
 }
 

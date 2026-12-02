@@ -83,6 +83,15 @@ function createTables(sqlite: Database.Database) {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS access_requests (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      reviewed_by TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS shared_drills (
       catalog_key TEXT PRIMARY KEY,
       roll_json TEXT,

@@ -11,8 +11,16 @@ interface AccessUser {
   createdAt: string;
 }
 
+interface AccessRequest {
+  email: string;
+  name: string;
+  status: "pending" | "approved" | "denied";
+  createdAt: string;
+}
+
 export function AdminAccessPanel() {
   const [users, setUsers] = useState<AccessUser[]>([]);
+  const [requests, setRequests] = useState<AccessRequest[]>([]);
   const [role, setRole] = useState<AppRole>("user");
   const [email, setEmail] = useState("");
   const [nextRole, setNextRole] = useState<AppRole>("user");
@@ -28,6 +36,7 @@ export function AdminAccessPanel() {
       return;
     }
     setUsers(data.users ?? []);
+    setRequests(data.requests ?? []);
     setLoading(false);
   }, []);
 
@@ -87,8 +96,24 @@ export function AdminAccessPanel() {
     await load();
   };
 
+  const reviewRequest = async (target: AccessRequest, action: "approve" | "deny") => {
+    setError(null);
+    const res = await fetch("/api/access/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: target.email, action }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Could not update that request.");
+      return;
+    }
+    await load();
+  };
+
   const roleOptions: AppRole[] =
     role === "super_admin" ? ["user", "admin", "super_admin"] : ["user", "admin"];
+  const openRequests = requests.filter((item) => item.status === "pending");
 
   return (
     <div className="space-y-6">
@@ -132,6 +157,45 @@ export function AdminAccessPanel() {
       </form>
 
       {error ? <p className="text-sm text-rose-300">{error}</p> : null}
+
+      <div className="rounded-xl border border-zinc-800 overflow-hidden">
+        <div className="px-4 py-3 border-b border-zinc-800">
+          <h2 className="text-sm font-semibold text-white">Requests</h2>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            People who signed in with Google and asked to be added.
+          </p>
+        </div>
+        {loading ? (
+          <p className="p-4 text-sm text-zinc-400">Loading requests…</p>
+        ) : openRequests.length === 0 ? (
+          <p className="p-4 text-sm text-zinc-500">No pending requests.</p>
+        ) : (
+          <ul className="divide-y divide-zinc-800">
+            {openRequests.map((item) => (
+              <li key={item.email} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="text-white truncate">{item.name}</div>
+                  <div className="text-[11px] text-zinc-500 truncate">{item.email}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void reviewRequest(item, "approve")}
+                  className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-zinc-200"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void reviewRequest(item, "deny")}
+                  className="text-xs text-zinc-400 hover:text-white"
+                >
+                  Deny
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className="rounded-xl border border-zinc-800 overflow-hidden">
         {loading ? (
