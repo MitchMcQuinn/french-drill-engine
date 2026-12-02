@@ -279,7 +279,12 @@ describe("Practice wiring", () => {
       "utf8"
     );
     expect(workspace).toContain('data-practice-chrome="verb-reference"');
+    expect(workspace).toContain('data-practice-chrome="verb-reference-note"');
     expect(workspace).toContain("conjugation_table");
+    const note = workspace.indexOf('data-practice-chrome="verb-reference-note"');
+    const table = workspace.indexOf('<table className="w-full text-sm table-fixed">');
+    expect(note).toBeGreaterThan(workspace.indexOf('data-practice-chrome="verb-reference"'));
+    expect(table).toBeGreaterThan(note);
     expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
     expect(route).toContain("generateVerbReferenceTable");
     expect(route).toContain("conjugation_table: conjugationTable");

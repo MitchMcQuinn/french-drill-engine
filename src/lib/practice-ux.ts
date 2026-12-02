@@ -242,6 +242,14 @@ export function shouldShowPracticeExerciseChrome(hasGradeResult: boolean): boole
  */
 export const PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS = "md:hidden" as const;
 
+/**
+ * Room under the conjugation table so vous / ils / the mood note can scroll
+ * above the sticky Next bar. pb-24 was shorter than the footer, so the last
+ * rows looked missing.
+ */
+export const PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS =
+  "max-md:pb-[calc(9rem+env(safe-area-inset-bottom,0px))]" as const;
+
 export function shouldShowStickyGradeFooter(params: {
   hasGradeResult: boolean;
   viewportWidth: number;

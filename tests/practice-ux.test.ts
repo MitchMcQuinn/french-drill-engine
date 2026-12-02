@@ -11,6 +11,7 @@ import {
   PRACTICE_INPUT_AUTOCAPITALIZE,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
+  PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
@@ -227,7 +228,9 @@ describe("Practice UX chrome", () => {
     expect(src).toContain('data-practice-chrome="sticky-grade-footer"');
     expect(src).toContain("practiceStickyGradeSummary");
     expect(src).toContain("Grade summary and next drill");
-    expect(src).toContain("max-md:pb-24");
+    expect(src).toContain("PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS");
+    expect(PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS).toContain("9rem");
+    expect(src).not.toContain("max-md:pb-24");
     expect(src).toContain("formActionsRef");
     expect(src).toContain("max-md:scroll-mb-24");
     expect(src).toContain("gradeResultRef");

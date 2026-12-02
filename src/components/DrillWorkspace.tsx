@@ -44,6 +44,7 @@ import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_SESSION_STORAGE_KEY,
+  PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
@@ -423,7 +424,7 @@ export function DrillWorkspace() {
   return (
     <div
       className={`space-y-6 ${focusedField ? "md:pb-20" : ""} ${
-        result ? "max-md:pb-24" : ""
+        result ? PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS : ""
       }`}
     >
       {/* Streak + New Exercise */}
@@ -901,6 +902,14 @@ export function DrillWorkspace() {
                   )}
                 </div>
               </div>
+              {result.conjugation_table.notes ? (
+                <p
+                  data-practice-chrome="verb-reference-note"
+                  className="text-xs text-zinc-400"
+                >
+                  {result.conjugation_table.notes}
+                </p>
+              ) : null}
               <table className="w-full text-sm table-fixed">
                 <tbody>
                   {result.conjugation_table.rows.map((row) => {
@@ -932,11 +941,6 @@ export function DrillWorkspace() {
                   })}
                 </tbody>
               </table>
-              {result.conjugation_table.notes ? (
-                <p className="text-xs text-zinc-400 pt-1 border-t border-zinc-900">
-                  {result.conjugation_table.notes}
-                </p>
-              ) : null}
             </div>
           )}
 
