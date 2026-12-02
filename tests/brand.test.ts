@@ -54,15 +54,20 @@ describe("Encore branding and hamburger nav", () => {
     expect(nav).not.toContain("Demo");
   });
 
-  it("puts Config, Lexicon, and Analytics behind the hamburger", () => {
+  it("puts Config, Lexicon, and Analytics behind a left hamburger", () => {
     const src = fs.readFileSync(NAV, "utf8");
-    expect(src).toContain("data-app-menu-toggle");
+    const toggleAt = src.indexOf("data-app-menu-toggle");
+    const wordmarkAt = src.indexOf("data-app-wordmark");
+    expect(toggleAt).toBeGreaterThan(-1);
+    expect(wordmarkAt).toBeGreaterThan(toggleAt);
     expect(src).toContain("data-app-menu");
     expect(src).toContain("Open menu");
     expect(src).toContain('href: "/config"');
     expect(src).toContain('href: "/lexicon"');
     expect(src).toContain('href: "/dashboard"');
     expect(src).toContain('href: "/"');
+    expect(src).toContain("left-4 sm:left-6");
+    expect(src).not.toContain("right-4 sm:right-6");
     expect(src).not.toContain("grid-cols-4");
     expect(src).not.toContain("hidden md:flex");
     expect(src).toContain("APP_NAME");

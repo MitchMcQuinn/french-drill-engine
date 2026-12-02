@@ -42,19 +42,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col bg-black text-white">
       <header className="sticky top-0 z-50 border-b border-zinc-800 bg-black/95 backdrop-blur">
         <div className="relative mx-auto max-w-5xl px-4 sm:px-6">
-          <div className="h-14 sm:h-16 flex items-center justify-between gap-3">
-            <Link href="/" className="flex flex-col justify-center gap-0.5 shrink-0 group">
-              <span
-                data-app-wordmark
-                className="font-wordmark text-[1.45rem] sm:text-[1.7rem] leading-none text-white group-hover:text-zinc-200 transition-colors"
-              >
-                {APP_NAME}
-              </span>
-              <span className="text-[11px] text-zinc-500 hidden sm:block leading-none">
-                {APP_TAGLINE}
-              </span>
-            </Link>
-
+          <div className="h-14 sm:h-16 flex items-center justify-start gap-2 sm:gap-3">
             <button
               type="button"
               data-app-menu-toggle
@@ -66,6 +54,18 @@ export function NavShell({ children }: { children: React.ReactNode }) {
             >
               {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
+
+            <Link href="/" className="flex flex-col justify-center gap-0.5 shrink-0 group">
+              <span
+                data-app-wordmark
+                className="font-wordmark text-[1.45rem] sm:text-[1.7rem] leading-none text-white group-hover:text-zinc-200 transition-colors"
+              >
+                {APP_NAME}
+              </span>
+              <span className="text-[11px] text-zinc-500 hidden sm:block leading-none">
+                {APP_TAGLINE}
+              </span>
+            </Link>
           </div>
 
           {menuOpen && (
@@ -73,7 +73,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
               id={menuId}
               data-app-menu
               aria-label="App"
-              className="absolute right-4 sm:right-6 top-[calc(100%-0.35rem)] z-50 w-64 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
+              className="absolute left-4 sm:left-6 top-[calc(100%-0.35rem)] z-50 w-64 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
             >
               {MENU_ITEMS.map((item) => {
                 const Icon = item.icon;
