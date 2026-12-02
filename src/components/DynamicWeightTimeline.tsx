@@ -9,12 +9,13 @@ import {
   buildDynamicWeightSeries,
   categoriesForFamily,
   clipSeriesToWindow,
-  formatPlayheadTime,
-  formatTimelineTick,
+  drillsInRange,
+  formatPlayheadDrill,
+  sequenceAxisLabels,
+  sequenceEnd,
   seriesValueAt,
   timeRangeBounds,
-  topicChangesNear,
-  uniqueTimeTicks,
+  topicsAtSequenceX,
   weightAxisTickColor,
   type AnalyticsFamily,
   type AnalyticsTimeRange,
@@ -42,54 +43,41 @@ function clamp(n: number, min: number, max: number): number {
 function Chart({
   series,
   hidden,
-  startMs,
-  endMs,
-  range,
-  playheadMs,
+  startX,
+  endX,
+  playheadX,
   onPlayhead,
 }: {
   series: ReturnType<typeof clipSeriesToWindow>;
   hidden: Set<string>;
-  startMs: number;
-  endMs: number;
-  range: AnalyticsTimeRange;
-  playheadMs: number | null;
-  onPlayhead: (ms: number | null) => void;
+  startX: number;
+  endX: number;
+  playheadX: number | null;
+  onPlayhead: (x: number | null) => void;
 }) {
   const width = 720;
   const height = 280;
-  const pad = { top: 16, right: 16, bottom: 32, left: 40 };
+  const pad = { top: 16, right: 16, bottom: 28, left: 40 };
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
-  const span = Math.max(1, endMs - startMs);
+  const span = Math.max(1, endX - startX);
   const yMin = 0;
   const yMax = 100;
   const visible = series.filter((s) => !hidden.has(s.id));
+  const axis = sequenceAxisLabels();
 
-  const xOf = (t: number) => pad.left + ((t - startMs) / span) * innerW;
+  const xOf = (t: number) => pad.left + ((t - startX) / span) * innerW;
   const yOf = (v: number) => pad.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
-
-  const xTicks = uniqueTimeTicks(startMs, endMs, range);
   const yTicks = [0, 50, 100];
 
   const fromClientX = (clientX: number, target: SVGSVGElement) => {
     const box = target.getBoundingClientRect();
     const viewX = ((clientX - box.left) / Math.max(1, box.width)) * width;
-    const t = startMs + ((viewX - pad.left) / innerW) * span;
-    return clamp(t, startMs, endMs);
+    const t = startX + ((viewX - pad.left) / innerW) * span;
+    return clamp(t, startX, endX);
   };
 
-  const innerLeftPct = (pad.left / width) * 100;
-  const innerTopPct = (pad.top / height) * 100;
-  const innerWPct = (innerW / width) * 100;
-  const innerHPct = (innerH / height) * 100;
-  const markerStyle = (t: number, weight: number) => ({
-    left: `${innerLeftPct + ((t - startMs) / span) * innerWPct}%`,
-    top: `${innerTopPct + (1 - (weight - yMin) / (yMax - yMin)) * innerHPct}%`,
-  });
-
   return (
-    <div className="relative">
     <svg
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
@@ -155,11 +143,11 @@ function Chart({
           </g>
         );
       })}
-      {playheadMs !== null && (
+      {playheadX !== null && (
         <g data-analytics-playhead>
           <line
-            x1={xOf(playheadMs)}
-            x2={xOf(playheadMs)}
+            x1={xOf(playheadX)}
+            x2={xOf(playheadX)}
             y1={pad.top}
             y2={pad.top + innerH}
             stroke="#a1a1aa"
@@ -168,65 +156,27 @@ function Chart({
           />
         </g>
       )}
-      {xTicks.map((t, i) => (
-        <text
-          key={`x-${t}`}
-          x={xOf(t)}
-          y={height - 10}
-          textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"}
-          className="fill-zinc-500"
-          fontSize="10"
-          fontFamily="ui-monospace, monospace"
-        >
-          {formatTimelineTick(t, range, span)}
-        </text>
-      ))}
+      <text
+        x={pad.left}
+        y={height - 8}
+        textAnchor="start"
+        className="fill-zinc-600"
+        fontSize="10"
+        fontFamily="ui-monospace, monospace"
+      >
+        {axis.start}
+      </text>
+      <text
+        x={pad.left + innerW}
+        y={height - 8}
+        textAnchor="end"
+        className="fill-zinc-600"
+        fontSize="10"
+        fontFamily="ui-monospace, monospace"
+      >
+        {axis.end}
+      </text>
     </svg>
-      <div className="absolute inset-0 pointer-events-none">
-        {visible.flatMap((s) => {
-          const color = LINE_COLORS[series.findIndex((row) => row.id === s.id) % LINE_COLORS.length];
-          return (s.markers ?? []).map((marker) => (
-            <button
-              key={`${s.id}-${marker.t}`}
-              type="button"
-              data-analytics-topic-marker
-              data-added={marker.added.join(",")}
-              data-removed={marker.removed.join(",")}
-              aria-label={[
-                s.label,
-                marker.added.length ? `added ${marker.added.join(", ")}` : "",
-                marker.removed.length ? `removed ${marker.removed.join(", ")}` : "",
-              ]
-                .filter(Boolean)
-                .join(": ")}
-              className="absolute pointer-events-auto -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer"
-              style={markerStyle(marker.t, marker.weight)}
-              onPointerDown={(event) => {
-                event.stopPropagation();
-                onPlayhead(marker.t);
-              }}
-            >
-              {marker.added.length > 0 && (
-                <span
-                  className="flex h-4 w-4 items-center justify-center rounded-full border text-[11px] font-bold leading-none text-emerald-400 bg-zinc-950"
-                  style={{ borderColor: color }}
-                >
-                  +
-                </span>
-              )}
-              {marker.removed.length > 0 && (
-                <span
-                  className="flex h-4 w-4 items-center justify-center rounded-full border text-[11px] font-bold leading-none text-rose-400 bg-zinc-950"
-                  style={{ borderColor: color }}
-                >
-                  −
-                </span>
-              )}
-            </button>
-          ));
-        })}
-      </div>
-    </div>
   );
 }
 
@@ -331,7 +281,7 @@ export function DynamicWeightTimeline({
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [viewStartFrac, setViewStartFrac] = useState(0);
   const [viewEndFrac, setViewEndFrac] = useState(1);
-  const [playheadMs, setPlayheadMs] = useState<number | null>(null);
+  const [playheadX, setPlayheadX] = useState<number | null>(null);
   const now = useMemo(() => new Date(), []);
 
   const earliest = useMemo(() => {
@@ -344,6 +294,12 @@ export function DynamicWeightTimeline({
     [range, now, earliest]
   );
 
+  const drills = useMemo(
+    () => drillsInRange(timeline.events, bounds.startMs, bounds.endMs),
+    [timeline.events, bounds]
+  );
+  const xEnd = sequenceEnd(drills.length);
+
   const series = useMemo(
     () =>
       buildDynamicWeightSeries({
@@ -352,25 +308,35 @@ export function DynamicWeightTimeline({
         category,
         startMs: bounds.startMs,
         endMs: bounds.endMs,
+        drills,
       }),
-    [timeline, family, category, bounds]
+    [timeline, family, category, bounds, drills]
   );
 
-  const viewStartMs = bounds.startMs + (bounds.endMs - bounds.startMs) * viewStartFrac;
-  const viewEndMs = bounds.startMs + (bounds.endMs - bounds.startMs) * viewEndFrac;
+  const viewStartX = xEnd * viewStartFrac;
+  const viewEndX = xEnd * viewEndFrac;
   const visibleSeries = useMemo(
-    () => clipSeriesToWindow(series, viewStartMs, viewEndMs),
-    [series, viewStartMs, viewEndMs]
+    () => clipSeriesToWindow(series, viewStartX, viewEndX),
+    [series, viewStartX, viewEndX]
   );
 
   const subcategories = categoriesForFamily(family);
-  const inspectMs = playheadMs ?? viewEndMs;
-  const topicChanges = topicChangesNear(
-    visibleSeries,
-    playheadMs,
-    viewEndMs - viewStartMs,
-    hidden
+  const inspectX = playheadX ?? viewEndX;
+  const lemmaById = useMemo(
+    () => new Map(timeline.nodes.map((node) => [node.node_id, node.lemma])),
+    [timeline.nodes]
   );
+  const allowedNodeIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const node of timeline.nodes) {
+      if (node.family !== family) continue;
+      if (category !== "all" && node.category !== category) continue;
+      ids.add(node.node_id);
+    }
+    return ids;
+  }, [timeline.nodes, family, category]);
+  const playheadTopics = topicsAtSequenceX(drills, playheadX, lemmaById, allowedNodeIds);
+  const playheadLabel = formatPlayheadDrill(playheadX, drills.length);
 
   return (
     <div className="space-y-5">
@@ -402,6 +368,7 @@ export function DynamicWeightTimeline({
               setRange(option.id);
               setViewStartFrac(0);
               setViewEndFrac(1);
+              setPlayheadX(null);
             }}
             className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
               range === option.id
@@ -480,13 +447,11 @@ export function DynamicWeightTimeline({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-sm font-semibold text-white inline-flex items-center gap-1.5">
             Adaptive priority
-            <InfoTooltip text="Priority (0–100) is the dynamic weight of the topics in each drill. It rises after misses and falls after clean answers. + / − marks a topic joining or leaving that line, which is why a clean streak can still jump when the next drill uses a different topic." />
+            <InfoTooltip text="Priority (0–100) is the running dynamic weight of topics you’ve practiced in this group. It rises after misses and falls after clean answers. Each step across the chart is one drill in this range, so a clean streak should cool the line toward green." />
           </h2>
-          {playheadMs !== null && (
-            <span className="text-[11px] font-mono text-zinc-400">
-              {formatPlayheadTime(playheadMs, range, viewEndMs - viewStartMs)}
-            </span>
-          )}
+          <span className="text-[11px] font-mono text-zinc-400 min-h-[1rem]">
+            {playheadLabel ?? "\u00a0"}
+          </span>
         </div>
 
         {visibleSeries.length === 0 ? (
@@ -497,40 +462,23 @@ export function DynamicWeightTimeline({
           <Chart
             series={visibleSeries}
             hidden={hidden}
-            startMs={viewStartMs}
-            endMs={viewEndMs}
-            range={range}
-            playheadMs={playheadMs}
-            onPlayhead={setPlayheadMs}
+            startX={viewStartX}
+            endX={viewEndX}
+            playheadX={playheadX}
+            onPlayhead={setPlayheadX}
           />
         )}
 
-        <div
-          data-analytics-topic-change
-          className="min-h-[2.5rem] flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-400"
-        >
-          {topicChanges.length > 0 ? (
-            topicChanges.map((change) => (
-              <div key={change.seriesId} className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="text-zinc-500">{change.seriesLabel}</span>
-                {change.marker.added.map((label) => (
-                  <span key={`a-${label}`} className="text-emerald-400">
-                    + {label}
-                  </span>
-                ))}
-                {change.marker.removed.map((label) => (
-                  <span key={`r-${label}`} className="text-rose-400">
-                    − {label}
-                  </span>
-                ))}
-              </div>
-            ))
-          ) : (
-            <span className="text-zinc-600">
-              + topic joined this drill · − topic left this drill
-            </span>
-          )}
-        </div>
+        {visibleSeries.length > 0 && (
+          <div
+            data-analytics-drill-topics
+            className="min-h-[2.5rem] flex flex-wrap content-start gap-x-3 gap-y-1 text-[11px] text-zinc-400"
+          >
+            {playheadTopics.map((label) => (
+              <span key={label}>{label}</span>
+            ))}
+          </div>
+        )}
 
         <Scrubber
           startFrac={viewStartFrac}
@@ -545,7 +493,7 @@ export function DynamicWeightTimeline({
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {series.map((s, i) => {
               const on = !hidden.has(s.id);
-              const value = seriesValueAt(s, inspectMs);
+              const value = seriesValueAt(s, inspectX);
               return (
                 <button
                   key={s.id}

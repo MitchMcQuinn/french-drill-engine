@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildDynamicWeightSeries,
   clipSeriesToWindow,
+  drillsInRange,
   familyForCategory,
-  formatTimelineTick,
+  formatPlayheadDrill,
+  sequenceAxisLabels,
+  sequenceEnd,
   seriesValueAt,
   timeRangeBounds,
-  topicChangesNear,
-  uniqueTimeTicks,
   weightAxisTickColor,
   type AnalyticsTimeline,
   type TimelineEvent,
@@ -83,38 +84,84 @@ describe("timeRangeBounds", () => {
 });
 
 describe("buildDynamicWeightSeries", () => {
-  it("carries yesterday's tense weight into today as a flat line", () => {
-    const now = new Date("2026-12-02T18:00:00.000Z");
-    const { startMs, endMs } = timeRangeBounds("today", now);
+  it("spaces drills equally and carries yesterday's tense across today's sequence", () => {
+    const startMs = new Date("2026-12-02T00:00:00.000Z").getTime();
+    const endMs = new Date("2026-12-02T18:00:00.000Z").getTime();
+    const drills = drillsInRange(timeline.events, startMs, endMs);
     const series = buildDynamicWeightSeries({
       timeline,
       family: "grammar",
       category: "tense_mood",
       startMs,
       endMs,
+      drills,
     });
     expect(series.map((s) => s.id).sort()).toEqual(["tense_pc", "tense_present"]);
     const present = series.find((s) => s.id === "tense_present");
-    expect(present?.points[0]).toMatchObject({ t: startMs, weight: 70 });
-    expect(present?.points.at(-1)).toMatchObject({ t: endMs, weight: 70 });
+    expect(present?.points[0]).toMatchObject({ t: 0, weight: 70 });
+    expect(present?.points.at(-1)).toMatchObject({ t: drills.length, weight: 70 });
+    expect(sequenceEnd(drills.length)).toBe(drills.length);
   });
 
-  it("plots Grammar as one line per subcategory", () => {
+  it("plots Grammar as one line per subcategory across the drill sequence", () => {
+    const startMs = new Date("2026-11-01T00:00:00.000Z").getTime();
+    const endMs = new Date("2026-12-02T18:00:00.000Z").getTime();
     const series = buildDynamicWeightSeries({
       timeline,
       family: "grammar",
       category: "all",
-      startMs: new Date("2026-11-01T00:00:00.000Z").getTime(),
-      endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
+      startMs,
+      endMs,
     });
     expect(series.map((s) => s.label).sort()).toEqual(["Clause Forms", "Tenses & Moods"]);
     const tenses = series.find((s) => s.id === "tense_mood");
+    expect(tenses?.points[0]?.t).toBe(0);
+    expect(tenses?.points.at(-1)?.t).toBe(7);
+    expect(tenses?.points.map((p) => p.t)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(tenses?.points.some((p) => p.weight === 50)).toBe(true);
-    expect(tenses?.points.some((p) => p.weight === 70)).toBe(true);
-    expect(tenses?.points.at(-1)?.weight).toBe(62);
+    expect(tenses?.points.some((p) => p.weight === 60)).toBe(true);
+    expect(tenses?.points.at(-1)?.weight).toBe(66);
   });
 
-  it("plots each drill’s topics instead of averaging the whole catalog", () => {
+  it("spaces drills equally even when wall-clock gaps are huge", () => {
+    const gapped: AnalyticsTimeline = {
+      nodes: [node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" })],
+      events: [
+        event(1, "tense_present", "2026-12-02T00:01:00.000Z", 48),
+        event(2, "tense_present", "2026-12-02T23:59:00.000Z", 40),
+      ],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: gapped,
+      family: "grammar",
+      category: "tense_mood",
+      startMs: new Date("2026-12-02T00:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T23:59:59.000Z").getTime(),
+    });
+    expect(series[0].points.map((p) => p.t)).toEqual([0, 1, 2]);
+    expect(series[0].points.map((p) => p.weight)).toEqual([50, 48, 40]);
+  });
+
+  it("still spans the full sequence when the range has a single drill", () => {
+    const one: AnalyticsTimeline = {
+      nodes: [node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" })],
+      events: [event(1, "tense_present", "2026-12-02T18:35:00.000Z", 42)],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: one,
+      family: "grammar",
+      category: "tense_mood",
+      startMs: new Date("2026-12-02T00:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T23:59:59.000Z").getTime(),
+    });
+    expect(sequenceEnd(1)).toBe(1);
+    expect(series[0].points).toEqual([
+      { t: 0, weight: 50 },
+      { t: 1, weight: 42 },
+    ]);
+  });
+
+  it("cools a clean streak instead of jumping up when a new tense appears", () => {
     const cooling: AnalyticsTimeline = {
       nodes: [
         node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
@@ -136,22 +183,11 @@ describe("buildDynamicWeightSeries", () => {
     });
     const tenses = series.find((s) => s.id === "tense_mood");
     const weights = tenses?.points.map((p) => p.weight) ?? [];
-    expect(weights).toContain(42);
-    expect(weights).toContain(36);
-    expect(weights).toContain(31);
-    expect(tenses?.points.at(-1)?.weight).toBe(42);
-    expect(weights.some((w, i) => i > 0 && w > 36 && weights[i - 1] === 31)).toBe(true);
-    expect(weights).not.toContain(36.5);
-    expect(tenses?.markers).toEqual([
-      expect.objectContaining({
-        added: ["Passé composé"],
-        removed: ["Présent"],
-      }),
-    ]);
-    const switchAt = tenses?.markers[0]?.t ?? 0;
-    expect(
-      topicChangesNear(series, switchAt, 9 * 60 * 60 * 1000).map((row) => row.seriesId)
-    ).toEqual(["tense_mood"]);
+    expect(weights[0]).toBe(50);
+    expect(weights.at(-1)).toBe(36.5);
+    for (let i = 1; i < weights.length; i += 1) {
+      expect(weights[i]).toBeLessThanOrEqual(weights[i - 1]);
+    }
   });
 
   it("keeps Lexicon verb filters off nouns", () => {
@@ -195,7 +231,7 @@ describe("buildDynamicWeightSeries", () => {
 });
 
 describe("clipSeriesToWindow and playhead", () => {
-  it("keeps a step through a zoomed window", () => {
+  it("keeps a step through a zoomed sequence window", () => {
     const series = buildDynamicWeightSeries({
       timeline,
       family: "lexicon",
@@ -203,42 +239,20 @@ describe("clipSeriesToWindow and playhead", () => {
       startMs: new Date("2026-11-01T00:00:00.000Z").getTime(),
       endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
     });
-    const zoomStart = new Date("2026-12-02T00:00:00.000Z").getTime();
-    const zoomEnd = new Date("2026-12-02T18:00:00.000Z").getTime();
-    const clipped = clipSeriesToWindow(series, zoomStart, zoomEnd);
-    expect(clipped[0].points[0].t).toBe(zoomStart);
-    expect(clipped[0].points[0].weight).toBe(80);
-    expect(seriesValueAt(clipped[0], new Date("2026-12-02T16:30:00.000Z").getTime())).toBe(45);
+    const clipped = clipSeriesToWindow(series, 5, 7);
+    expect(clipped[0].points[0].t).toBe(5);
+    expect(seriesValueAt(clipped[0], 7)).toBe(45);
   });
 
-  it("formats today ticks as times", () => {
-    expect(formatTimelineTick(new Date("2026-12-02T15:00:00.000Z").getTime(), "today")).toMatch(
-      /\d/
-    );
+  it("labels the sequence, not clock time", () => {
+    expect(sequenceAxisLabels()).toEqual({ start: "Earlier", end: "Later" });
+    expect(formatPlayheadDrill(0, 4)).toBe("Start of this range");
+    expect(formatPlayheadDrill(3, 4)).toBe("Drill 3 of 4");
   });
 
   it("colors y-axis ticks toward the preferred direction", () => {
     expect(weightAxisTickColor(0)).toBe("#34d399");
     expect(weightAxisTickColor(50)).toBe("#fbbf24");
     expect(weightAxisTickColor(100)).toBe("#f87171");
-  });
-
-  it("drops duplicate x-axis date labels across several days", () => {
-    const start = new Date("2026-11-30T08:00:00.000Z").getTime();
-    const end = new Date("2026-12-02T18:00:00.000Z").getTime();
-    const ticks = uniqueTimeTicks(start, end, "week");
-    const labels = ticks.map((t) => formatTimelineTick(t, "week", end - start));
-    expect(labels).toHaveLength(new Set(labels).size);
-    expect(labels.some((label) => /Dec|Nov/.test(label))).toBe(true);
-  });
-
-  it("uses clock times when All time is a single day", () => {
-    const start = new Date("2026-12-02T10:00:00.000Z").getTime();
-    const end = new Date("2026-12-02T18:00:00.000Z").getTime();
-    const ticks = uniqueTimeTicks(start, end, "all");
-    const labels = ticks.map((t) => formatTimelineTick(t, "all", end - start));
-    expect(labels.length).toBeGreaterThan(1);
-    expect(labels.every((label) => /\d/.test(label))).toBe(true);
-    expect(labels.some((label) => /Dec/.test(label))).toBe(false);
   });
 });

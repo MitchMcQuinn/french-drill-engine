@@ -10,6 +10,7 @@ describe("Analytics dashboard wiring", () => {
   it("is a filterable dynamic-weight timeline", () => {
     const dash = fs.readFileSync(DASH, "utf8");
     const chart = fs.readFileSync(CHART, "utf8");
+    const timeline = fs.readFileSync(TIMELINE, "utf8");
     expect(dash).toContain("DynamicWeightTimeline");
     expect(dash).toContain("/api/analytics");
     expect(dash).not.toContain("/api/analytics/coach");
@@ -23,12 +24,18 @@ describe("Analytics dashboard wiring", () => {
     expect(chart).toContain("data-analytics-scrubber");
     expect(chart).toContain("data-analytics-playhead");
     expect(chart).toContain("weightAxisTickColor");
-    expect(chart).toContain("data-analytics-topic-marker");
-    expect(chart).toContain("topicChangesNear");
+    expect(chart).toContain("sequenceAxisLabels");
+    expect(chart).toContain("drillsInRange");
+    expect(chart).not.toContain("data-analytics-topic-marker");
+    expect(chart).toContain("data-analytics-drill-topics");
+    expect(chart).toContain("min-h-[2.5rem]");
+    expect(chart).not.toContain("topic joined");
+    expect(chart).not.toContain("formatTimelineTick");
+    expect(timeline).toContain('start: "Earlier"');
+    expect(timeline).toContain('end: "Later"');
     expect(chart).toContain("ANALYTICS_TIME_RANGES");
     expect(chart).toContain("ANALYTICS_FAMILIES");
     expect(chart).toContain("categoriesForFamily");
-    const timeline = fs.readFileSync(TIMELINE, "utf8");
     expect(timeline).toContain('id: "today", label: "Today"');
     expect(timeline).toContain('id: "week", label: "This week"');
     expect(timeline).toContain('id: "month", label: "This month"');
