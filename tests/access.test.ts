@@ -8,6 +8,10 @@ import {
   normalizeEmail,
   roleAtLeast,
 } from "@/lib/access";
+import {
+  isAuthPublicPath,
+  shouldRedirectUnsignedToSignIn,
+} from "@/lib/auth-gate";
 import { encodeSignedPayload, mintGoogleSession, readGoogleSession } from "@/lib/google-session";
 import { sharedDrillCatalogKey } from "@/lib/shared-catalog";
 import type { RollResult } from "@/lib/types";
@@ -31,6 +35,41 @@ describe("access roles", () => {
     expect(menuHrefsForRole("super_admin")).toEqual(
       expect.arrayContaining(["/admin", "/config", "/guardrails", "/lexicon"])
     );
+  });
+});
+
+describe("unsigned visitor gate", () => {
+  it("sends HTML pages to sign-in only when Google auth is configured", () => {
+    const previous = {
+      id: process.env.GOOGLE_CLIENT_ID,
+      secret: process.env.GOOGLE_CLIENT_SECRET,
+      session: process.env.SESSION_SECRET,
+    };
+    try {
+      delete process.env.GOOGLE_CLIENT_ID;
+      delete process.env.GOOGLE_CLIENT_SECRET;
+      delete process.env.SESSION_SECRET;
+      expect(shouldRedirectUnsignedToSignIn("/")).toBe(false);
+
+      process.env.GOOGLE_CLIENT_ID = "id";
+      process.env.GOOGLE_CLIENT_SECRET = "secret";
+      process.env.SESSION_SECRET = "session";
+      expect(shouldRedirectUnsignedToSignIn("/")).toBe(true);
+      expect(shouldRedirectUnsignedToSignIn("/practice-log")).toBe(true);
+      expect(shouldRedirectUnsignedToSignIn("/signin")).toBe(false);
+      expect(shouldRedirectUnsignedToSignIn("/pending")).toBe(false);
+      expect(shouldRedirectUnsignedToSignIn("/api/health")).toBe(false);
+      expect(shouldRedirectUnsignedToSignIn("/api/auth/google")).toBe(false);
+      expect(shouldRedirectUnsignedToSignIn("/api/drill/generate")).toBe(false);
+      expect(isAuthPublicPath("/sw.js")).toBe(true);
+    } finally {
+      if (previous.id === undefined) delete process.env.GOOGLE_CLIENT_ID;
+      else process.env.GOOGLE_CLIENT_ID = previous.id;
+      if (previous.secret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+      else process.env.GOOGLE_CLIENT_SECRET = previous.secret;
+      if (previous.session === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previous.session;
+    }
   });
 });
 

@@ -70,6 +70,13 @@ describe("API request guards", () => {
 });
 
 describe("API route wiring", () => {
+  it("forwards unsigned page visits to Google sign-in", () => {
+    const middleware = fs.readFileSync(path.resolve(process.cwd(), "src/middleware.ts"), "utf8");
+    expect(middleware).toContain("shouldRedirectUnsignedToSignIn");
+    expect(middleware).toContain('signIn.pathname = "/signin"');
+    expect(middleware).toContain("ENCORE_SESSION_COOKIE");
+  });
+
   it("requires a signed-in caller on every data and Gemini route", () => {
     const guarded = [
       "config/route.ts",

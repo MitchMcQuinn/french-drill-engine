@@ -53,6 +53,18 @@ export function NavShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!auth?.googleConfigured) return;
+    if (pathname === "/signin" || pathname === "/pending") return;
+    if (!auth.signedIn) {
+      window.location.replace("/signin");
+      return;
+    }
+    if (!auth.allowed) {
+      window.location.replace("/pending");
+    }
+  }, [auth, pathname]);
+
+  useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
 

@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
-export const ENCORE_SESSION_COOKIE = "encore_session";
+import { ENCORE_SESSION_COOKIE, isGoogleAuthConfigured } from "@/lib/auth-gate";
+
+export { ENCORE_SESSION_COOKIE, isGoogleAuthConfigured };
 export const ENCORE_OAUTH_STATE_COOKIE = "encore_oauth_state";
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30;
 
@@ -8,14 +10,6 @@ export interface GoogleSession {
   email: string;
   name: string;
   exp: number;
-}
-
-export function isGoogleAuthConfigured(): boolean {
-  return Boolean(
-    process.env.GOOGLE_CLIENT_ID?.trim() &&
-      process.env.GOOGLE_CLIENT_SECRET?.trim() &&
-      process.env.SESSION_SECRET?.trim()
-  );
 }
 
 function sessionSecret(): string {
