@@ -441,6 +441,22 @@ export function stripWrongAuxiliaryElisionAdvice(
   return tidyFeedback(out);
 }
 
+/**
+ * Core être/avoir drills grade one sentence. Gemini still says "both lines".
+ */
+export function rewriteLine1OnlyFeedback(summary: string, roll: RollResult): string {
+  if (frameRequiresLine2(getFrameCode(roll.syntactic_frame))) return summary;
+  let out = summary
+    .replace(/\bboth (?:of )?(?:your |the )?(?:two )?lines\b/gi, "the sentence")
+    .replace(/\bthe two lines\b/gi, "the sentence")
+    .replace(/\b(?:both )?Line 1 and Line 2\b/gi, "the sentence")
+    .replace(/\blines 1 and 2\b/gi, "the sentence")
+    .replace(/\beach line\b/gi, "the sentence")
+    .replace(/\bthe sentence are\b/gi, "the sentence is");
+  out = out.replace(/(^|[.!?]\s+)the sentence\b/g, (_m, lead: string) => `${lead}The sentence`);
+  return tidyFeedback(out);
+}
+
 export function formatGradeFeedback(
   summary: string,
   lockedAuxiliary?: string | null,
@@ -451,7 +467,7 @@ export function formatGradeFeedback(
     ? stripWrongAuxiliaryElisionAdvice(plain, lockedAuxiliary)
     : plain;
   if (!roll) return afterElision;
-  return rewriteIndefiniteCodFeedback(afterElision, roll);
+  return rewriteLine1OnlyFeedback(rewriteIndefiniteCodFeedback(afterElision, roll), roll);
 }
 
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
@@ -731,15 +747,18 @@ export function analyzeDrillSubmission(params: {
     ...articleOpts,
     roll: params.roll,
   });
-  const line2 = analyzeLineMatch(params.userLine2, params.canonicalLine2, alias, {
-    allowPartial: false,
-    ...articleOpts,
-    roll: params.roll,
-  });
+  const line1Only = !frameRequiresLine2(getFrameCode(params.roll.syntactic_frame));
+  const line2 = line1Only
+    ? emptyLineMatch()
+    : analyzeLineMatch(params.userLine2, params.canonicalLine2, alias, {
+        allowPartial: false,
+        ...articleOpts,
+        roll: params.roll,
+      });
   const elision = analyzeAuxiliaryElision({
     lockedAuxiliary: params.roll.locked_auxiliary,
     userLine1: params.userLine1,
-    userLine2: params.userLine2,
+    userLine2: line1Only ? "" : params.userLine2,
   });
 
   return {
@@ -747,7 +766,7 @@ export function analyzeDrillSubmission(params: {
     line1,
     line2,
     line1Correct: line1.equivalent && !line1.orderMismatch,
-    line2Correct: line2.equivalent && !line2.orderMismatch,
+    line2Correct: line1Only ? true : line2.equivalent && !line2.orderMismatch,
     elision,
   };
 }
@@ -768,6 +787,7 @@ export function buildMechanicalFeedback(
   roll?: RollResult
 ): string {
   const { alias, line1, line2, line1Correct, line2Correct, elision } = analysis;
+  const line1Only = roll ? !frameRequiresLine2(getFrameCode(roll.syntactic_frame)) : false;
   const pronounNote = line1.subjectPronounAccepted || line2.subjectPronounAccepted
     ? `« ${capitalize(alias.pronoun)} » is a valid subject pronoun for « ${alias.namedSurface} ».`
     : null;
@@ -776,6 +796,13 @@ export function buildMechanicalFeedback(
   const accentNote = formatMissingAccentNote(allMissingAccents(analysis));
 
   if (line1Correct && line2Correct) {
+    if (line1Only) {
+      const bits = [
+        "Exact match! The conjugated form matches the subject and tense.",
+        accentNote,
+      ].filter(Boolean);
+      return bits.join(" ");
+    }
     if (accentNote) {
       const bits = [pronounNote, "Auxiliary choice, clitic ordering, and agreement are all on target.", accentNote]
         .filter(Boolean);
@@ -798,15 +825,15 @@ export function buildMechanicalFeedback(
     parts.push("Line 1 still needs the expected conjugation, auxiliary, or complement.");
   }
 
-  if (!line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
+  if (!line1Only && !line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
     orderLines.push("Line 2");
-  } else if (!line2Correct && line2.participleAccentMismatch) {
+  } else if (!line1Only && !line2Correct && line2.participleAccentMismatch) {
     parts.push("Line 2 still needs the expected past participle (é vs e changes the conjugation).");
-  } else if (!line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
+  } else if (!line1Only && !line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
     parts.push(
       `Line 2 still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
     );
-  } else if (!line2Correct) {
+  } else if (!line1Only && !line2Correct) {
     parts.push("Line 2 still needs the expected clitic transformation and agreement.");
   }
 
@@ -968,6 +995,8 @@ export function applyMechanicalGuards(
   if (modelMislabelledIndefiniteCod || isTransitiveIndefiniteCod(roll)) {
     feedback = rewriteIndefiniteCodFeedback(feedback, roll);
   }
+
+  feedback = rewriteLine1OnlyFeedback(feedback, roll);
 
   return {
     ...grade,

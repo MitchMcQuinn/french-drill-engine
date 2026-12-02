@@ -130,7 +130,7 @@ describe("Practice UX chrome", () => {
     });
   });
 
-  it("hides the Practice header and target-structure card after Check Answer", () => {
+  it("hides New Exercise and the cloze card after Check Answer", () => {
     expect(shouldShowPracticeExerciseChrome(false)).toBe(true);
     expect(shouldShowPracticeExerciseChrome(true)).toBe(false);
     const src = fs.readFileSync(WORKSPACE, "utf8");
@@ -140,6 +140,10 @@ describe("Practice UX chrome", () => {
     expect(src).toContain('data-practice-chrome="grade-result"');
     expect(src).toContain('data-practice-chrome="grade-next"');
     expect(src).toContain("gradeResultRef");
+    expect(src).not.toContain("Syntax &amp; Conjugation Practice");
+    expect(src).not.toContain("Fill Line 1 by conjugating the verb");
+    expect(src).not.toContain("Target Structure");
+    expect(src).not.toContain("target_verb_display");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 

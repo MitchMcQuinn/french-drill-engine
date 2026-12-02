@@ -66,7 +66,7 @@ function blankCount(text: string): number {
 }
 
 describe("Futur proche UI surfaces", () => {
-  it("shows the tense lemma on Practice chips and Analytics logs, accent bar still off mobile", () => {
+  it("shows the tense in the French instruction and Analytics logs, accent bar still off mobile", () => {
     const workspace = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
       "utf8"
@@ -79,7 +79,9 @@ describe("Futur proche UI surfaces", () => {
       path.resolve(process.cwd(), "src/components/ConfigPanel.tsx"),
       "utf8"
     );
-    expect(workspace).toContain("drill.roll.tense_mood.lemma");
+    expect(workspace).toContain("practiceInputInstruction");
+    expect(workspace).toContain("getTenseCode(drill.roll.tense_mood)");
+    expect(workspace).not.toContain("Target Structure");
     expect(workspace).toContain("hidden md:block");
     expect(workspace).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
     expect(analytics).toContain("att.tense");

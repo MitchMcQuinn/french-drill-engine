@@ -172,8 +172,8 @@ export function shouldShowPracticeAccentBar(params: {
 }
 
 /**
- * After Check Answer, hide the Practice header (New Exercise) and the
- * target-structure card. Only the grade panel and Next remain.
+ * After Check Answer, hide New Exercise / streak and the cloze card.
+ * Only the grade panel and Next remain.
  */
 export function shouldShowPracticeExerciseChrome(hasGradeResult: boolean): boolean {
   return !hasGradeResult;

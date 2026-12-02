@@ -355,47 +355,32 @@ export function DrillWorkspace() {
         result ? "max-md:pb-24" : ""
       }`}
     >
-      {/* Header Bar */}
+      {/* Streak + New Exercise */}
       {showExerciseChrome && (
       <div
         data-practice-chrome="practice-header"
-        className="flex flex-wrap items-center justify-between gap-3"
+        className="flex flex-wrap items-center justify-between gap-2.5"
       >
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-            Syntax &amp; Conjugation Practice
-          </h1>
-          <p className="text-sm text-zinc-400 mt-0.5">
-            {showLine2
-              ? "Fill Line 1 and rewrite Line 2 with the pronoun transformation, then Check Answer."
-              : "Fill Line 1 by conjugating the verb, then Check Answer."}
-          </p>
-        </div>
-
-        <div
-          className="flex items-center gap-2.5"
-          data-practice-streak={streak}
-          data-practice-loading={loadingExercise}
-        >
+        <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
           {streak > 0 && (
             <div className="px-3 py-1.5 rounded-md bg-zinc-950 border border-emerald-500/40 text-emerald-300 font-mono text-xs">
               STREAK {streak}
             </div>
           )}
-          <button
-            type="button"
-            onClick={loadNextExercise}
-            disabled={loadingExercise}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {loadingExercise ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            New Exercise
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={loadNextExercise}
+          disabled={loadingExercise}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {loadingExercise ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <RefreshCw className="h-4 w-4" />
+          )}
+          New Exercise
+        </button>
       </div>
       )}
 
@@ -417,10 +402,6 @@ export function DrillWorkspace() {
           data-practice-exercise-surface="skeleton"
           className={PRACTICE_EXERCISE_CARD_CLASS}
         >
-          <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 bg-black space-y-2">
-            <div className={`h-3 w-28 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-            <div className={`h-6 w-52 sm:w-72 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-          </div>
           <div className="p-5 sm:p-6 space-y-6">
             <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-3">
               <div className={`h-3 w-40 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
@@ -441,31 +422,6 @@ export function DrillWorkspace() {
           data-practice-exercise-surface="drill"
           className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
         >
-          {/* Prompt Header Strip */}
-          <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-black">
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest text-zinc-500 font-mono">
-                <span>Target Structure</span>
-                <InfoTooltip text="Shows the infinitive verb, target tense/mood, and clause transformation required for this exercise." />
-              </div>
-              <div className="text-lg sm:text-xl font-semibold tracking-tight text-white">
-                {drill.prompt.target_verb_display}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
-              <span className="px-2.5 py-1 rounded border border-zinc-800 bg-zinc-950 text-zinc-200">
-                {drill.roll.clause_form.lemma}
-              </span>
-              <span className="px-2.5 py-1 rounded border border-zinc-800 bg-zinc-950 text-zinc-200">
-                {drill.roll.tense_mood.lemma}
-              </span>
-              <span className="px-2.5 py-1 rounded border border-zinc-600 bg-zinc-900 text-white">
-                {drill.roll.syntactic_frame.lemma}
-              </span>
-            </div>
-          </div>
-
           {/* Prompt Body */}
           <div className="p-5 sm:p-6">
             <form

@@ -18,7 +18,13 @@ import {
   alignDrillToClozePolarity,
   remapGradeNodesToClausePolarity,
 } from "@/lib/engine/clause-polarity";
-import { getTenseCode, isFuturProche, isIndicatifPresent } from "@/lib/engine/constraints";
+import {
+  frameRequiresLine2,
+  getFrameCode,
+  getTenseCode,
+  isFuturProche,
+  isIndicatifPresent,
+} from "@/lib/engine/constraints";
 
 const GRADE_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -47,7 +53,8 @@ const GRADE_RESPONSE_SCHEMA: Schema = {
 };
 
 const SYSTEM_INSTRUCTION = `You are a precision French syntax & conjugation grader with targeted credit assignment.
-Evaluate the user's Line 1 (conjugated fill-in-the-blank or full sentence) and Line 2 (clitic / clause transformation) against the rolled constraints.
+Evaluate the user's Line 1 (conjugated fill-in-the-blank or full sentence) and, when Line 2 is required, Line 2 (clitic / clause transformation) against the rolled constraints.
+When rolled_constraints.line2_required is false (core être / avoir conjugation), this drill has only Line 1. Grade that one sentence. Do not mention Line 2, "both lines", clitics, or a pronoun rewrite. feedback_summary may say "the sentence" (e.g. "Great job! The sentence is correctly written in the present indicative.").
 
 Fuzzy Multi-Answer Validation Rules:
 - ACCEPT all grammatically valid surface forms that satisfy the rolled constraints:
@@ -84,7 +91,8 @@ Adjust the grade when needed:
 - If the learner used a grammatically correct subject pronoun (elles, ils, elle, il, …) in place of the named NP subject, that substitution is acceptable. Do not fail a line for that reason alone, and do not describe it as an extra/wrong word.
 - After ne … pas, de/d' is the correct article of negation for rolled des/du/de la. "n'a pas sorti de cartons" is right; do not require "des cartons" and do not blame the noun node.
 - Indefinite un/une is a COD. Never call une clé a prepositional object. Line 2 wants en; "Tu en as descendu une" is complete and correct. Using la is a mapping miss — say "indefinite un/une → en".
-- Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS both lines for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
+- Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS the affected line(s) for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
+- If this drill has only Line 1 (rolled_constraints.line2_required is false, or line2_instruction says conjugation only), do not mention Line 2 or "both lines". Talk about the one sentence.
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
 - Write French elisions with a plain apostrophe (n'a, l'a, d'escalier). Never backslash-escape apostrophes in feedback_summary or canonical sentences.
@@ -135,7 +143,9 @@ function fallbackGrade(params: {
 }): GradeOutput {
   const { roll, prompt, candidateNodeIds, analysis } = params;
   const line1Correct = analysis.line1Correct;
-  const line2Correct = analysis.line2Correct;
+  const line2Correct = frameRequiresLine2(getFrameCode(roll.syntactic_frame))
+    ? analysis.line2Correct
+    : true;
   const isCorrect = line1Correct && line2Correct;
 
   const errorNodes = new Set<string>();
@@ -346,6 +356,7 @@ export async function gradeDrillResponse(params: {
         subject: roll.subject.lemma,
         subject_pronoun: analysis.alias.pronoun,
         modifier_adverb: roll.modifier_adverb?.lemma ?? null,
+        line2_required: frameRequiresLine2(getFrameCode(roll.syntactic_frame)),
       },
       prompt_shown: {
         line1_prompt: prompt.line1_prompt,
@@ -355,7 +366,9 @@ export async function gradeDrillResponse(params: {
       },
       user_submission: {
         line1: params.userLine1,
-        line2: params.userLine2,
+        line2: frameRequiresLine2(getFrameCode(roll.syntactic_frame))
+          ? params.userLine2
+          : "(not required — this drill has only Line 1)",
       },
       mechanical_precheck: {
         line1: analysis.line1,

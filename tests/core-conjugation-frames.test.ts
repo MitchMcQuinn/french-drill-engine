@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SEED_NODES } from "@/db/seed-data";
 import { executeSixStageRoll } from "@/lib/engine/dice-roll";
@@ -7,13 +9,20 @@ import {
   isCoreConjugationFrame,
   isVerbCompatibleWithFrame,
 } from "@/lib/engine/constraints";
+import {
+  analyzeDrillSubmission,
+  applyMechanicalGuards,
+  formatGradeFeedback,
+  rewriteLine1OnlyFeedback,
+} from "@/lib/grade-match";
 import { conjugateSimpleTense } from "@/lib/llm/french-conjugation";
+import { gradeDrillResponse } from "@/lib/llm/grader";
 import { renderDrillPrompt } from "@/lib/llm/prompt-renderer";
 import {
   practiceSubmitEnabled,
   shouldShowPracticeLine2,
 } from "@/lib/practice-ux";
-import type { EngineConfigRecord } from "@/lib/types";
+import type { EngineConfigRecord, GradeOutput } from "@/lib/types";
 
 const DEFAULT_CONFIG: EngineConfigRecord = {
   id: "default",
@@ -210,5 +219,109 @@ describe("Core conjugation frames", () => {
     expect(practiceSubmitEnabled("Marie est à la gare.", "", false)).toBe(true);
     expect(practiceSubmitEnabled("Marie est à la gare.", "", true)).toBe(false);
     expect(practiceSubmitEnabled("", "", false)).toBe(false);
+  });
+});
+
+describe("Line-1-only grade copy", () => {
+  const SCREENSHOT_FEEDBACK =
+    "Great job! Both lines are correctly written in the present indicative tense with the verb être.";
+
+  function coreEtreRoll() {
+    return executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(21),
+      forceClauseNodeId: "clause_declarative",
+      forceTenseNodeId: "tense_indicatif_present",
+      forceFrameNodeId: "frame_core_etre",
+      forceVerbNodeId: "verb_etre",
+      forceSubjectNodeId: "subj_nous",
+    });
+  }
+
+  function twoLineRoll() {
+    return executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(22),
+      forceClauseNodeId: "clause_declarative",
+      forceTenseNodeId: "tense_passe_compose",
+      forceFrameNodeId: "frame_standard_transitive",
+      forceVerbNodeId: "verb_monter",
+      forceSubjectNodeId: "subj_claire_et_sophie",
+    });
+  }
+
+  it("rewrites Gemini praise that mentions both lines", () => {
+    const rewritten = rewriteLine1OnlyFeedback(SCREENSHOT_FEEDBACK, coreEtreRoll());
+    expect(rewritten).toBe(
+      "Great job! The sentence is correctly written in the present indicative tense with the verb être."
+    );
+    expect(rewritten).not.toMatch(/both/i);
+    expect(rewritten).not.toMatch(/\blines\b/i);
+  });
+
+  it("leaves two-line drill copy unchanged", () => {
+    expect(rewriteLine1OnlyFeedback(SCREENSHOT_FEEDBACK, twoLineRoll())).toBe(SCREENSHOT_FEEDBACK);
+  });
+
+  it("formatGradeFeedback applies the rewrite at Practice render", () => {
+    const shown = formatGradeFeedback(SCREENSHOT_FEEDBACK, "être", coreEtreRoll());
+    expect(shown).toMatch(/The sentence is correctly written/);
+    expect(shown).not.toMatch(/both lines/i);
+  });
+
+  it("applyMechanicalGuards rewrites a one-line Gemini PASS", () => {
+    const roll = coreEtreRoll();
+    const canonical = "Nous sommes à la gare.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: canonical,
+      userLine2: "",
+    });
+    expect(analysis.line2Correct).toBe(true);
+
+    const geminiPass: GradeOutput = {
+      is_correct: true,
+      line1_correct: true,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary: SCREENSHOT_FEEDBACK,
+      error_nodes: [],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(geminiPass, analysis, geminiPass.mastered_nodes, roll);
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.feedback_summary).not.toMatch(/both lines/i);
+    expect(guarded.feedback_summary).toMatch(/The sentence is correctly written/);
+  });
+
+  it("fallback grader talks about the conjugated sentence, not Line 2", async () => {
+    const roll = coreEtreRoll();
+    const { data } = await withoutGemini(() => renderDrillPrompt(roll));
+    const { data: grade, provider } = await withoutGemini(() =>
+      gradeDrillResponse({
+        roll,
+        prompt: data,
+        userLine1: data.expected_line1_canonical,
+        userLine2: "",
+      })
+    );
+    expect(provider).toBe("fallback");
+    expect(grade.is_correct).toBe(true);
+    expect(grade.feedback_summary).not.toMatch(/both lines|line 2|clitic/i);
+    expect(grade.feedback_summary).toMatch(/conjugated form|sentence|exact match/i);
+  });
+
+  it("tells the Gemini grader that Line 2 can be omitted", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "src/lib/llm/grader.ts"), "utf8");
+    expect(src).toContain("line2_required");
+    expect(src).toMatch(/this drill has only Line 1/);
   });
 });
