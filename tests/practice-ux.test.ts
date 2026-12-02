@@ -323,10 +323,12 @@ describe("Practice both lines at once", () => {
   it("omits Line 1 / Line 2 from card titles, fields, diffs, and grade chips", () => {
     expect(practiceConjugationCardTitle()).toBe("Conjugation & Auxiliary");
     expect(practiceResponseFieldLabel()).toBe("Response");
-    expect(practiceLine1DiffTitle()).toBe("Diff");
+    expect(practiceLine1DiffTitle()).toBe("Review");
     expect(practiceTransformationCardTitle()).toBe("Pronoun / Clause Transformation");
     expect(practiceTransformationFieldLabel()).toBe("Transformation");
-    expect(practiceTransformationDiffTitle()).toBe("Transformation Diff");
+    expect(practiceTransformationDiffTitle()).toBe("Transformation Review");
+    expect(practiceLine1DiffTitle()).not.toMatch(/diff/i);
+    expect(practiceTransformationDiffTitle()).not.toMatch(/diff/i);
     expect(practiceConjugationGradeChip()).toBe("CONJ");
     expect(practiceTransformationGradeChip()).toBe("TRANS");
     expect(practiceConjugationCardTitle()).not.toMatch(/line\s*1/i);
@@ -459,6 +461,8 @@ describe("Practice both lines at once", () => {
     expect(src).not.toContain("Line 1 Response");
     expect(src).not.toContain("Line 2 Transformation");
     expect(src).not.toContain("Line 2 Diff");
+    expect(src).not.toContain('"Diff"');
+    expect(src).not.toContain("Transformation Diff");
     expect(src).not.toContain("L1:");
     expect(src).not.toContain("L2:");
     expect(src).not.toMatch(/\? "L1" : "L2"/);

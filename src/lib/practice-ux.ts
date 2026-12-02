@@ -155,7 +155,7 @@ export function practiceResponseFieldLabel(): string {
 }
 
 export function practiceLine1DiffTitle(): string {
-  return "Diff";
+  return "Review";
 }
 
 export function practiceTransformationCardTitle(): string {
@@ -167,7 +167,7 @@ export function practiceTransformationFieldLabel(): string {
 }
 
 export function practiceTransformationDiffTitle(): string {
-  return "Transformation Diff";
+  return "Transformation Review";
 }
 
 export function practiceConjugationGradeChip(): string {
