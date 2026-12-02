@@ -143,7 +143,7 @@ describe("buildDynamicWeightSeries", () => {
     expect(series.map((s) => s.id).sort()).toEqual(["tense_pc", "tense_present"]);
     const present = series.find((s) => s.id === "tense_present");
     expect(present?.points[0]?.weight).toBe(focusAt([70, 50, 50, 50, 50, 50]));
-    expect(present?.points.at(-1)?.weight).toBe(focusAt([70, 62, 50, 50, 50, 50]));
+    expect(present?.points.at(-1)?.weight).toBe(focusAt([70, 50, 50, 50, 50, 50]));
     expect(sequenceEnd(drills.length)).toBe(drills.length);
   });
 
@@ -235,6 +235,31 @@ describe("buildDynamicWeightSeries", () => {
     expect(tenses?.markers).toEqual([]);
   });
 
+  it("does not trend up when a clean streak practices different topics in the same category", () => {
+    const mixed: AnalyticsTimeline = {
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: tenseSet(),
+      events: [
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42, "mastered"),
+        event(2, "tense_pc", "2026-12-02T11:00:00.000Z", 42, "mastered"),
+        event(3, "tense_extra_0", "2026-12-02T12:00:00.000Z", 42, "mastered"),
+      ],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: mixed,
+      family: "grammar",
+      category: "all",
+      startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
+    });
+    const weights = series.find((s) => s.id === "tense_mood")?.points.map((p) => p.weight) ?? [];
+    expect(weights).toHaveLength(4);
+    expect(weights[1]).toBeLessThan(weights[0]);
+    expect(weights[2]).toBeLessThanOrEqual(weights[1]);
+    expect(weights[3]).toBeLessThanOrEqual(weights[2]);
+  });
+
   it("raises focus toward High on a miss and eases it back after a correct answer", () => {
     const miss: AnalyticsTimeline = {
       floorPct: 5,
@@ -281,6 +306,7 @@ describe("buildDynamicWeightSeries", () => {
     const tenses = series.find((s) => s.id === "tense_mood");
     const weights = tenses?.points.map((p) => p.weight) ?? [];
     expect(weights[2]).toBeLessThan(weights[1]);
+    expect(weights[3]).toBe(weights[2]);
     expect(weights[4]).toBeLessThan(weights[2]);
     expect(tenses?.markers).toEqual([
       expect.objectContaining({ t: 3, added: ["Passé composé"], removed: [] }),

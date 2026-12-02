@@ -94,7 +94,7 @@ export interface AnalyticsTimeline {
 }
 
 export function analyticsPageBlurb(): string {
-  return "Each drill is one step. Lines are how likely a concept is to appear, from Low (known topics) to High (focus on weak topics). A miss pushes a line up; a clean streak pulls it down. + / − mark Grammar and Lexicon toggles.";
+  return "Each drill is one step. Lines are how likely a concept is to appear, from Low (known topics) to High (focus on weak topics). Only a miss pushes a line up; a clean streak pulls it down. + / − mark Grammar and Lexicon toggles.";
 }
 
 export function isToggleEvent(event: TimelineEvent): boolean {
@@ -347,8 +347,9 @@ function seriesFromSequence(params: {
   const startedWithPractice = practiced.size > 0;
   const points: TimelinePoint[] = [];
   const markers: ToggleMarker[] = [];
+  let displayed = focusOf();
   const emit = (x: number) => {
-    points.push({ t: x, weight: focusOf() });
+    points.push({ t: x, weight: displayed });
   };
   emit(0);
 
@@ -366,6 +367,7 @@ function seriesFromSequence(params: {
         removed.push(params.lemmaById.get(toggle.node_id) ?? toggle.node_id);
       }
     }
+    const seriesUpdates = step.updates.filter((update) => params.nodeIds.has(update.node_id));
     for (const update of step.updates) {
       if (!peerIds.has(update.node_id)) continue;
       lastWeight.set(update.node_id, update.weight);
@@ -373,6 +375,13 @@ function seriesFromSequence(params: {
         practiced.add(update.node_id);
       }
     }
+    const actual = focusOf();
+    const hadError = seriesUpdates.some((update) => update.event_type === "error");
+    const hadMastery = seriesUpdates.some(
+      (update) => update.event_type === "mastered" || update.event_type === undefined
+    );
+    if (hadError) displayed = actual;
+    else if (hadMastery) displayed = Math.min(displayed, actual);
     const x = index + 1;
     emit(x);
     if (added.length > 0 || removed.length > 0) {

@@ -477,7 +477,7 @@ export function DynamicWeightTimeline({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-sm font-semibold text-white inline-flex items-center gap-1.5">
             Focus on weak topics
-            <InfoTooltip text="Each line is how likely that concept is to appear, mapped onto the Focus on weak topics guardrail: Low is a known topic near the floor, High is a weak topic near the ceiling. A miss pushes the line up; a clean streak pulls it down. + / − mark Grammar and Lexicon toggles, not dice-roll topic changes." />
+            <InfoTooltip text="Each line is how likely that concept is to appear, mapped onto the Focus on weak topics guardrail: Low is a known topic near the floor, High is a weak topic near the ceiling. Only a miss pushes the line up. A clean streak, a newly practiced topic, and Grammar/Lexicon toggles do not. + / − mark those toggles, not dice-roll topic changes." />
           </h2>
           <span className="text-[11px] font-mono text-zinc-400 min-h-[1rem]">
             {playheadLabel ?? "\u00a0"}
