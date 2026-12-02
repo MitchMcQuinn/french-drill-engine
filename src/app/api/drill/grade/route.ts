@@ -3,8 +3,8 @@ import {
   applyCreditAssignment,
   approveSharedDrill,
   consumeDailyGrade,
-  getAllNodes,
-  getEngineConfig,
+  getAllNodesForViewer,
+  getEngineConfigForViewer,
   getSharedDrill,
   recordDrillAttempt,
   saveSharedDrillConjugationTable,
@@ -64,10 +64,10 @@ export async function POST(request: Request) {
     const aligned = alignDrillToClozePolarity(
       incomingRoll,
       parsed.data.prompt,
-      getAllNodes()
+      getAllNodesForViewer(viewerId)
     );
     const { roll, prompt } = aligned;
-    const config = getEngineConfig();
+    const config = getEngineConfigForViewer(viewerId);
     const catalog = getSharedDrill(sharedDrillCatalogKey(roll));
     const analysis = analyzeDrillSubmission({
       roll,

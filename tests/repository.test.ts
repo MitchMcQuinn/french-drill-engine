@@ -16,6 +16,7 @@ import {
   deleteNode,
   getAllNodes,
   getAnalyticsSummary,
+  getAllNodesForViewer,
   getApprovedSharedDrill,
   getDrillAttemptForViewer,
   getDrillAttemptReportForViewer,
@@ -26,6 +27,7 @@ import {
   reviewAccessRequest,
   submitAccessRequest,
   updateEngineConfig,
+  updateViewerNodePrefs,
   upsertAppUser,
 } from "@/db/repository";
 import { BOOTSTRAP_SUPER_ADMIN_EMAIL } from "@/lib/access";
@@ -314,5 +316,17 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     });
     expect(approved.status).toBe("approved");
     expect(resolveAppRole(email)).toBe("user");
+  });
+
+  it("keeps grammar toggles personal to each viewer", () => {
+    const nodeId = "tense_indicatif_present";
+    const ada = updateViewerNodePrefs("viewer-ada", nodeId, { enabled: false });
+    expect(ada?.config.enabled).toBe(false);
+    expect(getAllNodesForViewer("viewer-ada").find((n) => n.node_id === nodeId)?.config.enabled).toBe(
+      false
+    );
+    expect(getAllNodesForViewer("viewer-bea").find((n) => n.node_id === nodeId)?.config.enabled).toBe(
+      true
+    );
   });
 });

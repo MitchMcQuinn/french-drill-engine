@@ -87,9 +87,19 @@ export const viewerNodeStats = sqliteTable(
     attempts: integer("attempts").notNull().default(0),
     errors: integer("errors").notNull().default(0),
     lastSeen: text("last_seen"),
+    enabled: integer("enabled"),
+    staticWeight: real("static_weight"),
   },
   (table) => [primaryKey({ columns: [table.viewerId, table.nodeId] })]
 );
+
+export const viewerEngineConfig = sqliteTable("viewer_engine_config", {
+  viewerId: text("viewer_id").primaryKey(),
+  dynamicFloorPct: real("dynamic_floor_pct").notNull(),
+  dynamicCeilingPct: real("dynamic_ceiling_pct").notNull(),
+  decayAlpha: real("decay_alpha").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
 
 export const usageDaily = sqliteTable(
   "usage_daily",

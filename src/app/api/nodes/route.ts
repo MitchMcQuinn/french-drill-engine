@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createNode, getAllNodes } from "@/db/repository";
+import { createNode, getAllNodesForViewer } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
   API_MAX_ID_CHARS,
@@ -10,6 +10,7 @@ import {
   readJsonBody,
   requireApiCaller,
   requireRole,
+  viewerDataKey,
 } from "@/lib/api-guard";
 import { NODE_CATEGORIES, type NodeCategory } from "@/lib/types";
 
@@ -31,18 +32,17 @@ const CreateNodeSchema = z.object({
 export async function GET(request: Request) {
   const caller = await requireApiCaller(request, "nodes-read", API_RATE_LIMITS.nodesRead);
   if (caller instanceof Response) return caller;
-  const forbidden = requireRole(caller, "super_admin");
-  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const categoryParam = searchParams.get("category");
+  const viewerId = viewerDataKey(caller);
 
   if (categoryParam && NODE_CATEGORIES.includes(categoryParam as NodeCategory)) {
-    const items = getAllNodes(categoryParam as NodeCategory);
+    const items = getAllNodesForViewer(viewerId, categoryParam as NodeCategory);
     return jsonPrivate({ nodes: items });
   }
 
-  const items = getAllNodes();
+  const items = getAllNodesForViewer(viewerId);
   return jsonPrivate({ nodes: items });
 }
 

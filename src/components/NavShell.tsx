@@ -26,9 +26,9 @@ const MENU_ITEMS = [
   { href: "/practice-log", label: "Practice Log", hint: "Recent drills", icon: ScrollText, minRole: "user" },
   { href: "/dashboard", label: "Analytics", hint: "Progress", icon: Activity, minRole: "user" },
   { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin" },
-  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers, minRole: "super_admin" },
-  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "super_admin" },
-  { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "super_admin" },
+  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers, minRole: "user" },
+  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "user" },
+  { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "user" },
 ] as const;
 
 interface AuthMe {

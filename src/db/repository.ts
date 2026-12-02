@@ -10,6 +10,7 @@ import {
   nodeWeightHistory,
   sharedDrills,
   usageDaily,
+  viewerEngineConfig,
   viewerNodeStats,
 } from "./schema";
 import {
@@ -81,7 +82,14 @@ export function getAllNodes(category?: NodeCategory): NodeRecord[] {
 
 function loadViewerStatsMap(viewerId: string): Map<
   string,
-  { dynamicWeight: number; attempts: number; errors: number; lastSeen: string | null }
+  {
+    dynamicWeight: number;
+    attempts: number;
+    errors: number;
+    lastSeen: string | null;
+    enabled: number | null;
+    staticWeight: number | null;
+  }
 > {
   const db = getDb();
   const rows = db
@@ -97,35 +105,105 @@ function loadViewerStatsMap(viewerId: string): Map<
         attempts: row.attempts,
         errors: row.errors,
         lastSeen: row.lastSeen ?? null,
+        enabled: row.enabled,
+        staticWeight: row.staticWeight,
       },
     ])
   );
 }
 
-/** Global enabled/static config with this viewer's adaptive weights. */
+/** Global catalog with this viewer's enabled flags and adaptive weights. */
 export function getAllNodesForViewer(viewerId: string, category?: NodeCategory): NodeRecord[] {
   const base = getAllNodes(category);
   if (!viewerId) return base;
   const stats = loadViewerStatsMap(viewerId);
-  return base.map((node) => {
-    const row = stats.get(node.node_id);
-    if (!row) {
-      return {
-        ...node,
-        config: { ...node.config, dynamic_weight: node.config.static_weight },
-        stats: { attempts: 0, errors: 0, last_seen: null },
-      };
-    }
+  return base.map((node) => overlayViewerNode(node, stats.get(node.node_id)));
+}
+
+function overlayViewerNode(
+  node: NodeRecord,
+  row:
+    | {
+        dynamicWeight: number;
+        attempts: number;
+        errors: number;
+        lastSeen: string | null;
+        enabled: number | null;
+        staticWeight: number | null;
+      }
+    | undefined
+): NodeRecord {
+  if (!row) {
     return {
       ...node,
-      config: { ...node.config, dynamic_weight: row.dynamicWeight },
-      stats: {
-        attempts: row.attempts,
-        errors: row.errors,
-        last_seen: row.lastSeen,
-      },
+      config: { ...node.config, dynamic_weight: node.config.static_weight },
+      stats: { attempts: 0, errors: 0, last_seen: null },
     };
-  });
+  }
+  return {
+    ...node,
+    config: {
+      enabled: row.enabled == null ? node.config.enabled : Boolean(row.enabled),
+      static_weight: row.staticWeight ?? node.config.static_weight,
+      dynamic_weight: row.dynamicWeight,
+    },
+    stats: {
+      attempts: row.attempts,
+      errors: row.errors,
+      last_seen: row.lastSeen,
+    },
+  };
+}
+
+export function getNodeForViewer(viewerId: string, nodeId: string): NodeRecord | null {
+  const node = getNodeById(nodeId);
+  if (!node) return null;
+  if (!viewerId) return node;
+  return overlayViewerNode(node, loadViewerStatsMap(viewerId).get(nodeId));
+}
+
+export function updateViewerNodePrefs(
+  viewerId: string,
+  nodeId: string,
+  patch: { enabled?: boolean; static_weight?: number; dynamic_weight?: number }
+): NodeRecord | null {
+  const node = getNodeById(nodeId);
+  if (!node) return null;
+  const current = loadViewerStatsMap(viewerId).get(nodeId);
+  const enabled =
+    patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : (current?.enabled ?? null);
+  const staticWeight =
+    patch.static_weight !== undefined
+      ? Math.max(0, Math.min(100, patch.static_weight))
+      : (current?.staticWeight ?? null);
+  const dynamicWeight =
+    patch.dynamic_weight !== undefined
+      ? Math.max(1, Math.min(100, patch.dynamic_weight))
+      : (current?.dynamicWeight ?? node.config.static_weight);
+
+  getDb()
+    .insert(viewerNodeStats)
+    .values({
+      viewerId,
+      nodeId,
+      dynamicWeight,
+      attempts: current?.attempts ?? 0,
+      errors: current?.errors ?? 0,
+      lastSeen: current?.lastSeen ?? null,
+      enabled,
+      staticWeight,
+    })
+    .onConflictDoUpdate({
+      target: [viewerNodeStats.viewerId, viewerNodeStats.nodeId],
+      set: {
+        dynamicWeight,
+        enabled,
+        staticWeight,
+      },
+    })
+    .run();
+
+  return getNodeForViewer(viewerId, nodeId);
 }
 
 export function getNodeById(nodeId: string): NodeRecord | null {
@@ -268,6 +346,69 @@ export function updateEngineConfig(patch: {
   return getEngineConfig();
 }
 
+export function getEngineConfigForViewer(viewerId: string): EngineConfigRecord {
+  const defaults = getEngineConfig();
+  if (!viewerId) return defaults;
+  const row = getDb()
+    .select()
+    .from(viewerEngineConfig)
+    .where(eq(viewerEngineConfig.viewerId, viewerId))
+    .get();
+  if (!row) return defaults;
+  const floor = clampFloorPct(row.dynamicFloorPct);
+  return {
+    ...defaults,
+    dynamic_floor_pct: floor,
+    dynamic_ceiling_pct: clampCeilingPct(row.dynamicCeilingPct, floor),
+    decay_alpha: clampAdaptationAlpha(row.decayAlpha),
+    updated_at: row.updatedAt,
+  };
+}
+
+export function updateEngineConfigForViewer(
+  viewerId: string,
+  patch: {
+    dynamic_floor_pct?: number;
+    dynamic_ceiling_pct?: number;
+    decay_alpha?: number;
+  }
+): EngineConfigRecord {
+  const current = getEngineConfigForViewer(viewerId);
+  const now = new Date().toISOString();
+  const nextFloor = clampFloorPct(patch.dynamic_floor_pct ?? current.dynamic_floor_pct);
+  const nextCeiling = clampCeilingPct(
+    patch.dynamic_ceiling_pct ?? current.dynamic_ceiling_pct,
+    nextFloor
+  );
+  const nextAlpha = clampAdaptationAlpha(patch.decay_alpha ?? current.decay_alpha);
+  getDb()
+    .insert(viewerEngineConfig)
+    .values({
+      viewerId,
+      dynamicFloorPct: nextFloor,
+      dynamicCeilingPct: nextCeiling,
+      decayAlpha: nextAlpha,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: viewerEngineConfig.viewerId,
+      set: {
+        dynamicFloorPct: nextFloor,
+        dynamicCeilingPct: nextCeiling,
+        decayAlpha: nextAlpha,
+        updatedAt: now,
+      },
+    })
+    .run();
+  return getEngineConfigForViewer(viewerId);
+}
+
+export function resetViewerPractice(viewerId: string): void {
+  const db = getDb();
+  db.delete(viewerNodeStats).where(eq(viewerNodeStats.viewerId, viewerId)).run();
+  db.delete(viewerEngineConfig).where(eq(viewerEngineConfig.viewerId, viewerId)).run();
+}
+
 export function resetSeedWeights(): void {
   const db = getDb();
   const seedMap = new Map(SEED_NODES.map((n) => [n.node_id, n]));
@@ -315,6 +456,8 @@ export function applyCreditAssignment(params: {
           attempts: node.stats.attempts,
           errors: node.stats.errors,
           lastSeen: node.stats.last_seen,
+          enabled: null,
+          staticWeight: null,
         };
     const beforeWeight = current?.dynamicWeight ?? node.config.static_weight;
     const nextAttempts = (current?.attempts ?? 0) + 1;
@@ -352,6 +495,8 @@ export function applyCreditAssignment(params: {
         attempts: nextAttempts,
         errors: nextErrors,
         lastSeen: now,
+        enabled: current?.enabled ?? null,
+        staticWeight: current?.staticWeight ?? null,
       });
     } else {
       db.update(nodes)

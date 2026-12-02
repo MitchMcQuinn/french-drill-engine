@@ -28,10 +28,13 @@ describe("access roles", () => {
     expect(roleAtLeast("user", "admin")).toBe(false);
   });
 
-  it("hides grammar, lexicon, and guardrails from non super-admins", () => {
-    expect(menuHrefsForRole("user")).toEqual(["/", "/practice-log", "/dashboard"]);
+  it("gives every role grammar, lexicon, and guardrails", () => {
+    expect(menuHrefsForRole("user")).toEqual(
+      expect.arrayContaining(["/", "/practice-log", "/dashboard", "/config", "/guardrails", "/lexicon"])
+    );
+    expect(menuHrefsForRole("user")).not.toContain("/admin");
     expect(menuHrefsForRole("admin")).toContain("/admin");
-    expect(menuHrefsForRole("admin")).not.toContain("/lexicon");
+    expect(menuHrefsForRole("admin")).toContain("/lexicon");
     expect(menuHrefsForRole("super_admin")).toEqual(
       expect.arrayContaining(["/admin", "/config", "/guardrails", "/lexicon"])
     );

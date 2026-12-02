@@ -34,8 +34,7 @@ export function canManageUser(actor: AppRole, targetEmail: string, targetRole: A
 }
 
 export function menuHrefsForRole(role: AppRole): string[] {
-  const items = ["/", "/practice-log", "/dashboard"];
+  const items = ["/", "/practice-log", "/dashboard", "/config", "/guardrails", "/lexicon"];
   if (roleAtLeast(role, "admin")) items.push("/admin");
-  if (role === "super_admin") items.push("/config", "/guardrails", "/lexicon");
   return items;
 }

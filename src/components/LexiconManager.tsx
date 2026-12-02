@@ -85,6 +85,7 @@ export function LexiconManager() {
   const [tagProvider, setTagProvider] = useState<"gemini" | "fallback" | null>(null);
   const [savingWord, setSavingWord] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [canAddVocabulary, setCanAddVocabulary] = useState(false);
 
   const loadNodes = useCallback(async () => {
     setLoading(true);
@@ -100,6 +101,15 @@ export function LexiconManager() {
   useEffect(() => {
     loadNodes();
   }, [loadNodes]);
+
+  useEffect(() => {
+    void fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((me: { role?: string }) => {
+        setCanAddVocabulary(me.role === "super_admin");
+      })
+      .catch(() => setCanAddVocabulary(false));
+  }, []);
 
   const runAutoTagger = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,7 +283,7 @@ export function LexiconManager() {
         </p>
       </div>
 
-      {/* Vocabulary Auto-Tagger Card */}
+      {canAddVocabulary ? (
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -711,6 +721,7 @@ export function LexiconManager() {
           </div>
         )}
       </div>
+      ) : null}
 
       {/* Tabbed Separation: Grammar Rules vs Lexical Categories */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
@@ -884,7 +895,8 @@ export function LexiconManager() {
                       </div>
                     </div>
 
-                    {["verb", "noun", "adjective", "adverb", "preposition"].includes(node.category) && (
+                    {canAddVocabulary &&
+                      ["verb", "noun", "adjective", "adverb", "preposition"].includes(node.category) && (
                       <button
                         type="button"
                         onClick={() => removeNode(node.node_id)}

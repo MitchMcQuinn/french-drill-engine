@@ -110,7 +110,17 @@ function createTables(sqlite: Database.Database) {
       attempts INTEGER NOT NULL DEFAULT 0,
       errors INTEGER NOT NULL DEFAULT 0,
       last_seen TEXT,
+      enabled INTEGER,
+      static_weight REAL,
       PRIMARY KEY (viewer_id, node_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS viewer_engine_config (
+      viewer_id TEXT PRIMARY KEY,
+      dynamic_floor_pct REAL NOT NULL,
+      dynamic_ceiling_pct REAL NOT NULL,
+      decay_alpha REAL NOT NULL,
+      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS usage_daily (
@@ -135,6 +145,13 @@ function migrateSchema(sqlite: Database.Database) {
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_attempts_viewer ON drill_attempts(viewer_id)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_weight_history_viewer ON node_weight_history(viewer_id)`);
   sqlite.exec(`UPDATE engine_config SET mode = 'dynamic' WHERE mode != 'dynamic'`);
+  const viewerStatCols = sqlite.pragma("table_info(viewer_node_stats)") as Array<{ name: string }>;
+  if (Array.isArray(viewerStatCols) && !viewerStatCols.some((c) => c.name === "enabled")) {
+    sqlite.exec(`ALTER TABLE viewer_node_stats ADD COLUMN enabled INTEGER`);
+  }
+  if (Array.isArray(viewerStatCols) && !viewerStatCols.some((c) => c.name === "static_weight")) {
+    sqlite.exec(`ALTER TABLE viewer_node_stats ADD COLUMN static_weight REAL`);
+  }
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {

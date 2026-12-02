@@ -5,6 +5,7 @@ import {
   getAllNodesForViewer,
   getApprovedSharedDrill,
   getEngineConfig,
+  getEngineConfigForViewer,
 } from "@/db/repository";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
@@ -36,7 +37,9 @@ export async function generateOneDrill(
   const allNodes = options?.viewerId
     ? getAllNodesForViewer(options.viewerId)
     : getAllNodes();
-  const config = getEngineConfig();
+  const config = options?.viewerId
+    ? getEngineConfigForViewer(options.viewerId)
+    : getEngineConfig();
   const roll = executeSixStageRoll(allNodes, config, rollOptionsFrom(options));
   const cached = getApprovedSharedDrill(roll);
   if (cached?.roll && cached.prompt) {

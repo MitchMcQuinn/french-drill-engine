@@ -111,10 +111,11 @@ describe("API route wiring", () => {
     expect(routeSrc("access/review/route.ts")).toContain('requireRole(caller, "admin")');
   });
 
-  it("keeps grammar and lexicon writes on super admins", () => {
-    expect(routeSrc("config/route.ts")).toContain('requireRole(caller, "super_admin")');
+  it("keeps custom vocabulary on super admins while personal toggles stay open", () => {
+    expect(routeSrc("config/route.ts")).not.toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("nodes/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("lexicon/autotag/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("updateViewerNodePrefs");
     expect(routeSrc("access/route.ts")).toContain('requireRole(caller, "admin")');
   });
 
