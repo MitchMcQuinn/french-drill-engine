@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { AppWordmark } from "@/components/AppWordmark";
+import { InstallAppBanner } from "@/components/InstallAppBanner";
 import { APP_TAGLINE } from "@/lib/brand";
 
 function SignInBody() {
@@ -10,7 +11,7 @@ function SignInBody() {
   const error = params.get("error");
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
+    <div className="min-h-screen flex items-center justify-center px-4 pb-28">
       <div className="mx-auto max-w-md w-full space-y-6 py-10 text-center">
         <AppWordmark className="text-4xl sm:text-5xl" />
         <p className="text-sm text-zinc-400">{APP_TAGLINE}</p>
@@ -36,6 +37,7 @@ function SignInBody() {
           </a>
         </div>
       </div>
+      <InstallAppBanner />
     </div>
   );
 }
