@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { roleAtLeast, type AppRole } from "@/lib/access";
 import { frameRequiresLine2 } from "@/lib/engine/constraints";
 import {
   GradeOutputSchema,
@@ -353,12 +354,23 @@ export function shouldShowPracticeAccentBar(params: {
 }
 
 /**
- * After Check Answer, hide New Exercise / streak and the cloze card.
- * Only the grade panel and Next remain.
+ * After Check Answer, hide New Exercise and the cloze card.
+ * Streak stays in the app header. Only the grade panel and Next remain.
  */
 export function shouldShowPracticeExerciseChrome(hasGradeResult: boolean): boolean {
   return !hasGradeResult;
 }
+
+/** Skip-without-grading is admin chrome. Learners go through Check Answer → Next. */
+export function shouldShowPracticeNewExercise(role?: AppRole | null): boolean {
+  return Boolean(role) && roleAtLeast(role as AppRole, "admin");
+}
+
+export const PRACTICE_STREAK_PILL_CLASS =
+  "px-2.5 py-1 rounded-md bg-zinc-950 border border-purple-500/40 text-purple-300 font-mono text-xs" as const;
+
+export const PRACTICE_VERB_LEMMA_CHIP_CLASS =
+  "text-xs font-mono text-yellow-400 border border-yellow-400/40 bg-zinc-900 px-2 py-0.5 rounded" as const;
 
 /**
  * After Check Answer, park Next + PASS/FIX in a mobile-only sticky footer so

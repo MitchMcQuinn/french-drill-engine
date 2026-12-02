@@ -69,6 +69,8 @@ import {
   practiceLinePredictiveTextProps,
   practiceSessionSnapshot,
   practiceStickyGradeSummary,
+  PRACTICE_STREAK_PILL_CLASS,
+  PRACTICE_VERB_LEMMA_CHIP_CLASS,
   practiceStreakAfterGradedAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
@@ -78,8 +80,10 @@ import {
   shouldRestorePracticeDrill,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
+  shouldShowPracticeNewExercise,
   shouldShowPracticeWeightChips,
 } from "@/lib/practice-ux";
+import type { AppRole } from "@/lib/access";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
 
@@ -125,6 +129,8 @@ export function DrillWorkspace() {
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [viewerRole, setViewerRole] = useState<AppRole | null>(null);
+  const [headerSlot, setHeaderSlot] = useState<Element | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const skipRestoredGradeScrollRef = useRef(false);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
@@ -133,9 +139,19 @@ export function DrillWorkspace() {
 
   useEffect(() => {
     setMounted(true);
+    setHeaderSlot(document.querySelector("[data-app-header-end]"));
     return () => {
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
     };
+  }, []);
+
+  useEffect(() => {
+    void fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data: { role?: AppRole | null }) => {
+        setViewerRole(data.role ?? null);
+      })
+      .catch(() => setViewerRole(null));
   }, []);
 
   // Keep the sticky accents bar docked directly above mobile soft keyboards
@@ -421,6 +437,7 @@ export function DrillWorkspace() {
     Boolean(drill)
   );
   const showExerciseChrome = shouldShowPracticeExerciseChrome(Boolean(result));
+  const showNewExercise = shouldShowPracticeNewExercise(viewerRole);
 
   return (
     <div
@@ -428,33 +445,38 @@ export function DrillWorkspace() {
         result ? PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS : ""
       }`}
     >
-      {/* Streak + New Exercise */}
-      {showExerciseChrome && (
-      <div
-        data-practice-chrome="practice-header"
-        className="flex flex-wrap items-center justify-between gap-2.5"
-      >
-        <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
-          {streak > 0 && (
-            <div className="px-3 py-1.5 rounded-md bg-zinc-950 border border-emerald-500/40 text-emerald-300 font-mono text-xs">
-              STREAK {streak}
-            </div>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={loadNextExercise}
-          disabled={loadingExercise}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+      {mounted && headerSlot
+        ? createPortal(
+            <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
+              {streak > 0 && (
+                <div className={PRACTICE_STREAK_PILL_CLASS} data-app-header-streak>
+                  STREAK {streak}
+                </div>
+              )}
+            </div>,
+            headerSlot
+          )
+        : null}
+
+      {showExerciseChrome && showNewExercise && (
+        <div
+          data-practice-chrome="practice-header"
+          className="flex flex-wrap items-center justify-end gap-2.5"
         >
-          {loadingExercise ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4" />
-          )}
-          New Exercise
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={loadNextExercise}
+            disabled={loadingExercise}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {loadingExercise ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            New Exercise
+          </button>
+        </div>
       )}
 
       {error && (
@@ -524,7 +546,7 @@ export function DrillWorkspace() {
                           {practicePromptGenderChip(drill.prompt, drill.roll)}
                         </span>
                       )}
-                      <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                      <span className={PRACTICE_VERB_LEMMA_CHIP_CLASS}>
                         {drill.roll.verb.lemma}
                       </span>
                     </div>
@@ -773,12 +795,7 @@ export function DrillWorkspace() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs font-mono" data-practice-streak={streak}>
-              {streak > 0 && (
-                <span className="px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-950/40 text-emerald-300">
-                  STREAK {streak}
-                </span>
-              )}
+            <div className="flex items-center gap-2 text-xs font-mono">
               <span
                 className={`px-2.5 py-1 rounded border ${
                   result.grade.line1_correct

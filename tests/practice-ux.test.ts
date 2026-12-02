@@ -56,8 +56,11 @@ import {
   serializePracticeSession,
   shouldRestorePracticeDrill,
   shouldShowPracticeAccentBar,
+  PRACTICE_STREAK_PILL_CLASS,
+  PRACTICE_VERB_LEMMA_CHIP_CLASS,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
+  shouldShowPracticeNewExercise,
   shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
 } from "@/lib/practice-ux";
@@ -92,6 +95,23 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
     expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
+  });
+
+  it("puts a purple streak in the app header and keeps New Exercise admin-only", () => {
+    expect(shouldShowPracticeNewExercise("user")).toBe(false);
+    expect(shouldShowPracticeNewExercise(null)).toBe(false);
+    expect(shouldShowPracticeNewExercise("admin")).toBe(true);
+    expect(shouldShowPracticeNewExercise("super_admin")).toBe(true);
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("text-purple-300");
+    expect(PRACTICE_STREAK_PILL_CLASS).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+    expect(PRACTICE_VERB_LEMMA_CHIP_CLASS).toContain("text-yellow-400");
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("[data-app-header-end]");
+    expect(src).toContain("createPortal");
+    expect(src).toContain("PRACTICE_STREAK_PILL_CLASS");
+    expect(src).toContain("PRACTICE_VERB_LEMMA_CHIP_CLASS");
+    expect(src).toContain("shouldShowPracticeNewExercise");
+    expect(src).not.toContain("text-emerald-300 font-mono text-xs");
   });
 
   it("records the longest consecutive correct streak in chronological order", () => {
@@ -194,6 +214,7 @@ describe("Practice UX chrome", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeExerciseChrome");
     expect(src).toContain("showExerciseChrome");
+    expect(src).toContain("showNewExercise");
     expect(src).toContain('data-practice-chrome="practice-header"');
     expect(src).toContain('data-practice-chrome="grade-result"');
     expect(src).toContain('data-practice-chrome="grade-next"');

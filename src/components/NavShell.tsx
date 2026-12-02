@@ -113,6 +113,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
                 {APP_TAGLINE}
               </span>
             </Link>
+            <div data-app-header-end className="ml-auto flex items-center" />
           </div>
 
           {menuOpen && (

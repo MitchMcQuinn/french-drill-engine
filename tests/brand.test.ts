@@ -80,6 +80,7 @@ describe("Encore branding and hamburger nav", () => {
     expect(src).toContain('href: "/"');
     expect(src).not.toContain('label: "Config"');
     expect(src).toContain("left-4 sm:left-6");
+    expect(src).toContain("data-app-header-end");
     expect(src).not.toContain("right-4 sm:right-6");
     expect(src).not.toContain("grid-cols-4");
     expect(src).not.toContain("hidden md:flex");
