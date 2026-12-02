@@ -807,9 +807,8 @@ export function DrillWorkspace() {
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                    <span>Conjugation reference</span>
-                    <InfoTooltip text="Full paradigm of this drill’s verb in the rolled tense/mood. Generated on demand for study — not stored per verb. The highlighted row is the person/number you needed." />
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                    Conjugation reference
                   </div>
                   <div className="text-sm font-semibold text-white">
                     <span className="italic">{result.conjugation_table.infinitive}</span>
