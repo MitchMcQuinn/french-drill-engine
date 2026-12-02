@@ -1,4 +1,30 @@
-import type { NodeCategory } from "@/lib/types";
+import type { NodeCategory, NodeRecord } from "@/lib/types";
+
+/** Pronoun subjects first (je → elles), then named people, then dummy il. */
+const SUBJECT_PRONOUN_ORDER = [
+  "je",
+  "tu",
+  "il",
+  "elle",
+  "on",
+  "nous",
+  "vous",
+  "ils",
+  "elles",
+] as const;
+
+export function sortConfigSubjectNodes(nodes: NodeRecord[]): NodeRecord[] {
+  return [...nodes].sort((a, b) => {
+    const key = (node: NodeRecord) => {
+      if (node.metadata.impersonal_only) return "2";
+      const lemma = node.lemma.replace(/\s*\(impersonnel\)\s*/gi, "").trim().toLowerCase();
+      const idx = SUBJECT_PRONOUN_ORDER.indexOf(lemma as (typeof SUBJECT_PRONOUN_ORDER)[number]);
+      if (idx >= 0) return `0-${String(idx).padStart(2, "0")}`;
+      return `1-${node.lemma}`;
+    };
+    return key(a).localeCompare(key(b));
+  });
+}
 
 /** Grammar systems whose rotation is edited on Config. */
 export const CONFIG_NODE_CATEGORIES: readonly NodeCategory[] = [

@@ -171,6 +171,22 @@ function startsWithVowel(word: string): boolean {
   return /^[aeiouyhàâéèêëîïôùûœ]/i.test(word);
 }
 
+/** Est-ce que + il/elle/on → Est-ce qu'il. */
+export function estCeQuePrefix(subject: string): string {
+  return startsWithVowel(subject.trim()) ? "Est-ce qu'" : "Est-ce que ";
+}
+
+/** Je + ai/étais → J'ai / J'étais. */
+export function joinSubjectToFollowing(subject: string, following: string): string {
+  const next = following.replace(/^\s+/, "");
+  const bare = subject.replace(/\s*\(impersonnel\)\s*/gi, "").trim();
+  if (bare.toLowerCase() === "je" && startsWithVowel(next)) {
+    const elided = subject === subject.toLowerCase() ? "j'" : "J'";
+    return `${elided}${next}`;
+  }
+  return `${subject} ${next}`;
+}
+
 function capitalize(str: string): string {
   if (!str) return str;
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -289,10 +305,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     const extraTail = roll.verb.lemma === "se rendre compte" ? " compte" : "";
     const negPrefix = clauseCode === "negative" ? "n'" : "";
     const negSuffix = clauseCode === "negative" ? " pas" : "";
-    const questPrefix = clauseCode === "interrogative" ? "Est-ce que " : "";
     const endPunct = clauseCode === "interrogative" ? " ?" : ".";
     const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
     const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
+    const questPrefix = clauseCode === "interrogative" ? estCeQuePrefix(line1Subj) : "";
 
     const refl1 = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, startsWithVowel(auxForm)) : "";
     const verbChunk1 =
@@ -313,7 +329,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
           : midAdv
             ? `${questPrefix}${line1Subj} ______${midAdv} ______ ${complement}${tailAdv}${endPunct}`
             : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
-    canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${tailAdv}${endPunct}`;
+    canonicalLine1 = `${questPrefix}${joinSubjectToFollowing(
+      line1Subj,
+      `${verbChunk1} ${complement}${tailAdv}${endPunct}`
+    )}`;
 
     // Line 2 with clitics
     const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "y";
@@ -343,16 +362,19 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
       cliticAuxChunk = `${nePart}${cliticStr}${auxForm}${negSuffix}${midAdv} ${ppLine2}`;
     }
 
-    canonicalLine2 = `${questPrefix}${line2Subj} ${cliticAuxChunk}${tailAdv}${endPunct}`;
+    canonicalLine2 = `${questPrefix}${joinSubjectToFollowing(
+      line2Subj,
+      `${cliticAuxChunk}${tailAdv}${endPunct}`
+    )}`;
     line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")})${negPrefix ? " à la forme négative" : ""}.`;
   } else if (isFuturProche(tenseCode)) {
     const allerForm = conjugateAllerPresent(subjMeta.person, subjMeta.number);
     const inf = line1InfinitiveSurface(roll);
     const extraTail = roll.verb.lemma === "se rendre compte" && !/\bcompte\b/i.test(inf) ? " compte" : "";
-    const questPrefix = clauseCode === "interrogative" ? "Est-ce que " : "";
     const endPunct = clauseCode === "interrogative" ? " ?" : ".";
     const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
     const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
+    const questPrefix = clauseCode === "interrogative" ? estCeQuePrefix(line1Subj) : "";
     const allerVowel = startsWithVowel(allerForm);
     const negAller = clauseCode === "negative"
       ? `${allerVowel ? "n'" : "ne "}${allerForm} pas`
@@ -369,7 +391,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
       clauseCode === "negative"
         ? `${questPrefix}${line1Subj} ne ______ pas ______ ${complement}${tailAdv}${endPunct}`
         : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
-    canonicalLine1 = `${questPrefix}${line1Subj} ${verbChunk1} ${complement}${tailAdv}${endPunct}`;
+    canonicalLine1 = `${questPrefix}${joinSubjectToFollowing(
+      line1Subj,
+      `${verbChunk1} ${complement}${tailAdv}${endPunct}`
+    )}`;
 
     const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "y";
     let infLine2 = "";
@@ -385,7 +410,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     }
     const verbChunk2 =
       clauseCode === "negative" ? `${negAller} ${infLine2}` : `${allerForm} ${infLine2}`;
-    canonicalLine2 = `${questPrefix}${line2Subj} ${verbChunk2}${tailAdv}${endPunct}`;
+    canonicalLine2 = `${questPrefix}${joinSubjectToFollowing(
+      line2Subj,
+      `${verbChunk2}${tailAdv}${endPunct}`
+    )}`;
     line2Instruction = `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")}) avant l'infinitif.`;
   } else {
     // Simple tenses (indicatif présent / imparfait)
@@ -396,10 +424,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
       subjMeta.number
     );
     const refl = isReflexive ? reflexivePronoun(subjMeta.person, subjMeta.number, startsWithVowel(verbForm)) : "";
-    const questPrefix = clauseCode === "interrogative" ? "Est-ce que " : "";
     const endPunct = clauseCode === "interrogative" ? " ?" : ".";
     const line1Subj = clauseCode === "interrogative" ? subjSurface.toLowerCase() : subjSurface;
     const line2Subj = clauseCode === "interrogative" ? subjMeta.pronoun : subjPronoun;
+    const questPrefix = clauseCode === "interrogative" ? estCeQuePrefix(line1Subj) : "";
 
     line1Prompt =
       clauseCode === "negative"
@@ -407,8 +435,14 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
         : `${questPrefix}${line1Subj} _______ ${complement}${tailAdv}${endPunct}`;
     canonicalLine1 =
       clauseCode === "negative"
-        ? `${questPrefix}${line1Subj} ne ${refl}${verbForm} pas ${complement}${tailAdv}${endPunct}`
-        : `${questPrefix}${line1Subj} ${refl}${verbForm} ${complement}${tailAdv}${endPunct}`;
+        ? `${questPrefix}${joinSubjectToFollowing(
+            line1Subj,
+            `ne ${refl}${verbForm} pas ${complement}${tailAdv}${endPunct}`
+          )}`
+        : `${questPrefix}${joinSubjectToFollowing(
+            line1Subj,
+            `${refl}${verbForm} ${complement}${tailAdv}${endPunct}`
+          )}`;
 
     const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "le";
     const cliticPrefix =
@@ -421,8 +455,11 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
 
     canonicalLine2 =
       clauseCode === "negative"
-        ? `${questPrefix}${line2Subj} ne ${verbChunk2} pas${tailAdv}${endPunct}`
-        : `${questPrefix}${line2Subj} ${verbChunk2}${tailAdv}${endPunct}`;
+        ? `${questPrefix}${joinSubjectToFollowing(
+            line2Subj,
+            `ne ${verbChunk2} pas${tailAdv}${endPunct}`
+          )}`
+        : `${questPrefix}${joinSubjectToFollowing(line2Subj, `${verbChunk2}${tailAdv}${endPunct}`)}`;
 
     line2Instruction = isIndicatifPresent(tenseCode)
       ? `Remplacez le sujet et "${complement}" par des pronoms (${subjMeta.pronoun} + ${roll.target_clitics.join(" + ")}) avant le verbe conjugué.`

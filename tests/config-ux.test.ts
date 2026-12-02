@@ -175,4 +175,10 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(lexicon).toContain('href="/config"');
     expect(lexicon).not.toContain("Grammar &amp; Lexicon Manager");
   });
+
+  it("lists je, elle, and on as Config subjects", () => {
+    const src = fs.readFileSync(PANEL, "utf8");
+    expect(src).toContain("sortConfigSubjectNodes");
+    expect(src).toMatch(/je, tu, il, elle, on/);
+  });
 });

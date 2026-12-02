@@ -30,6 +30,7 @@ import {
   GUARDRAIL_RANGES,
   guardrailsRangeBlurb,
   sliderToAdaptationAlpha,
+  sortConfigSubjectNodes,
 } from "@/lib/config-ux";
 
 const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }> = [
@@ -51,7 +52,7 @@ const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }
   {
     key: "subject",
     label: "Subjects",
-    tip: "Controls masculine/feminine and singular/plural subjects to test gender and number agreement.",
+    tip: "Named people and subject pronouns (je, tu, il, elle, on, nous, vous, ils, elles). Turn items on or off to choose who appears in drills.",
   },
   {
     key: "mechanic",
@@ -142,10 +143,10 @@ export function ConfigPanel() {
     });
   };
 
-  const categoryNodes = useMemo(
-    () => nodes.filter((n) => n.category === activeCat),
-    [nodes, activeCat]
-  );
+  const categoryNodes = useMemo(() => {
+    const filtered = nodes.filter((n) => n.category === activeCat);
+    return activeCat === "subject" ? sortConfigSubjectNodes(filtered) : filtered;
+  }, [nodes, activeCat]);
 
   const activeCategoryMeta = CONFIG_CATEGORIES.find((c) => c.key === activeCat);
 
