@@ -20,6 +20,11 @@ export function roleAtLeast(role: AppRole, minimum: AppRole): boolean {
   return rank[role] >= rank[minimum];
 }
 
+/** Admins can keep generating and checking answers past the learner daily caps. */
+export function roleSkipsPracticeQuota(role: AppRole): boolean {
+  return roleAtLeast(role, "admin");
+}
+
 export function canAssignRole(actor: AppRole, nextRole: AppRole): boolean {
   if (actor === "super_admin") return true;
   if (actor === "admin") return nextRole === "user" || nextRole === "admin";

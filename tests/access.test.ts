@@ -7,6 +7,7 @@ import {
   menuHrefsForRole,
   normalizeEmail,
   roleAtLeast,
+  roleSkipsPracticeQuota,
 } from "@/lib/access";
 import {
   isAuthPublicPath,
@@ -26,6 +27,9 @@ describe("access roles", () => {
     expect(canAssignRole("super_admin", "super_admin")).toBe(true);
     expect(roleAtLeast("admin", "user")).toBe(true);
     expect(roleAtLeast("user", "admin")).toBe(false);
+    expect(roleSkipsPracticeQuota("user")).toBe(false);
+    expect(roleSkipsPracticeQuota("admin")).toBe(true);
+    expect(roleSkipsPracticeQuota("super_admin")).toBe(true);
   });
 
   it("gives every role grammar, lexicon, and guardrails", () => {

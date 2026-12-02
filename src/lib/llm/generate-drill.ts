@@ -23,11 +23,17 @@ import {
 export type GenerateDrillOptions = DiceRollOptions & {
   forceNaturalGateDenies?: number;
   viewerId?: string;
+  skipDailyQuota?: boolean;
 };
 
 function rollOptionsFrom(options?: GenerateDrillOptions): DiceRollOptions | undefined {
   if (!options) return undefined;
-  const { forceNaturalGateDenies: _omitForce, viewerId: _omitViewer, ...rollOptions } = options;
+  const {
+    forceNaturalGateDenies: _omitForce,
+    viewerId: _omitViewer,
+    skipDailyQuota: _omitQuota,
+    ...rollOptions
+  } = options;
   return rollOptions;
 }
 
@@ -54,7 +60,11 @@ export async function generateOneDrill(
       llm_provider: "catalog",
     };
   }
-  if (options?.viewerId && !consumeDailyUncachedGenerate(options.viewerId)) {
+  if (
+    options?.viewerId &&
+    !options.skipDailyQuota &&
+    !consumeDailyUncachedGenerate(options.viewerId)
+  ) {
     throw new DailyGenerateLimitError();
   }
   const { data: prompt, provider } = await renderDrillPrompt(roll);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireIdentity, type PersonIdentity, type VerifiedIdentity } from "../../cursor/identity";
-import { roleAtLeast, type AppRole } from "@/lib/access";
+import { roleAtLeast, roleSkipsPracticeQuota, type AppRole } from "@/lib/access";
 import { resolveAppRole } from "@/db/repository";
 import {
   ENCORE_SESSION_COOKIE,
@@ -148,8 +148,10 @@ export async function requireApiCaller(
   route: string,
   spec: ApiRateSpec
 ): Promise<ApiCaller | Response> {
-  const identity = await requireSessionCaller(request, route, spec);
-  if (identity instanceof Response) return identity;
+  const identity = await resolveRequestIdentity(request);
+  if (identity instanceof Response) {
+    return withPrivateCache(identity);
+  }
 
   const resolved = identity.email ? resolveAppRole(identity.email) : null;
   if (isGoogleAuthConfigured() && !resolved) {
@@ -159,6 +161,11 @@ export async function requireApiCaller(
     );
   }
   const role: AppRole = resolved ?? "super_admin";
+  if (!roleSkipsPracticeQuota(role)) {
+    if (!consumeRateLimit(`${viewerDataKey(identity)}:${route}`, spec)) {
+      return jsonPrivate({ error: "Too many requests" }, { status: 429 });
+    }
+  }
   return { ...identity, role };
 }
 

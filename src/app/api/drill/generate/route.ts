@@ -9,6 +9,7 @@ import {
   viewerDataKey,
 } from "@/lib/api-guard";
 import { DailyGenerateLimitError } from "@/db/repository";
+import { roleSkipsPracticeQuota } from "@/lib/access";
 import { generateApprovedDrill } from "@/lib/llm/generate-drill";
 import { parseForceNaturalGateDenies } from "@/lib/llm/natural-french-gate";
 
@@ -46,8 +47,12 @@ export async function POST(request: Request) {
             ...options,
             forceNaturalGateDenies: parseForceNaturalGateDenies(options.forceNaturalGateDenies),
             viewerId: viewerDataKey(caller),
+            skipDailyQuota: roleSkipsPracticeQuota(caller.role),
           }
-        : { viewerId: viewerDataKey(caller) }
+        : {
+            viewerId: viewerDataKey(caller),
+            skipDailyQuota: roleSkipsPracticeQuota(caller.role),
+          }
     );
 
     return jsonPrivate({

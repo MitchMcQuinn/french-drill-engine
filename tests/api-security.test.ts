@@ -125,7 +125,18 @@ describe("API route wiring", () => {
     const src = routeSrc("drill/grade/route.ts");
     expect(src).toContain("API_MAX_LINE_CHARS");
     expect(src).toContain("viewerDataKey(caller)");
+    expect(src).toContain("roleSkipsPracticeQuota(caller.role)");
     expect(API_MAX_LINE_CHARS).toBe(400);
+  });
+
+  it("lets admins skip the daily generate and grade caps", () => {
+    const generate = routeSrc("drill/generate/route.ts");
+    expect(generate).toContain("skipDailyQuota: roleSkipsPracticeQuota(caller.role)");
+    const grade = routeSrc("drill/grade/route.ts");
+    expect(grade).toContain("!roleSkipsPracticeQuota(caller.role) && !consumeDailyGrade");
+    const guard = fs.readFileSync(path.resolve(process.cwd(), "src/lib/api-guard.ts"), "utf8");
+    expect(guard).toContain("roleSkipsPracticeQuota(role)");
+    expect(guard).toContain("consumeRateLimit");
   });
 
   it("scopes drill previews to the signed-in viewer's attempt", () => {

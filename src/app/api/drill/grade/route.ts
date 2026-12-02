@@ -19,6 +19,7 @@ import {
   requireApiCaller,
   viewerDataKey,
 } from "@/lib/api-guard";
+import { roleSkipsPracticeQuota } from "@/lib/access";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { frameRequiresLine2, getFrameCode } from "@/lib/engine/constraints";
 import { analyzeDrillSubmission } from "@/lib/grade-match";
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     const incomingRoll = parsed.data.roll as unknown as RollResult;
     const { userLine1, userLine2 } = parsed.data;
     const viewerId = viewerDataKey(caller);
-    if (!consumeDailyGrade(viewerId)) {
+    if (!roleSkipsPracticeQuota(caller.role) && !consumeDailyGrade(viewerId)) {
       return jsonPrivate(
         { error: "Daily check-answer limit reached. Come back tomorrow." },
         { status: 429 }
