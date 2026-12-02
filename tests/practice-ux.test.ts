@@ -26,17 +26,25 @@ import {
   practicePassFixLabel,
   practiceResponseFieldLabel,
   practiceStickyGradeSummary,
+  PRACTICE_SESSION_STORAGE_KEY,
+  PRACTICE_SESSION_VERSION,
+  emptyPracticeSession,
+  parsePracticeSession,
+  practiceSessionSnapshot,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
+  serializePracticeSession,
+  shouldRestorePracticeDrill,
   shouldShowPracticeAccentBar,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
   shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
 } from "@/lib/practice-ux";
+import type { GeneratedDrillPayload } from "@/lib/types";
 
 const WORKSPACE = path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx");
 
@@ -67,6 +75,15 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
     expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
+  });
+
+  it("restores a saved drill and streak instead of generating on refresh", () => {
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("PRACTICE_SESSION_STORAGE_KEY");
+    expect(src).toContain("parsePracticeSession");
+    expect(src).toContain("shouldRestorePracticeDrill");
+    expect(src).toContain("serializePracticeSession");
+    expect(src).not.toMatch(/useEffect\(\(\) => \{\s*loadNextExercise\(\);/);
   });
 
   it("collapses Hint and Grammar Breakdown on Next", () => {
@@ -317,6 +334,82 @@ describe("Practice both lines at once", () => {
   });
 });
 
+describe("Practice session persistence", () => {
+  const drill = {
+    llm_provider: "fallback",
+    prompt: {
+      target_verb_display: "être",
+      line1_prompt: "Claire et Sophie ______ à l'hôtel.",
+      line2_instruction: "This drill grades conjugation only.",
+      context_hint: "",
+      expected_line1_canonical: "Claire et Sophie sont à l'hôtel.",
+      expected_line2_canonical: "Claire et Sophie sont à l'hôtel.",
+    },
+    roll: {
+      clause_form: { node_id: "clause_declarative" },
+      tense_mood: { node_id: "tense_indicatif_present" },
+      syntactic_frame: { node_id: "frame_core_etre" },
+      verb: { node_id: "verb_etre" },
+      subject: { node_id: "subj_claire_et_sophie" },
+    },
+  } as GeneratedDrillPayload;
+
+  it("round-trips the current drill, drafts, grade, and streak", () => {
+    const snapshot = practiceSessionSnapshot({
+      streak: 4,
+      drill,
+      userLine1: "sont",
+      userLine2: "",
+      result: {
+        attempt_id: "att-1",
+        grade: {
+          is_correct: true,
+          line1_correct: true,
+          line2_correct: true,
+          canonical_correction: "Claire et Sophie sont à l'hôtel. → Claire et Sophie sont à l'hôtel.",
+          canonical_line1: "Claire et Sophie sont à l'hôtel.",
+          canonical_line2: "Claire et Sophie sont à l'hôtel.",
+          feedback_summary: "Exact match! The conjugated form matches the subject and tense.",
+          error_nodes: [],
+          mastered_nodes: [],
+        },
+        weight_updates: [],
+        llm_provider: "fallback",
+      },
+    });
+    const restored = parsePracticeSession(serializePracticeSession(snapshot));
+    expect(restored?.version).toBe(PRACTICE_SESSION_VERSION);
+    expect(restored?.streak).toBe(4);
+    expect(restored?.userLine1).toBe("sont");
+    expect(restored?.drill?.prompt.line1_prompt).toBe("Claire et Sophie ______ à l'hôtel.");
+    expect(restored?.result?.grade.is_correct).toBe(true);
+    expect(shouldRestorePracticeDrill(restored)).toBe(true);
+  });
+
+  it("keeps streak when the saved drill is missing or corrupt", () => {
+    const raw = JSON.stringify({
+      version: PRACTICE_SESSION_VERSION,
+      streak: 7,
+      drill: { llm_provider: "fallback" },
+      userLine1: "pas",
+      userLine2: "",
+      result: null,
+    });
+    const restored = parsePracticeSession(raw);
+    expect(restored?.streak).toBe(7);
+    expect(restored?.drill).toBeNull();
+    expect(shouldRestorePracticeDrill(restored)).toBe(false);
+  });
+
+  it("rejects garbage, empty, and other versions", () => {
+    expect(parsePracticeSession(null)).toBeNull();
+    expect(parsePracticeSession("{")).toBeNull();
+    expect(parsePracticeSession(JSON.stringify({ version: 99, streak: 3, drill }))).toBeNull();
+    expect(shouldRestorePracticeDrill(emptyPracticeSession())).toBe(false);
+    expect(PRACTICE_SESSION_STORAGE_KEY).toBe("french-drill-engine:practice-session");
+  });
+});
+
 describe("Next Exercise transition", () => {
   const GLOBALS = path.resolve(process.cwd(), "src/app/globals.css");
 
@@ -340,7 +433,8 @@ describe("Next Exercise transition", () => {
 
   it("wires the skeleton swap into DrillWorkspace and keeps the accent bar off mobile", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
-    expect(src).toContain("practiceExerciseSurface(loadingExercise, Boolean(drill))");
+    expect(src).toContain("practiceExerciseSurface(");
+    expect(src).toContain("loadingExercise || !sessionReady");
     expect(src).toContain('data-practice-exercise-surface="skeleton"');
     expect(src).toContain('data-practice-exercise-surface="drill"');
     expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");

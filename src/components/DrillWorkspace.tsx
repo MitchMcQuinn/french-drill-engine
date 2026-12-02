@@ -40,12 +40,14 @@ import { formatGradeFeedback } from "@/lib/grade-match";
 import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
+  PRACTICE_SESSION_STORAGE_KEY,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
+  parsePracticeSession,
   practiceConjugationCardTitle,
   practiceExerciseSurface,
   practiceInputInstruction,
@@ -54,11 +56,14 @@ import {
   practiceLine2Placeholder,
   practiceResponseFieldLabel,
   practiceLinePredictiveTextProps,
+  practiceSessionSnapshot,
   practiceStickyGradeSummary,
   practiceStreakAfterGradedAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
   resetPracticeChromeOnNext,
+  serializePracticeSession,
+  shouldRestorePracticeDrill,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
   shouldShowPracticeWeightChips,
@@ -108,6 +113,8 @@ export function DrillWorkspace() {
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [sessionReady, setSessionReady] = useState(false);
+  const skipRestoredGradeScrollRef = useRef(false);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
     null
   );
@@ -240,8 +247,38 @@ export function DrillWorkspace() {
   }, []);
 
   useEffect(() => {
-    loadNextExercise();
+    const saved = parsePracticeSession(window.localStorage.getItem(PRACTICE_SESSION_STORAGE_KEY));
+    if (saved) setStreak(saved.streak);
+    if (shouldRestorePracticeDrill(saved) && saved?.drill) {
+      setDrill(saved.drill);
+      setUserLine1(saved.userLine1);
+      setUserLine2(saved.userLine2);
+      if (saved.result) {
+        skipRestoredGradeScrollRef.current = true;
+        setResult(saved.result as GradeResponse);
+      }
+      setSessionReady(true);
+      return;
+    }
+    setSessionReady(true);
+    void loadNextExercise();
   }, [loadNextExercise]);
+
+  useEffect(() => {
+    if (!sessionReady || loadingExercise) return;
+    window.localStorage.setItem(
+      PRACTICE_SESSION_STORAGE_KEY,
+      serializePracticeSession(
+        practiceSessionSnapshot({
+          streak,
+          drill,
+          userLine1,
+          userLine2,
+          result,
+        })
+      )
+    );
+  }, [sessionReady, loadingExercise, streak, drill, userLine1, userLine2, result]);
 
   useEffect(() => {
     if (!drill || !pendingPromptScrollRef.current) return;
@@ -270,6 +307,10 @@ export function DrillWorkspace() {
   useEffect(() => {
     if (!result) return;
     setFocusedField(null);
+    if (skipRestoredGradeScrollRef.current) {
+      skipRestoredGradeScrollRef.current = false;
+      return;
+    }
     const node = gradeResultRef.current;
     if (!node) return;
     requestAnimationFrame(() => {
@@ -350,7 +391,10 @@ export function DrillWorkspace() {
     : "";
   const line1Placeholder = drill ? practiceLine1Placeholder(drill.prompt.line1_prompt) : "";
   const line2Placeholder = drill ? practiceLine2Placeholder(drill.prompt.line1_prompt) : "";
-  const exerciseSurface = practiceExerciseSurface(loadingExercise, Boolean(drill));
+  const exerciseSurface = practiceExerciseSurface(
+    loadingExercise || !sessionReady,
+    Boolean(drill)
+  );
   const showExerciseChrome = shouldShowPracticeExerciseChrome(Boolean(result));
 
   return (

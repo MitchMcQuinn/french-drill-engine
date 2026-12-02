@@ -1,4 +1,12 @@
+import { z } from "zod";
 import { frameRequiresLine2 } from "@/lib/engine/constraints";
+import {
+  GradeOutputSchema,
+  VerbConjugationTableSchema,
+  type GeneratedDrillPayload,
+  type GradeOutput,
+  type VerbConjugationTable,
+} from "@/lib/types";
 
 /** Chrome autofill overlays Practice fields unless this is set on the form and inputs. */
 export const PRACTICE_INPUT_AUTOCOMPLETE = "off" as const;
@@ -204,6 +212,122 @@ export function shouldShowStickyGradeFooter(params: {
 }): boolean {
   if (!params.hasGradeResult) return false;
   return params.viewportWidth < PRACTICE_ACCENT_BAR_MD_MIN_WIDTH;
+}
+
+export const PRACTICE_SESSION_STORAGE_KEY = "french-drill-engine:practice-session" as const;
+export const PRACTICE_SESSION_VERSION = 1 as const;
+
+export interface PracticePersistedGrade {
+  attempt_id: string;
+  grade: GradeOutput;
+  conjugation_table?: VerbConjugationTable | null;
+  weight_updates: unknown[];
+  llm_provider: "gemini" | "fallback";
+}
+
+export interface PracticeSessionSnapshot {
+  version: typeof PRACTICE_SESSION_VERSION;
+  streak: number;
+  drill: GeneratedDrillPayload | null;
+  userLine1: string;
+  userLine2: string;
+  result: PracticePersistedGrade | null;
+}
+
+const PersistedGradeSchema = z.object({
+  attempt_id: z.string().min(1),
+  grade: GradeOutputSchema,
+  conjugation_table: VerbConjugationTableSchema.nullable().optional(),
+  weight_updates: z.array(z.unknown()).optional().default([]),
+  llm_provider: z.enum(["gemini", "fallback"]),
+});
+
+function isNodeLike(value: unknown): boolean {
+  return Boolean(value && typeof value === "object");
+}
+
+export function isPersistedPracticeDrill(value: unknown): value is GeneratedDrillPayload {
+  if (!value || typeof value !== "object") return false;
+  const payload = value as Record<string, unknown>;
+  if (payload.llm_provider !== "gemini" && payload.llm_provider !== "fallback") return false;
+  const prompt = payload.prompt;
+  const roll = payload.roll;
+  if (!prompt || typeof prompt !== "object" || !roll || typeof roll !== "object") return false;
+  const p = prompt as Record<string, unknown>;
+  const r = roll as Record<string, unknown>;
+  return (
+    typeof p.line1_prompt === "string" &&
+    p.line1_prompt.trim().length > 0 &&
+    typeof p.expected_line1_canonical === "string" &&
+    p.expected_line1_canonical.trim().length > 0 &&
+    isNodeLike(r.clause_form) &&
+    isNodeLike(r.tense_mood) &&
+    isNodeLike(r.syntactic_frame) &&
+    isNodeLike(r.verb) &&
+    isNodeLike(r.subject)
+  );
+}
+
+export function parsePracticePersistedGrade(value: unknown): PracticePersistedGrade | null {
+  const parsed = PersistedGradeSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function emptyPracticeSession(): PracticeSessionSnapshot {
+  return {
+    version: PRACTICE_SESSION_VERSION,
+    streak: 0,
+    drill: null,
+    userLine1: "",
+    userLine2: "",
+    result: null,
+  };
+}
+
+export function parsePracticeSession(raw: string | null | undefined): PracticeSessionSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed.version !== PRACTICE_SESSION_VERSION) return null;
+    const streak = parsed.streak;
+    if (typeof streak !== "number" || !Number.isFinite(streak) || streak < 0) return null;
+    const drill = isPersistedPracticeDrill(parsed.drill) ? parsed.drill : null;
+    return {
+      version: PRACTICE_SESSION_VERSION,
+      streak: Math.floor(streak),
+      drill,
+      userLine1: typeof parsed.userLine1 === "string" ? parsed.userLine1 : "",
+      userLine2: typeof parsed.userLine2 === "string" ? parsed.userLine2 : "",
+      result: parsePracticePersistedGrade(parsed.result),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function serializePracticeSession(session: PracticeSessionSnapshot): string {
+  return JSON.stringify(session);
+}
+
+export function shouldRestorePracticeDrill(session: PracticeSessionSnapshot | null): boolean {
+  return Boolean(session?.drill);
+}
+
+export function practiceSessionSnapshot(params: {
+  streak: number;
+  drill: GeneratedDrillPayload | null;
+  userLine1: string;
+  userLine2: string;
+  result: PracticePersistedGrade | null;
+}): PracticeSessionSnapshot {
+  return {
+    version: PRACTICE_SESSION_VERSION,
+    streak: params.streak,
+    drill: params.drill,
+    userLine1: params.userLine1,
+    userLine2: params.userLine2,
+    result: params.result,
+  };
 }
 
 /** Native attrs that suppress autocomplete, autocapitalize, autocorrect, and spellcheck. */

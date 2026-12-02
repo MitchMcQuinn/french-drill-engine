@@ -207,7 +207,7 @@ describe("Streak counts graded attempts only", () => {
     expect(workspace).not.toMatch(/setStreak\(\(\s*\)\s*=>\s*0\)/);
     const loadFn = workspace.slice(
       workspace.indexOf("const loadNextExercise"),
-      workspace.indexOf("useEffect(() => {\n    loadNextExercise();")
+      workspace.indexOf("useEffect(() => {", workspace.indexOf("const loadNextExercise") + 1)
     );
     expect(loadFn).not.toContain("setStreak");
     expect(loadFn).not.toContain("practiceStreakAfterGradedAttempt");
@@ -238,7 +238,7 @@ describe("Generate API and Practice client keep denied drills off screen", () =>
     expect(workspace).toContain("forceNaturalGateDenies");
     const loadFn = workspace.slice(
       workspace.indexOf("const loadNextExercise"),
-      workspace.indexOf("useEffect(() => {\n    loadNextExercise();")
+      workspace.indexOf("useEffect(() => {", workspace.indexOf("const loadNextExercise") + 1)
     );
     expect(loadFn).toContain("setLoadingExercise(true)");
     expect(loadFn).toContain("setDrill({");
