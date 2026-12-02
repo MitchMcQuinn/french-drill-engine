@@ -1,14 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { Loader2, RotateCcw } from "lucide-react";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import {
-  configGuardrailsHandoff,
-  configLexiconHandoff,
   configPageBlurb,
   GRAMMAR_CATEGORY_OPTIONS,
   sortConfigSubjectNodes,
@@ -129,24 +126,7 @@ export function ConfigPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Grammar</h1>
-          <p className="text-sm text-zinc-400 mt-0.5">
-            {configPageBlurb()} {configLexiconHandoff()}{" "}
-            <Link
-              href="/lexicon"
-              data-config-lexicon-handoff
-              className="text-zinc-200 underline underline-offset-2 hover:text-white"
-            >
-              Open Lexicon
-            </Link>{" "}
-            {configGuardrailsHandoff()}{" "}
-            <Link
-              href="/guardrails"
-              data-config-guardrails-handoff
-              className="text-zinc-200 underline underline-offset-2 hover:text-white"
-            >
-              Open Guardrails
-            </Link>
-          </p>
+          <p className="text-sm text-zinc-400 mt-0.5">{configPageBlurb()}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -168,38 +148,34 @@ export function ConfigPanel() {
       </div>
 
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
-        <div className="grid sm:grid-cols-2 gap-px bg-zinc-800 border-b border-zinc-800">
-          {GRAMMAR_CATEGORY_OPTIONS.map((cat) => {
-            const active = activeCat === cat.key;
-            return (
-              <button
-                key={cat.key}
-                type="button"
-                data-grammar-category={cat.key}
-                onClick={() => setActiveCat(cat.key)}
-                className={`text-left px-4 py-3.5 transition-colors cursor-pointer ${
-                  active ? "bg-white text-black" : "bg-black text-zinc-300 hover:text-white hover:bg-zinc-900"
-                }`}
-              >
-                <span className="block text-sm font-medium">{cat.label}</span>
-                <span
-                  data-grammar-category-purpose={cat.key}
-                  className={`block text-xs mt-1 leading-relaxed ${
-                    active ? "text-zinc-600" : "text-zinc-500"
-                  }`}
-                >
-                  {cat.purpose}
-                </span>
-              </button>
-            );
-          })}
+        <div className="border-b border-zinc-800 px-3 py-2.5 flex items-center gap-1.5 overflow-x-auto bg-black">
+          {GRAMMAR_CATEGORY_OPTIONS.map((cat) => (
+            <button
+              key={cat.key}
+              type="button"
+              data-grammar-category={cat.key}
+              onClick={() => setActiveCat(cat.key)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                activeCat === cat.key
+                  ? "bg-white text-black"
+                  : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </div>
 
-        <div className="px-5 py-2.5 border-b border-zinc-900 bg-zinc-950 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
-          <div className="inline-flex items-center gap-1.5">
-            <span className="text-zinc-300">{activeCategoryMeta?.label}</span>
-          </div>
-          <div className="flex items-center gap-4">
+        <div className="px-5 py-3 border-b border-zinc-900 bg-zinc-950 flex flex-wrap items-start justify-between gap-3">
+          {activeCategoryMeta && (
+            <p
+              data-grammar-category-purpose={activeCat}
+              className="text-sm text-zinc-400 leading-relaxed flex-1 min-w-[16rem]"
+            >
+              {activeCategoryMeta.purpose}
+            </p>
+          )}
+          <div className="flex items-center gap-4 text-[11px] font-mono text-zinc-400">
             <span className="inline-flex items-center gap-1">
               PRIORITY
               <InfoTooltip text="Adaptive priority score (5–100) updated automatically from your historical accuracy." />

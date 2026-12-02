@@ -82,14 +82,6 @@ export function configPageBlurb(): string {
   return "Turn clause forms, tenses, frames, subjects, and mechanics on or off. Practice only uses what you enable here.";
 }
 
-export function configLexiconHandoff(): string {
-  return "Verbs, determiners, and other words live on the Lexicon page.";
-}
-
-export function configGuardrailsHandoff(): string {
-  return "How the mix of known vs weak topics adapts is on Guardrails.";
-}
-
 export function lexiconPageBlurb(): string {
   return "Add custom words and turn vocabulary on or off. Clause forms and tenses are on Grammar.";
 }

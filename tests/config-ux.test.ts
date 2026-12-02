@@ -17,8 +17,6 @@ import {
   clampCeilingPct,
   clampFloorPct,
   CONFIG_NODE_CATEGORIES,
-  configGuardrailsHandoff,
-  configLexiconHandoff,
   configPageBlurb,
   floorBaselineIncreaseHint,
   floorLevelFromPct,
@@ -138,7 +136,6 @@ describe("Grammar uses the full grammar graph", () => {
   it("says Practice only uses what you enable", () => {
     expect(configPageBlurb()).toMatch(/clause forms, tenses, frames/i);
     expect(configPageBlurb()).toMatch(/enable/i);
-    expect(configGuardrailsHandoff()).toMatch(/guardrails/i);
     expect(guardrailsPageBlurb()).toMatch(/already know|miss/i);
     expect(guardrailsGrammarHandoff()).toMatch(/grammar/i);
   });
@@ -180,7 +177,6 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     );
     expect(CONFIG_NODE_CATEGORIES).not.toContain("verb");
     expect(CONFIG_NODE_CATEGORIES).not.toContain("determiner");
-    expect(configLexiconHandoff()).toMatch(/verbs, determiners/i);
     expect(lexiconPageBlurb()).toMatch(/clause forms and tenses are on Grammar/i);
   });
 
@@ -192,8 +188,10 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     );
     expect(config).not.toMatch(/key:\s*"verb"/);
     expect(config).not.toMatch(/key:\s*"determiner"/);
-    expect(config).toContain("configLexiconHandoff()");
-    expect(config).toContain('href="/lexicon"');
+    expect(config).not.toContain("Open Lexicon");
+    expect(config).not.toContain("Open Guardrails");
+    expect(config).not.toContain('href="/lexicon"');
+    expect(config).not.toContain('href="/guardrails"');
     expect(lexicon).not.toContain('id: "clause_form"');
     expect(lexicon).not.toContain('id: "tense_mood"');
     expect(lexicon).toContain("lexiconPageBlurb()");
@@ -201,8 +199,6 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(lexicon).toContain("Open Grammar");
     expect(lexicon).not.toContain("Open Config");
     expect(lexicon).not.toContain("Grammar &amp; Lexicon Manager");
-    expect(config).toContain('href="/guardrails"');
-    expect(config).toContain("Open Guardrails");
   });
 
   it("lists je, elle, and on as Grammar subjects", () => {
@@ -222,7 +218,9 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
       "mechanic",
     ]);
     expect(src).toContain("data-grammar-category={cat.key}");
-    expect(src).toContain("data-grammar-category-purpose={cat.key}");
+    expect(src).toContain("data-grammar-category-purpose={activeCat}");
+    expect(src).toContain("overflow-x-auto");
+    expect(src).not.toContain("grid sm:grid-cols-2");
     for (const option of GRAMMAR_CATEGORY_OPTIONS) {
       expect(option.purpose.length).toBeGreaterThan(24);
       expect(option.purpose).not.toMatch(/\n/);
