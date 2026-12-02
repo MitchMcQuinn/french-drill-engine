@@ -91,7 +91,7 @@ export function guardrailsPageBlurb(): string {
 }
 
 export function practiceLogPageBlurb(): string {
-  return "Your last graded exercises, with what you wrote, the expected answer, and what went wrong.";
+  return "Your last graded exercises, with what you wrote, the expected answer, and what went wrong. Flag a drill to report a problem.";
 }
 
 export function guardrailsGrammarHandoff(): string {

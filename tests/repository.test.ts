@@ -12,6 +12,7 @@ import {
   getAllNodes,
   getAnalyticsSummary,
   getDrillAttemptForViewer,
+  getDrillAttemptReportForViewer,
   getEngineConfig,
   getNodeById,
   recordDrillAttempt,
@@ -204,5 +205,11 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(replay?.roll.verb.lemma).toBe("sortir");
     expect(replay?.prompt.expected_line1_canonical).toBe(line1);
     expect(getDrillAttemptForViewer("other-viewer", row!.id)).toBeNull();
+
+    const report = getDrillAttemptReportForViewer("test-viewer", row!.id);
+    expect(report?.userLine2).toBe("Elle l'a sorti de la chambre.");
+    expect(report?.prompt.expected_line1_canonical).toBe(line1);
+    expect(report?.prompt.expected_line2_canonical).toBe(line2);
+    expect(getDrillAttemptReportForViewer("other-viewer", row!.id)).toBeNull();
   });
 });

@@ -317,6 +317,28 @@ export function getDrillAttemptForViewer(
   viewerId: string,
   attemptId: string
 ): { roll: RollResult; prompt: PromptRenderOutput } | null {
+  const report = getDrillAttemptReportForViewer(viewerId, attemptId);
+  if (!report) return null;
+  return { roll: report.roll, prompt: report.prompt };
+}
+
+export interface DrillAttemptReportRecord {
+  id: string;
+  createdAt: string;
+  userLine1: string;
+  userLine2: string;
+  isCorrect: boolean;
+  canonicalCorrection: string;
+  feedbackSummary: string;
+  errorNodes: string[];
+  roll: RollResult;
+  prompt: PromptRenderOutput;
+}
+
+export function getDrillAttemptReportForViewer(
+  viewerId: string,
+  attemptId: string
+): DrillAttemptReportRecord | null {
   if (!viewerId || !attemptId) return null;
   const db = getDb();
   const row = db
@@ -327,6 +349,14 @@ export function getDrillAttemptForViewer(
   if (!row) return null;
   try {
     return {
+      id: row.id,
+      createdAt: row.createdAt,
+      userLine1: row.userLine1,
+      userLine2: row.userLine2,
+      isCorrect: Boolean(row.isCorrect),
+      canonicalCorrection: row.canonicalCorrection,
+      feedbackSummary: row.feedbackSummary,
+      errorNodes: JSON.parse(row.errorNodesJson) as string[],
       roll: JSON.parse(row.rollJson) as RollResult,
       prompt: JSON.parse(row.promptJson) as PromptRenderOutput,
     };

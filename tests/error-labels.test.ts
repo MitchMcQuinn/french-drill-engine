@@ -69,6 +69,10 @@ describe("Practice Log page", () => {
     expect(log).toContain("RotateCcw");
     expect(log).toContain("data-redo-exercise");
     expect(log).toContain("Redo this exercise");
+    expect(log).toContain("Flag");
+    expect(log).toContain("data-report-exercise");
+    expect(log).toContain("Report an issue with this drill");
+    expect(log).toContain("/api/drill/report");
     expect(log).not.toContain("Penalized:");
     expect(log).not.toContain("error_nodes");
   });

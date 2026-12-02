@@ -2,10 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, CheckCircle2, Flag, Loader2, RotateCcw } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { practiceLogPageBlurb } from "@/lib/config-ux";
 import { practiceReplayHref } from "@/lib/practice-ux";
+
+const REPORT_MESSAGE_MAX = 1000;
 
 interface ErrorTag {
   id: string;
@@ -59,7 +61,7 @@ export function PracticeLogPanel() {
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden" data-practice-log>
         <div className="px-5 sm:px-6 py-4 border-b border-zinc-800 flex items-center gap-1.5">
           <h2 className="text-base font-semibold text-white">Recent drills</h2>
-          <InfoTooltip text="Each row is a graded exercise: what you wrote, the expected answer, and a plain-language note for anything that went wrong." />
+          <InfoTooltip text="Each row is a graded exercise: what you wrote, the expected answer, and a plain-language note for anything that went wrong. Flag a drill to report a problem." />
         </div>
 
         {attempts.length === 0 ? (
@@ -69,67 +71,217 @@ export function PracticeLogPanel() {
         ) : (
           <div className="divide-y divide-zinc-900">
             {attempts.map((att) => (
-              <div key={att.id} className="px-5 sm:px-6 py-4 bg-black space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {att.is_correct ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                    ) : (
-                      <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
-                    )}
-                    <span className="font-semibold text-sm text-white">{att.verb}</span>
-                    <span className="text-xs text-zinc-400">
-                      {att.tense} • {att.frame} • {att.clause_form}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono text-zinc-500">
-                      {new Date(att.created_at).toLocaleString()}
-                    </span>
-                    <Link
-                      href={practiceReplayHref(att.id)}
-                      data-redo-exercise={att.id}
-                      aria-label="Redo this exercise"
-                      title="Redo this exercise"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
-                    >
-                      <RotateCcw className="h-4 w-4" />
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="grid sm:grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
-                    <span className="font-mono text-zinc-500 uppercase mr-1.5">Yours:</span>
-                    <span className="text-zinc-200">
-                      {att.user_line1 || "—"} → {att.user_line2 || "—"}
-                    </span>
-                  </div>
-                  <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
-                    <span className="font-mono text-zinc-500 uppercase mr-1.5">Expected:</span>
-                    <span className="text-white">{att.canonical_correction}</span>
-                  </div>
-                </div>
-
-                {(att.error_tags ?? []).length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-rose-400">What went wrong:</span>
-                    {(att.error_tags ?? []).map((tag) => (
-                      <span
-                        key={tag.id}
-                        data-error-tag={tag.id}
-                        className="px-2 py-0.5 rounded bg-rose-950/40 text-rose-300 border border-rose-500/40 text-[11px]"
-                      >
-                        {tag.label}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <PracticeLogAttemptRow key={att.id} attempt={att} />
             ))}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+type ReportStatus = "idle" | "open" | "sending" | "filed" | "github" | "error";
+
+function PracticeLogAttemptRow({ attempt: att }: { attempt: RecentAttempt }) {
+  const [reportStatus, setReportStatus] = useState<ReportStatus>("idle");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [href, setHref] = useState<string | null>(null);
+  const filed = reportStatus === "filed";
+
+  async function submitReport(event: React.FormEvent) {
+    event.preventDefault();
+    const note = message.trim();
+    if (!note) return;
+    setReportStatus("sending");
+    setError("");
+    try {
+      const res = await fetch("/api/drill/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attemptId: att.id, message: note }),
+      });
+      const payload = (await res.json()) as {
+        error?: string;
+        issueUrl?: string;
+        githubUrl?: string;
+      };
+      if (!res.ok) {
+        setReportStatus("error");
+        setError(typeof payload.error === "string" ? payload.error : "Could not file the report.");
+        return;
+      }
+      if (typeof payload.issueUrl === "string") {
+        setHref(payload.issueUrl);
+        setReportStatus("filed");
+        return;
+      }
+      if (typeof payload.githubUrl === "string") {
+        setHref(payload.githubUrl);
+        setReportStatus("github");
+        window.open(payload.githubUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      setReportStatus("error");
+      setError("Could not file the report.");
+    } catch {
+      setReportStatus("error");
+      setError("Could not file the report.");
+    }
+  }
+
+  return (
+    <div className="px-5 sm:px-6 py-4 bg-black space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {att.is_correct ? (
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+          )}
+          <span className="font-semibold text-sm text-white">{att.verb}</span>
+          <span className="text-xs text-zinc-400">
+            {att.tense} • {att.frame} • {att.clause_form}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-mono text-zinc-500">
+            {new Date(att.created_at).toLocaleString()}
+          </span>
+          <Link
+            href={practiceReplayHref(att.id)}
+            data-redo-exercise={att.id}
+            aria-label="Redo this exercise"
+            title="Redo this exercise"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </Link>
+          <button
+            type="button"
+            data-report-exercise={att.id}
+            aria-label={filed ? "Issue reported" : "Report an issue with this drill"}
+            title={filed ? "Issue reported" : "Report an issue with this drill"}
+            aria-expanded={reportStatus === "open"}
+            disabled={filed || reportStatus === "sending"}
+            onClick={() => {
+              if (filed || reportStatus === "sending") return;
+              setError("");
+              setReportStatus((current) => (current === "open" ? "idle" : "open"));
+            }}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md cursor-pointer ${
+              filed
+                ? "text-emerald-400 hover:text-emerald-300 hover:bg-zinc-900"
+                : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+            }`}
+          >
+            <Flag className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-2 text-xs">
+        <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
+          <span className="font-mono text-zinc-500 uppercase mr-1.5">Yours:</span>
+          <span className="text-zinc-200">
+            {att.user_line1 || "—"} → {att.user_line2 || "—"}
+          </span>
+        </div>
+        <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
+          <span className="font-mono text-zinc-500 uppercase mr-1.5">Expected:</span>
+          <span className="text-white">{att.canonical_correction}</span>
+        </div>
+      </div>
+
+      {(att.error_tags ?? []).length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-rose-400">What went wrong:</span>
+          {(att.error_tags ?? []).map((tag) => (
+            <span
+              key={tag.id}
+              data-error-tag={tag.id}
+              className="px-2 py-0.5 rounded bg-rose-950/40 text-rose-300 border border-rose-500/40 text-[11px]"
+            >
+              {tag.label}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {reportStatus === "open" || reportStatus === "sending" || reportStatus === "error" ? (
+        <form
+          onSubmit={submitReport}
+          className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2"
+        >
+          <label className="block text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+            What was wrong with this drill?
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value.slice(0, REPORT_MESSAGE_MAX))}
+              maxLength={REPORT_MESSAGE_MAX}
+              rows={3}
+              required
+              autoFocus
+              data-report-message={att.id}
+              placeholder="The prompt was missing the subject, the expected answer looks wrong…"
+              className="mt-1 w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-white focus:outline-none"
+            />
+          </label>
+          {reportStatus === "error" ? (
+            <p className="text-[11px] text-rose-400">{error}</p>
+          ) : null}
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setReportStatus("idle");
+              }}
+              className="px-2.5 py-1 text-[11px] text-zinc-400 hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={reportStatus === "sending" || message.trim().length === 0}
+              className="px-3 py-1 rounded-md bg-white text-black text-[11px] font-medium disabled:opacity-50 cursor-pointer"
+            >
+              {reportStatus === "sending" ? "Sending…" : "Send report"}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {reportStatus === "github" && href ? (
+        <p className="text-[11px] text-zinc-400">
+          Finish sending this report on{" "}
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-white underline underline-offset-2"
+          >
+            GitHub
+          </a>
+          .
+        </p>
+      ) : null}
+
+      {reportStatus === "filed" && href ? (
+        <p className="text-[11px] text-emerald-400">
+          Report filed as{" "}
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2"
+          >
+            a GitHub issue
+          </a>
+          .
+        </p>
+      ) : null}
+
     </div>
   );
 }

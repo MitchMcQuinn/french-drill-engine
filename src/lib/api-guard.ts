@@ -3,6 +3,7 @@ import { requireIdentity, type VerifiedIdentity } from "../../cursor/identity";
 
 export const API_MAX_BODY_BYTES = 24 * 1024;
 export const API_MAX_LINE_CHARS = 400;
+export const API_MAX_REPORT_MESSAGE_CHARS = 1000;
 export const API_MAX_LEMMA_CHARS = 120;
 export const API_MAX_ID_CHARS = 80;
 export const API_MAX_WORD_CHARS = 80;
@@ -23,6 +24,7 @@ export const API_RATE_LIMITS = {
   nodesWrite: { limit: 30, windowMs: 60_000 },
   nodesRead: { limit: 60, windowMs: 60_000 },
   analyticsRead: { limit: 60, windowMs: 60_000 },
+  drillReport: { limit: 8, windowMs: 60_000 },
 } as const;
 
 const buckets = new Map<string, number[]>();
