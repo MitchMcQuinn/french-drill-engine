@@ -105,6 +105,20 @@ describe("Subject pronoun seeds", () => {
     }
   });
 
+  it("gives every subject a description and example", () => {
+    const subjects = SEED_NODES.filter((n) => n.category === "subject");
+    expect(subjects.length).toBeGreaterThanOrEqual(15);
+    for (const subject of subjects) {
+      expect(typeof subject.metadata.description).toBe("string");
+      expect(String(subject.metadata.description).length).toBeGreaterThan(12);
+      expect(typeof subject.metadata.example).toBe("string");
+      expect(String(subject.metadata.example)).toMatch(/[.!?]$/);
+    }
+    expect(String(node("subj_marie").metadata.example)).toBe("Marie est à la gare.");
+    expect(String(node("subj_tu").metadata.example)).toBe("Tu es à la gare.");
+    expect(String(node("subj_impersonal_il").metadata.example)).toMatch(/Il est arrivé/i);
+  });
+
   it("lists pronouns first on Config", () => {
     const sorted = sortConfigSubjectNodes(
       SEED_NODES.filter((n) => n.category === "subject")

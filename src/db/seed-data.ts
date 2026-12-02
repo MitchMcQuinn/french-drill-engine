@@ -898,6 +898,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "elle",
     animate: true,
     imperative_allowed: false,
+    description: "Feminine singular named person; the verb agrees as elle.",
+    example: "Marie est à la gare.",
   }),
   makeNode("subj_julien", "subject", "Julien", {
     gender: "M",
@@ -906,6 +908,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "il",
     animate: true,
     imperative_allowed: false,
+    description: "Masculine singular named person; the verb agrees as il.",
+    example: "Julien est à la gare.",
   }),
   makeNode("subj_les_voyageuses", "subject", "Les voyageuses", {
     gender: "F",
@@ -914,6 +918,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "elles",
     animate: true,
     imperative_allowed: false,
+    description: "Feminine plural noun phrase; the verb agrees as elles.",
+    example: "Les voyageuses sont à la gare.",
   }, { static_weight: 65 }),
   makeNode("subj_les_etudiants", "subject", "Les étudiants", {
     gender: "M",
@@ -922,6 +928,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "ils",
     animate: true,
     imperative_allowed: false,
+    description: "Masculine plural noun phrase; the verb agrees as ils.",
+    example: "Les étudiants sont à la gare.",
   }),
   makeNode("subj_claire_et_sophie", "subject", "Claire et Sophie", {
     gender: "F",
@@ -930,6 +938,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "elles",
     animate: true,
     imperative_allowed: false,
+    description: "Coordinated feminine names; the verb agrees as elles.",
+    example: "Claire et Sophie sont à la gare.",
   }, { static_weight: 60 }),
   makeNode("subj_je", "subject", "Je", {
     gender: "F",
@@ -948,6 +958,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "tu",
     animate: true,
     imperative_allowed: true,
+    description: "2nd person singular (informal) — tu es, tu as. Allowed in commands.",
+    example: "Tu es à la gare.",
   }),
   makeNode("subj_il", "subject", "Il", {
     gender: "M",
@@ -986,6 +998,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "nous",
     animate: true,
     imperative_allowed: true,
+    description: "1st person plural — nous sommes, nous avons. Allowed in commands.",
+    example: "Nous sommes à la gare.",
   }),
   makeNode("subj_vous", "subject", "Vous", {
     gender: "F",
@@ -994,6 +1008,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "vous",
     animate: true,
     imperative_allowed: true,
+    description: "2nd person plural or polite singular — vous êtes, vous avez. Allowed in commands.",
+    example: "Vous êtes à la gare.",
   }),
   makeNode("subj_ils", "subject", "Ils", {
     gender: "M",
@@ -1023,6 +1039,8 @@ export const SEED_NODES: NodeRecord[] = [
     animate: false,
     imperative_allowed: false,
     impersonal_only: true,
+    description: "Dummy il for weather, existence, and other impersonal constructions.",
+    example: "Il est arrivé un imprévu près de la gare.",
   }),
 
   // =========================================================================
