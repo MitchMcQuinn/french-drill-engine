@@ -16,7 +16,7 @@ export const nodes = sqliteTable("nodes", {
 
 export const engineConfig = sqliteTable("engine_config", {
   id: text("id").primaryKey(),
-  mode: text("mode").notNull().default("static"),
+  mode: text("mode").notNull().default("dynamic"),
   dynamicFloorPct: real("dynamic_floor_pct").notNull().default(5),
   dynamicCeilingPct: real("dynamic_ceiling_pct").notNull().default(40),
   decayAlpha: real("decay_alpha").notNull().default(0.35),

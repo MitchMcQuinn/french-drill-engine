@@ -1,10 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, RotateCcw, Save, Sliders, Sparkles } from "lucide-react";
+import { Loader2, RotateCcw, Save, Sliders } from "lucide-react";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import {
+  adaptationRateIncreaseHint,
+  ceilingCapIncreaseHint,
+  curriculumSectionBlurb,
+  curriculumSectionTitle,
+  floorBaselineIncreaseHint,
+} from "@/lib/config-ux";
 
 const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }> = [
   {
@@ -40,7 +47,7 @@ const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }
   {
     key: "mechanic",
     label: "Grammar Mechanics",
-    tip: "High-friction rules tracked individually by Dynamic Mode when grading mistakes.",
+    tip: "High-friction rules tracked individually when grading mistakes.",
   },
 ];
 
@@ -136,7 +143,7 @@ export function ConfigPanel() {
   const probabilityMap = useMemo(() => {
     if (!config) return new Map<string, number>();
     const enabled = categoryNodes.filter((n) => n.config.enabled);
-    const probs = computeCandidateProbabilities(enabled, config.mode, {
+    const probs = computeCandidateProbabilities(enabled, {
       floorPct: config.dynamic_floor_pct,
       ceilingPct: config.dynamic_ceiling_pct,
     });
@@ -184,15 +191,15 @@ export function ConfigPanel() {
         </div>
       </div>
 
-      {/* Mode Selection & Guardrails */}
+      {/* Curriculum & Guardrails */}
       <div className="grid gap-4 lg:grid-cols-3">
-        {/* Mode A vs Mode B */}
+        {/* Curriculum presets */}
         <div className="lg:col-span-2 rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-white flex items-center gap-2">
               <Sliders className="h-4 w-4 text-zinc-400" />
-              <span>Weighting Mode</span>
-              <InfoTooltip text="Choose whether exercise frequencies follow your manual sliders (Static) or automatically focus on mistakes from your history (Dynamic)." />
+              <span>{curriculumSectionTitle()}</span>
+              <InfoTooltip text="Presets turn whole tense and clause families on or off. Adaptive weighting then decides how often each remaining item appears." />
             </h2>
             <div className="flex items-center gap-1.5">
               <button
@@ -225,54 +232,9 @@ export function ConfigPanel() {
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => patchConfig({ mode: "static" }, "Switched to Static Mode")}
-              className={`text-left p-4 rounded-lg border transition-all cursor-pointer ${
-                config.mode === "static"
-                  ? "border-white bg-black"
-                  : "border-zinc-800 hover:border-zinc-600 bg-black/50"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-white text-sm">Static Mode</span>
-                {config.mode === "static" && (
-                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-white text-black">
-                    Active
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                Toggle items On/Off and assign manual 0–100 numeric weights to drill specific targets on demand.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => patchConfig({ mode: "dynamic" }, "Switched to Dynamic Mode")}
-              className={`text-left p-4 rounded-lg border transition-all cursor-pointer ${
-                config.mode === "dynamic"
-                  ? "border-amber-400 bg-black"
-                  : "border-zinc-800 hover:border-zinc-600 bg-black/50"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-white text-sm flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                  Dynamic Mode
-                </span>
-                {config.mode === "dynamic" && (
-                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-400 text-black">
-                    Active
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
-                Automatically raises priority on rules you miss and decays mastered items back toward the baseline floor.
-              </p>
-            </button>
-          </div>
+          <p data-config-curriculum-blurb className="text-xs text-zinc-400 leading-relaxed">
+            {curriculumSectionBlurb()}
+          </p>
         </div>
 
         {/* Dynamic Guardrails */}
@@ -280,7 +242,7 @@ export function ConfigPanel() {
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
               <span>Adaptive Guardrails</span>
-              <InfoTooltip text="Safety limits applied in Dynamic Mode so mastered rules never completely vanish and weak spots never trap you in an infinite loop." />
+              <InfoTooltip text="Safety limits so mastered rules never completely vanish and weak spots never trap you in an infinite loop." />
             </h2>
             <button
               type="button"
@@ -307,7 +269,7 @@ export function ConfigPanel() {
               <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
                 <span className="inline-flex items-center gap-1">
                   Floor Baseline
-                  <InfoTooltip text="Minimum probability (%) every enabled option retains in Dynamic Mode so mastered concepts still resurface for retention." />
+                  <InfoTooltip text="Minimum probability (%) every enabled option retains so mastered concepts still resurface for retention." />
                 </span>
                 <span className="font-mono text-white">{config.dynamic_floor_pct}%</span>
               </div>
@@ -321,13 +283,19 @@ export function ConfigPanel() {
                 }
                 className="w-full"
               />
+              <p
+                data-config-guardrail-hint="floor"
+                className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
+              >
+                {floorBaselineIncreaseHint()}
+              </p>
             </div>
 
             <div>
               <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
                 <span className="inline-flex items-center gap-1">
                   Ceiling Cap
-                  <InfoTooltip text="Maximum probability (%) any single struggling option can reach in Dynamic Mode, preventing monotonous repetition." />
+                  <InfoTooltip text="Maximum probability (%) any single struggling option can reach, preventing monotonous repetition." />
                 </span>
                 <span className="font-mono text-white">{config.dynamic_ceiling_pct}%</span>
               </div>
@@ -341,6 +309,12 @@ export function ConfigPanel() {
                 }
                 className="w-full"
               />
+              <p
+                data-config-guardrail-hint="ceiling"
+                className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
+              >
+                {ceilingCapIncreaseHint()}
+              </p>
             </div>
 
             <div>
@@ -361,6 +335,12 @@ export function ConfigPanel() {
                 }
                 className="w-full"
               />
+              <p
+                data-config-guardrail-hint="adaptation"
+                className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
+              >
+                {adaptationRateIncreaseHint()}
+              </p>
             </div>
           </div>
         </div>
@@ -392,17 +372,10 @@ export function ConfigPanel() {
             {activeCategoryMeta && <InfoTooltip text={activeCategoryMeta.tip} />}
           </div>
           <div className="flex items-center gap-4">
-            {config.mode === "static" ? (
-              <span className="inline-flex items-center gap-1">
-                STATIC (0–100)
-                <InfoTooltip text="Manual relative weight used in Static Mode. Setting 0 disables selection without unchecking." />
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1">
-                DYNAMIC
-                <InfoTooltip text="Adaptive priority score (5–100) updated automatically from your historical accuracy." />
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1">
+              PRIORITY
+              <InfoTooltip text="Adaptive priority score (5–100) updated automatically from your historical accuracy." />
+            </span>
             <span className="inline-flex items-center gap-1">
               CHANCE
               <InfoTooltip text="Effective selection probability (%) within this category under the active mode and guardrails." />
@@ -451,28 +424,9 @@ export function ConfigPanel() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4 shrink-0 pl-7 md:pl-0">
-                  {config.mode === "static" ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-zinc-500 w-11">STATIC</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round(node.config.static_weight)}
-                        onChange={(e) =>
-                          updateSingleNode(node.node_id, { static_weight: Number(e.target.value) })
-                        }
-                        className="w-28"
-                      />
-                      <span className="font-mono text-xs w-7 text-right text-zinc-200">
-                        {Math.round(node.config.static_weight)}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="text-xs font-mono text-amber-300 bg-zinc-950 border border-zinc-800 px-2.5 py-0.5 rounded">
-                      DYN {node.config.dynamic_weight.toFixed(1)}
-                    </div>
-                  )}
+                  <div className="text-xs font-mono text-amber-300 bg-zinc-950 border border-zinc-800 px-2.5 py-0.5 rounded">
+                    {node.config.dynamic_weight.toFixed(1)}
+                  </div>
 
                   <div className="text-xs font-mono font-semibold text-white bg-zinc-900 border border-zinc-700 px-2.5 py-0.5 rounded w-18 text-center">
                     {node.config.enabled ? `${prob}%` : "OFF"}

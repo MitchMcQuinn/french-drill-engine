@@ -13,12 +13,10 @@ import {
   requireApiCaller,
 } from "@/lib/api-guard";
 import { getGeminiModelName, isGeminiConfigured } from "@/lib/llm/client";
-import { WEIGHTING_MODES } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const PatchConfigSchema = z.object({
-  mode: z.enum(WEIGHTING_MODES).optional(),
   dynamic_floor_pct: z.number().min(1).max(25).optional(),
   dynamic_ceiling_pct: z.number().min(20).max(80).optional(),
   decay_alpha: z.number().min(0.05).max(0.8).optional(),

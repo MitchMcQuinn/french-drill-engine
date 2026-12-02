@@ -222,7 +222,7 @@ export function composeCoachSummary(params: {
   if (params.attempts === 0) {
     return {
       headline: "No practice yet",
-      body: "Complete a few drills in Practice and this snapshot will describe what is improving, what is stuck, and which mechanic Dynamic Mode should keep aiming at.",
+      body: "Complete a few drills in Practice and this snapshot will describe what is improving, what is stuck, and which mechanic practice should keep aiming at.",
       focus: null,
     };
   }

@@ -207,7 +207,7 @@ export function BottleneckDashboard() {
           <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-zinc-400">
             <span className="inline-flex items-center gap-1">
               Guardrails
-              <InfoTooltip text="Floor–Ceiling probability bounds enforced in Dynamic Mode, plus the exponential adaptation rate (α)." />
+              <InfoTooltip text="Floor–Ceiling probability bounds plus the exponential adaptation rate (α)." />
             </span>
             <Flame className="h-4 w-4 text-zinc-500" />
           </div>
@@ -215,7 +215,7 @@ export function BottleneckDashboard() {
             {data.config.dynamic_floor_pct}%–{data.config.dynamic_ceiling_pct}%
           </div>
           <div className="text-xs text-zinc-500 mt-1 font-mono">
-            {data.config.mode.toUpperCase()} • α={data.config.decay_alpha}
+            α={data.config.decay_alpha}
           </div>
         </div>
       </div>
@@ -230,7 +230,7 @@ export function BottleneckDashboard() {
             <InfoTooltip text="Each card shows the adaptive priority score (5–100) for a core French syntax rule. Scores above 65 glow red to indicate an active bottleneck; mini bars on the right show recent errors (red) vs mastered attempts (green)." />
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Higher priority scores surface more frequently when Dynamic Mode is enabled.
+            Higher priority scores surface more frequently in practice.
           </p>
         </div>
 

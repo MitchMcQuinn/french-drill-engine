@@ -39,7 +39,7 @@ function createTables(sqlite: Database.Database) {
 
     CREATE TABLE IF NOT EXISTS engine_config (
       id TEXT PRIMARY KEY,
-      mode TEXT NOT NULL DEFAULT 'static',
+      mode TEXT NOT NULL DEFAULT 'dynamic',
       dynamic_floor_pct REAL NOT NULL DEFAULT 5,
       dynamic_ceiling_pct REAL NOT NULL DEFAULT 40,
       decay_alpha REAL NOT NULL DEFAULT 0.35,
@@ -82,6 +82,7 @@ function migrateSchema(sqlite: Database.Database) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
   }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_attempts_viewer ON drill_attempts(viewer_id)`);
+  sqlite.exec(`UPDATE engine_config SET mode = 'dynamic' WHERE mode != 'dynamic'`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {
@@ -92,7 +93,7 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
     db.insert(schema.engineConfig)
       .values({
         id: "default",
-        mode: "static",
+        mode: "dynamic",
         dynamicFloorPct: 5,
         dynamicCeilingPct: 40,
         decayAlpha: 0.35,

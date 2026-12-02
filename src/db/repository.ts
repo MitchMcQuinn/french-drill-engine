@@ -16,7 +16,6 @@ import type {
   NodeRecord,
   PromptRenderOutput,
   RollResult,
-  WeightingMode,
 } from "@/lib/types";
 
 function rowToNodeRecord(row: typeof nodes.$inferSelect): NodeRecord {
@@ -144,7 +143,7 @@ export function getEngineConfig(): EngineConfigRecord {
     const now = new Date().toISOString();
     return {
       id: "default",
-      mode: "static",
+      mode: "dynamic",
       dynamic_floor_pct: 5,
       dynamic_ceiling_pct: 40,
       decay_alpha: 0.35,
@@ -154,7 +153,7 @@ export function getEngineConfig(): EngineConfigRecord {
   }
   return {
     id: row.id,
-    mode: row.mode as WeightingMode,
+    mode: "dynamic",
     dynamic_floor_pct: row.dynamicFloorPct,
     dynamic_ceiling_pct: row.dynamicCeilingPct,
     decay_alpha: row.decayAlpha,
@@ -164,7 +163,6 @@ export function getEngineConfig(): EngineConfigRecord {
 }
 
 export function updateEngineConfig(patch: {
-  mode?: WeightingMode;
   dynamic_floor_pct?: number;
   dynamic_ceiling_pct?: number;
   decay_alpha?: number;
@@ -179,7 +177,7 @@ export function updateEngineConfig(patch: {
 
   db.update(engineConfig)
     .set({
-      mode: patch.mode ?? current.mode,
+      mode: "dynamic",
       dynamicFloorPct: Math.max(1, Math.min(25, nextFloor)),
       dynamicCeilingPct: Math.max(20, Math.min(80, Math.max(nextCeiling, nextFloor + 5))),
       decayAlpha: Math.max(0.05, Math.min(0.8, patch.decay_alpha ?? current.decay_alpha)),
@@ -209,7 +207,6 @@ export function applyPhasePreset(phase: 1 | 2 | 3): EngineConfigRecord {
 
   return updateEngineConfig({
     active_phase: phase,
-    mode: phase === 1 ? "static" : "dynamic",
   });
 }
 

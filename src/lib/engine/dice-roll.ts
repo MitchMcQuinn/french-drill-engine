@@ -24,7 +24,11 @@ import {
   pruneTensesForClause,
   pruneVerbsForFrame,
 } from "./constraints";
-import { computeCandidateProbabilities, weightedSample } from "./weighting";
+import {
+  computeCandidateProbabilities,
+  ENGINE_WEIGHTING_MODE,
+  weightedSample,
+} from "./weighting";
 import {
   nounAllowsLocativePP,
   resolveLocativePreposition,
@@ -59,7 +63,6 @@ export function executeSixStageRoll(
   options?: DiceRollOptions
 ): RollResult {
   const rng = options?.rng ?? Math.random;
-  const mode = config.mode;
   const guardrails = {
     floorPct: config.dynamic_floor_pct,
     ceilingPct: config.dynamic_ceiling_pct,
@@ -108,7 +111,7 @@ export function executeSixStageRoll(
     }
     clauseForm = forced;
   } else {
-    const probs = computeCandidateProbabilities(feasibleClauses, mode, guardrails);
+    const probs = computeCandidateProbabilities(feasibleClauses, guardrails);
     const sampled = weightedSample(feasibleClauses, probs, rng);
     clauseForm = sampled.item;
     clauseProb = sampled.probability;
@@ -144,7 +147,7 @@ export function executeSixStageRoll(
     }
     tenseMood = forced;
   } else {
-    const probs = computeCandidateProbabilities(tensePrune.survivors, mode, guardrails);
+    const probs = computeCandidateProbabilities(tensePrune.survivors, guardrails);
     const sampled = weightedSample(tensePrune.survivors, probs, rng);
     tenseMood = sampled.item;
     tenseProb = sampled.probability;
@@ -177,7 +180,7 @@ export function executeSixStageRoll(
     }
     syntacticFrame = forced;
   } else {
-    const probs = computeCandidateProbabilities(framePrune.survivors, mode, guardrails);
+    const probs = computeCandidateProbabilities(framePrune.survivors, guardrails);
     const sampled = weightedSample(framePrune.survivors, probs, rng);
     syntacticFrame = sampled.item;
     frameProb = sampled.probability;
@@ -210,7 +213,7 @@ export function executeSixStageRoll(
     }
     verb = forced;
   } else {
-    const probs = computeCandidateProbabilities(verbPrune.survivors, mode, guardrails);
+    const probs = computeCandidateProbabilities(verbPrune.survivors, guardrails);
     const sampled = weightedSample(verbPrune.survivors, probs, rng);
     verb = sampled.item;
     verbProb = sampled.probability;
@@ -276,7 +279,7 @@ export function executeSixStageRoll(
     }
     complementNoun = forcedNoun;
   } else {
-    const nounProbs = computeCandidateProbabilities(nounPool, mode, guardrails);
+    const nounProbs = computeCandidateProbabilities(nounPool, guardrails);
     const sampledNoun = weightedSample(nounPool, nounProbs, rng);
     complementNoun = sampledNoun.item;
     sampledNounProbability = sampledNoun.probability;
@@ -303,14 +306,8 @@ export function executeSixStageRoll(
   const partitiveDets = enabledDeterminers.filter((d) => Boolean(d.metadata.triggers_en));
 
   if (isDirectObjectFrame(frameCode)) {
-    const defWeight = definiteDets.reduce(
-      (s, d) => s + (mode === "dynamic" ? d.config.dynamic_weight : d.config.static_weight),
-      0
-    );
-    const partWeight = partitiveDets.reduce(
-      (s, d) => s + (mode === "dynamic" ? d.config.dynamic_weight : d.config.static_weight),
-      0
-    );
+    const defWeight = definiteDets.reduce((s, d) => s + d.config.dynamic_weight, 0);
+    const partWeight = partitiveDets.reduce((s, d) => s + d.config.dynamic_weight, 0);
     const total = defWeight + partWeight;
     const pDefinite = total > 0 ? defWeight / total : 0.6;
     let wantEnTrigger = !(rng() < pDefinite || partitiveDets.length === 0);
@@ -337,7 +334,7 @@ export function executeSixStageRoll(
         definiteDets.length > 0
           ? weightedSample(
               definiteDets,
-              computeCandidateProbabilities(definiteDets, mode, guardrails),
+              computeCandidateProbabilities(definiteDets, guardrails),
               rng
             ).item
           : null;
@@ -372,7 +369,7 @@ export function executeSixStageRoll(
   ) {
     modifierAdverb = weightedSample(
       enabledAdverbs,
-      computeCandidateProbabilities(enabledAdverbs, mode, guardrails),
+      computeCandidateProbabilities(enabledAdverbs, guardrails),
       rng
     ).item;
   }
@@ -387,7 +384,7 @@ export function executeSixStageRoll(
     !isCoreConjugationFrame(frameCode) && matchingAdjs.length > 0 && rng() < 0.3
       ? weightedSample(
           matchingAdjs,
-          computeCandidateProbabilities(matchingAdjs, mode, guardrails),
+          computeCandidateProbabilities(matchingAdjs, guardrails),
           rng
         ).item
       : null;
@@ -452,7 +449,7 @@ export function executeSixStageRoll(
     }
     subject = forced;
   } else {
-    const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, mode, guardrails);
+    const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, guardrails);
     const sampledSubject = weightedSample(subjectPrune.survivors, subjectProbs, rng);
     subject = sampledSubject.item;
     subjectProb = sampledSubject.probability;
@@ -485,7 +482,7 @@ export function executeSixStageRoll(
 
   return {
     roll_id: `roll_${crypto.randomUUID().slice(0, 10)}`,
-    mode_used: mode,
+    mode_used: ENGINE_WEIGHTING_MODE,
     clause_form: clauseForm,
     tense_mood: tenseMood,
     syntactic_frame: syntacticFrame,

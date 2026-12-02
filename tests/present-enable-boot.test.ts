@@ -47,7 +47,7 @@ function openDb(file: string) {
     );
     CREATE TABLE IF NOT EXISTS engine_config (
       id TEXT PRIMARY KEY,
-      mode TEXT NOT NULL DEFAULT 'static',
+      mode TEXT NOT NULL DEFAULT 'dynamic',
       dynamic_floor_pct REAL NOT NULL DEFAULT 5,
       dynamic_ceiling_pct REAL NOT NULL DEFAULT 40,
       decay_alpha REAL NOT NULL DEFAULT 0.35,

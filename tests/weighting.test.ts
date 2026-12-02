@@ -3,24 +3,31 @@ import { SEED_NODES } from "@/db/seed-data";
 import {
   computeCandidateProbabilities,
   computeNextDynamicWeight,
+  ENGINE_WEIGHTING_MODE,
   projectProbabilitiesWithGuardrails,
 } from "@/lib/engine/weighting";
 
-describe("Static & Dynamic Weighting Engine", () => {
-  it("normalizes Static Mode probabilities proportionally to static_weight", () => {
-    const frames = SEED_NODES.filter((n) => n.category === "syntactic_frame").slice(0, 3);
-    const custom = frames.map((f, idx) => ({
-      ...f,
-      config: { ...f.config, static_weight: [10, 30, 60][idx] },
-    }));
-
-    const probs = computeCandidateProbabilities(custom, "static");
-    expect(probs[0]).toBeCloseTo(0.1, 5);
-    expect(probs[1]).toBeCloseTo(0.3, 5);
-    expect(probs[2]).toBeCloseTo(0.6, 5);
+describe("Adaptive weighting engine", () => {
+  it("locks selection to dynamic weighting", () => {
+    expect(ENGINE_WEIGHTING_MODE).toBe("dynamic");
   });
 
-  it("enforces Dynamic Mode floor (5%) and ceiling (40%) guardrails while summing to 1", () => {
+  it("selects from dynamic weights with floor and ceiling guardrails", () => {
+    const frames = SEED_NODES.filter((n) => n.category === "syntactic_frame").slice(0, 5);
+    const custom = frames.map((f, idx) => ({
+      ...f,
+      config: { ...f.config, dynamic_weight: [100, 1, 1, 1, 1][idx] ?? 1 },
+    }));
+    const probs = computeCandidateProbabilities(custom, { floorPct: 5, ceilingPct: 40 });
+    const sum = probs.reduce((a, b) => a + b, 0);
+    expect(sum).toBeCloseTo(1.0, 6);
+    for (const p of probs) {
+      expect(p).toBeGreaterThanOrEqual(0.05 - 1e-6);
+      expect(p).toBeLessThanOrEqual(0.4 + 1e-6);
+    }
+  });
+
+  it("enforces floor (5%) and ceiling (40%) guardrails while summing to 1", () => {
     // Extremely skewed weights: one massive bottleneck (100), four near-zero (1)
     const probs = projectProbabilitiesWithGuardrails([100, 1, 1, 1, 1], 5, 40);
     const sum = probs.reduce((a, b) => a + b, 0);

@@ -15,7 +15,7 @@ function makeNode(
     config: {
       enabled: opts?.enabled ?? true,
       static_weight: opts?.static_weight ?? 50,
-      dynamic_weight: opts?.dynamic_weight ?? 50,
+      dynamic_weight: opts?.dynamic_weight ?? opts?.static_weight ?? 50,
     },
     stats: {
       attempts: 0,

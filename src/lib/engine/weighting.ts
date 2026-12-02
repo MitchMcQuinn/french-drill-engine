@@ -1,4 +1,7 @@
-import type { NodeRecord, WeightingMode } from "@/lib/types";
+import type { NodeRecord } from "@/lib/types";
+
+/** Selection always uses adaptive dynamic weights. Static mode is retired. */
+export const ENGINE_WEIGHTING_MODE = "dynamic" as const;
 
 /**
  * Computes the next raw dynamic weight (range: 5..100) using an
@@ -93,28 +96,17 @@ export function projectProbabilitiesWithGuardrails(
 }
 
 /**
- * Computes normalized selection probabilities for a candidate bucket in either
- * Static Mode or Dynamic Mode (with floor & ceiling guardrails).
+ * Computes normalized selection probabilities for a candidate bucket using
+ * adaptive dynamic weights with floor & ceiling guardrails.
  */
 export function computeCandidateProbabilities(
   candidates: NodeRecord[],
-  mode: WeightingMode,
   guardrails?: { floorPct: number; ceilingPct: number }
 ): number[] {
   const n = candidates.length;
   if (n === 0) return [];
   if (n === 1) return [1];
 
-  if (mode === "static") {
-    const weights = candidates.map((c) => Math.max(0, c.config.static_weight));
-    const sum = weights.reduce((a, b) => a + b, 0);
-    if (sum <= 0) {
-      return new Array(n).fill(1 / n);
-    }
-    return weights.map((w) => w / sum);
-  }
-
-  // Dynamic Mode: use dynamic_weight with floor/ceiling guardrails
   const dynamicWeights = candidates.map((c) => Math.max(1, c.config.dynamic_weight));
   return projectProbabilitiesWithGuardrails(
     dynamicWeights,

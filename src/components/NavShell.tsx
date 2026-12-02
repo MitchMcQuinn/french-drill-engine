@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 
 interface NavStatus {
-  mode: "static" | "dynamic";
   geminiConfigured: boolean;
   model: string;
 }
@@ -34,7 +33,6 @@ export function NavShell({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (data?.config) {
           setStatus({
-            mode: data.config.mode,
             geminiConfigured: Boolean(data.llm?.configured),
             model: data.llm?.model ?? "gemini-3.5-flash-lite",
           });
@@ -85,37 +83,26 @@ export function NavShell({ children }: { children: React.ReactNode }) {
 
             <div className="flex items-center gap-1.5 shrink-0">
               {status && (
-                <>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-mono uppercase tracking-wider border ${
-                      status.mode === "dynamic"
-                        ? "bg-zinc-900 text-amber-300 border-amber-500/40"
-                        : "bg-zinc-950 text-zinc-300 border-zinc-700"
-                    }`}
-                  >
-                    {status.mode === "dynamic" ? "Dynamic" : "Static"}
+                <span
+                  title={
+                    status.geminiConfigured
+                      ? `Live Google Gemini (${status.model})`
+                      : "Running local rule-based fallback. Set GEMINI_API_KEY for live Gemini."
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-mono uppercase tracking-wider border ${
+                    status.geminiConfigured
+                      ? "bg-zinc-900 text-emerald-300 border-emerald-500/40"
+                      : "bg-zinc-950 text-zinc-400 border-zinc-800"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span className="hidden sm:inline">
+                    {status.geminiConfigured ? "Gemini" : "Fallback"}
                   </span>
-                  <span
-                    title={
-                      status.geminiConfigured
-                        ? `Live Google Gemini (${status.model})`
-                        : "Running local rule-based fallback. Set GEMINI_API_KEY for live Gemini."
-                    }
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[11px] font-mono uppercase tracking-wider border ${
-                      status.geminiConfigured
-                        ? "bg-zinc-900 text-emerald-300 border-emerald-500/40"
-                        : "bg-zinc-950 text-zinc-400 border-zinc-800"
-                    }`}
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span className="hidden sm:inline">
-                      {status.geminiConfigured ? "Gemini" : "Fallback"}
-                    </span>
-                    <span className="sm:hidden">
-                      {status.geminiConfigured ? "AI" : "Demo"}
-                    </span>
+                  <span className="sm:hidden">
+                    {status.geminiConfigured ? "AI" : "Demo"}
                   </span>
-                </>
+                </span>
               )}
             </div>
           </div>

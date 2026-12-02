@@ -967,9 +967,7 @@ export function DrillWorkspace() {
               <h3 className="text-sm font-semibold text-white">
                 Active Exercise Constraints
               </h3>
-              <p className="text-xs text-zinc-500">
-                Mode: <span className="font-mono uppercase text-zinc-300">{drill.roll.mode_used}</span>
-              </p>
+              <p className="text-xs text-zinc-500">Rolled constraints for this exercise.</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {drill.roll.active_mechanics.map((m) => (

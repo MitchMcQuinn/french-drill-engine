@@ -48,7 +48,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(present?.metadata.code).toBe("indicatif_present");
 
     const config = getEngineConfig();
-    expect(config.mode).toBe("static");
+    expect(config.mode).toBe("dynamic");
     expect(config.dynamic_floor_pct).toBe(5);
     expect(config.dynamic_ceiling_pct).toBe(40);
   });
@@ -98,7 +98,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     });
     expect(created.node_id).toBe("noun_cuisiniere");
 
-    const updatedConfig = updateEngineConfig({ mode: "dynamic", dynamic_floor_pct: 6 });
+    const updatedConfig = updateEngineConfig({ dynamic_floor_pct: 6 });
     expect(updatedConfig.mode).toBe("dynamic");
     expect(updatedConfig.dynamic_floor_pct).toBe(6);
 
