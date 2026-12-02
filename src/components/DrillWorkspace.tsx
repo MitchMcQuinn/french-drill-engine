@@ -16,7 +16,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
+import type { GeneratedDrillPayload, GradeOutput, VerbConjugationTable } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
@@ -74,6 +74,7 @@ interface WeightUpdate {
 interface GradeResponse {
   attempt_id: string;
   grade: GradeOutput;
+  conjugation_table?: VerbConjugationTable | null;
   weight_updates: WeightUpdate[];
   llm_provider: "gemini" | "fallback";
 }
@@ -798,6 +799,72 @@ export function DrillWorkspace() {
             </div>
             )}
           </div>
+
+          {result.conjugation_table && (
+            <div
+              data-practice-chrome="verb-reference"
+              className="rounded-lg bg-black border border-zinc-800 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                    <span>Conjugation reference</span>
+                    <InfoTooltip text="Full paradigm of this drill’s verb in the rolled tense/mood. Generated on demand for study — not stored per verb. The highlighted row is the person/number you needed." />
+                  </div>
+                  <div className="text-sm font-semibold text-white">
+                    <span className="italic">{result.conjugation_table.infinitive}</span>
+                    <span className="text-zinc-500 font-medium"> · </span>
+                    <span>{result.conjugation_table.tense_mood_label}</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                  <span className="px-2 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-200">
+                    {result.conjugation_table.group_label}
+                  </span>
+                  {result.conjugation_table.irregular ? (
+                    <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/40 text-amber-200">
+                      {result.conjugation_table.irregular_note || "irrégulier"}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300">
+                      régulier
+                    </span>
+                  )}
+                </div>
+              </div>
+              <table className="w-full text-sm table-fixed">
+                <tbody>
+                  {result.conjugation_table.rows.map((row) => (
+                    <tr
+                      key={`${row.pronoun}-${row.form}`}
+                      className={
+                        row.highlight
+                          ? "bg-emerald-950/40 text-emerald-100"
+                          : "text-zinc-200"
+                      }
+                    >
+                      <th
+                        scope="row"
+                        className={`w-[34%] py-1.5 pr-3 font-medium whitespace-nowrap ${
+                          row.highlight ? "text-emerald-200" : "text-zinc-400"
+                        }`}
+                      >
+                        {row.pronoun}
+                      </th>
+                      <td className={`py-1.5 font-mono ${row.highlight ? "font-semibold" : ""}`}>
+                        {row.form}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {result.conjugation_table.notes ? (
+                <p className="text-xs text-zinc-400 pt-1 border-t border-zinc-900">
+                  {result.conjugation_table.notes}
+                </p>
+              ) : null}
+            </div>
+          )}
 
           <div className="flex justify-end">
             <button

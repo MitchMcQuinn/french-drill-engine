@@ -16,6 +16,10 @@ import {
 } from "@/lib/api-guard";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { gradeDrillResponse } from "@/lib/llm/grader";
+import {
+  generateVerbReferenceTable,
+  shouldAttachVerbReferenceTable,
+} from "@/lib/llm/verb-reference-table";
 import { PromptRenderOutputSchema, type RollResult } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -74,9 +78,14 @@ export async function POST(request: Request) {
       decayAlpha: config.decay_alpha,
     });
 
+    const conjugationTable = shouldAttachVerbReferenceTable(grade, roll)
+      ? await generateVerbReferenceTable(roll)
+      : null;
+
     return jsonPrivate({
       attempt_id: attemptId,
       grade,
+      conjugation_table: conjugationTable,
       weight_updates: weightUpdates,
       llm_provider: provider,
     });

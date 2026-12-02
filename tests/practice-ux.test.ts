@@ -144,6 +144,8 @@ describe("Practice UX chrome", () => {
     expect(src).not.toContain("Fill Line 1 by conjugating the verb");
     expect(src).not.toContain("Target Structure");
     expect(src).not.toContain("target_verb_display");
+    expect(src).toContain('data-practice-chrome="verb-reference"');
+    expect(src).toContain("conjugation_table");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 

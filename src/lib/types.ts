@@ -286,6 +286,27 @@ export const GradeOutputSchema = z.object({
 
 export type GradeOutput = z.infer<typeof GradeOutputSchema>;
 
+export const VerbConjugationRowSchema = z.object({
+  pronoun: z.string().min(1),
+  form: z.string().min(1),
+  highlight: z.boolean().optional().default(false),
+});
+
+export const VerbConjugationTableSchema = z.object({
+  infinitive: z.string().min(1),
+  tense_mood_label: z.string().min(1),
+  tense_mood_code: z.string().min(1),
+  group: z.enum(["1", "2", "3"]),
+  group_label: z.string().min(1),
+  irregular: z.boolean(),
+  irregular_note: z.string().optional().default(""),
+  notes: z.string().optional().default(""),
+  rows: z.array(VerbConjugationRowSchema).min(1),
+});
+
+export type VerbConjugationRow = z.infer<typeof VerbConjugationRowSchema>;
+export type VerbConjugationTable = z.infer<typeof VerbConjugationTableSchema>;
+
 export interface GeneratedDrillPayload {
   roll: RollResult;
   prompt: PromptRenderOutput;

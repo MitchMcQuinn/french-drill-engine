@@ -51,6 +51,21 @@ const AVOIR_IMPERATIVE: Record<string, string> = {
   "2_pl": "ayez",
 };
 
+const ALLER_PRESENT: Record<string, string> = {
+  "1_sg": "vais",
+  "2_sg": "vas",
+  "3_sg": "va",
+  "1_pl": "allons",
+  "2_pl": "allez",
+  "3_pl": "vont",
+};
+
+const ALLER_IMPERATIVE: Record<string, string> = {
+  "2_sg": "va",
+  "1_pl": "allons",
+  "2_pl": "allez",
+};
+
 export function conjugateSimpleTense(
   infinitive: string,
   tenseCode: string,
@@ -71,6 +86,21 @@ export function conjugateSimpleTense(
     if (tenseCode === "imparfait") return `${AVOIR_IMPARFAIT[key] ?? "avait"}${suffix}`;
     if (tenseCode === "imperatif_present") return `${AVOIR_IMPERATIVE[key] ?? "aie"}${suffix}`;
     return `${AVOIR_PRESENT[key] ?? "a"}${suffix}`;
+  }
+  if (clean === "aller") {
+    if (tenseCode === "imparfait") {
+      const endings: Record<string, string> = {
+        "1_sg": "allais",
+        "2_sg": "allais",
+        "3_sg": "allait",
+        "1_pl": "allions",
+        "2_pl": "alliez",
+        "3_pl": "allaient",
+      };
+      return `${endings[key] ?? "allait"}${suffix}`;
+    }
+    if (tenseCode === "imperatif_present") return `${ALLER_IMPERATIVE[key] ?? "va"}${suffix}`;
+    return `${ALLER_PRESENT[key] ?? "va"}${suffix}`;
   }
 
   if (tenseCode === "imparfait") {
