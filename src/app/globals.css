@@ -14,6 +14,11 @@ body {
     Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+.font-wordmark {
+  font-family: var(--font-silkscreen), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: none;
+}
+
 /* High-contrast minimalist range sliders */
 input[type="range"] {
   -webkit-appearance: none;

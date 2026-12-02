@@ -12,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
-import { EncoreMark } from "@/components/EncoreMark";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal },
@@ -44,16 +43,16 @@ export function NavShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-50 border-b border-zinc-800 bg-black/95 backdrop-blur">
         <div className="relative mx-auto max-w-5xl px-4 sm:px-6">
           <div className="h-14 sm:h-16 flex items-center justify-between gap-3">
-            <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-              <div className="h-8 w-8 rounded-md bg-white text-black flex items-center justify-center group-hover:bg-zinc-200 transition-colors">
-                <EncoreMark className="h-5 w-5" />
-              </div>
-              <div className="leading-tight">
-                <div className="font-semibold text-white text-sm sm:text-base tracking-tight">
-                  {APP_NAME}
-                </div>
-                <div className="text-[11px] text-zinc-500 hidden sm:block">{APP_TAGLINE}</div>
-              </div>
+            <Link href="/" className="flex flex-col justify-center gap-0.5 shrink-0 group">
+              <span
+                data-app-wordmark
+                className="font-wordmark text-[1.45rem] sm:text-[1.7rem] leading-none text-white group-hover:text-zinc-200 transition-colors"
+              >
+                {APP_NAME}
+              </span>
+              <span className="text-[11px] text-zinc-500 hidden sm:block leading-none">
+                {APP_TAGLINE}
+              </span>
             </Link>
 
             <button

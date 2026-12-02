@@ -7,6 +7,7 @@ import {
   APP_DOCUMENT_TITLE,
   APP_NAME,
 } from "@/lib/brand";
+import { silkscreen } from "@/lib/fonts";
 
 export const metadata: Metadata = {
   applicationName: APP_NAME,
@@ -39,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" className="dark">
+    <html lang="fr" className={`dark ${silkscreen.variable}`}>
       <body className="min-h-screen antialiased bg-black text-white selection:bg-white selection:text-black">
         <ServiceWorkerRegister />
         <NavShell>{children}</NavShell>

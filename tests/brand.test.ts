@@ -9,9 +9,11 @@ import {
 } from "@/lib/brand";
 
 const NAV = path.resolve(process.cwd(), "src/components/NavShell.tsx");
-const MARK = path.resolve(process.cwd(), "src/components/EncoreMark.tsx");
 const LAYOUT = path.resolve(process.cwd(), "src/app/layout.tsx");
 const BRAND = path.resolve(process.cwd(), "src/lib/brand.ts");
+const FONTS = path.resolve(process.cwd(), "src/lib/fonts.ts");
+const GLOBALS = path.resolve(process.cwd(), "src/app/globals.css");
+const SILKSCREEN = path.resolve(process.cwd(), "src/fonts/Silkscreen-Bold.ttf");
 
 describe("Encore branding and hamburger nav", () => {
   it("uses Encore instead of engine-speak", () => {
@@ -22,16 +24,24 @@ describe("Encore branding and hamburger nav", () => {
     expect(APP_DOCUMENT_TITLE).toContain(APP_TAGLINE);
   });
 
-  it("uses a fleur-de-lis mark instead of EN letters", () => {
+  it("sets Encore in Silkscreen with no square mark", () => {
     const brand = fs.readFileSync(BRAND, "utf8");
-    const mark = fs.readFileSync(MARK, "utf8");
     const nav = fs.readFileSync(NAV, "utf8");
+    const layout = fs.readFileSync(LAYOUT, "utf8");
+    const fonts = fs.readFileSync(FONTS, "utf8");
+    const css = fs.readFileSync(GLOBALS, "utf8");
+    expect(fs.existsSync(SILKSCREEN)).toBe(true);
+    expect(fonts).toContain("Silkscreen-Bold.ttf");
+    expect(layout).toContain("silkscreen.variable");
+    expect(css).toContain("--font-silkscreen");
+    expect(nav).toContain("data-app-wordmark");
+    expect(nav).toContain("font-wordmark");
+    expect(nav).not.toContain("EncoreMark");
+    expect(nav).not.toContain("data-encore-mark");
     expect(brand).not.toMatch(/APP_MARK/);
-    expect(mark).toContain("data-encore-mark");
-    expect(mark).toContain("viewBox=\"0 0 100 100\"");
-    expect(nav).toContain("EncoreMark");
-    expect(nav).not.toMatch(/\bEN\b/);
-    expect(nav).not.toContain("APP_MARK");
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/components/EncoreMark.tsx"))).toBe(
+      false
+    );
   });
 
   it("does not show an AI or Gemini status chip in the header", () => {
