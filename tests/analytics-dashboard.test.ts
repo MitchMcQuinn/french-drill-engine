@@ -34,5 +34,8 @@ describe("Analytics dashboard wiring", () => {
     expect(timeline).toContain('id: "lexicon", label: "Lexicon"');
     expect(chart).not.toContain("Accuracy over attempts");
     expect(chart).not.toContain("Drills per day");
+    expect(dash).toContain("longestStreak");
+    expect(chart).toContain("data-analytics-best-streak");
+    expect(chart).toContain("Best streak");
   });
 });

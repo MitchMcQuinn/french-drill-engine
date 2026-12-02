@@ -113,6 +113,25 @@ export function practiceStreakAfterGradedAttempt(prev: number, isCorrect: boolea
   return isCorrect ? prev + 1 : 0;
 }
 
+/** Longest run of consecutive correct grades, oldest attempt first. */
+export function longestCorrectStreakFromAttempts(
+  attempts: Array<{ is_correct: boolean; created_at: string }>
+): number {
+  const ordered = [...attempts].sort((a, b) => {
+    const ta = new Date(a.created_at).getTime();
+    const tb = new Date(b.created_at).getTime();
+    if (ta !== tb) return ta - tb;
+    return a.created_at.localeCompare(b.created_at);
+  });
+  let best = 0;
+  let run = 0;
+  for (const row of ordered) {
+    run = practiceStreakAfterGradedAttempt(run, row.is_correct);
+    if (run > best) best = run;
+  }
+  return best;
+}
+
 /** New Exercise / silent gate regenerations are not attempts. Leave streak alone. */
 export function practiceStreakAfterSkippedOrRegenerated(prev: number): number {
   return prev;

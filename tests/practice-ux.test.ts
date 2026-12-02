@@ -39,6 +39,7 @@ import {
   emptyPracticeSession,
   parsePracticeSession,
   practiceSessionSnapshot,
+  longestCorrectStreakFromAttempts,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
@@ -87,6 +88,27 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
     expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
+  });
+
+  it("records the longest consecutive correct streak in chronological order", () => {
+    expect(longestCorrectStreakFromAttempts([])).toBe(0);
+    expect(
+      longestCorrectStreakFromAttempts([
+        { is_correct: true, created_at: "2026-12-02T10:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T11:00:00.000Z" },
+        { is_correct: false, created_at: "2026-12-02T12:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T13:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T14:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T15:00:00.000Z" },
+      ])
+    ).toBe(3);
+    expect(
+      longestCorrectStreakFromAttempts([
+        { is_correct: true, created_at: "2026-12-02T16:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T10:00:00.000Z" },
+        { is_correct: false, created_at: "2026-12-02T12:00:00.000Z" },
+      ])
+    ).toBe(1);
   });
 
   it("restores a saved drill and streak instead of generating on refresh", () => {

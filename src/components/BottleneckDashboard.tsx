@@ -7,15 +7,24 @@ import type { AnalyticsTimeline } from "@/lib/analytics-timeline";
 
 export function BottleneckDashboard() {
   const [timeline, setTimeline] = useState<AnalyticsTimeline | null>(null);
+  const [longestStreak, setLongestStreak] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetch("/api/analytics")
       .then((res) => res.json())
-      .then((payload: { timeline?: AnalyticsTimeline }) => {
+      .then((payload: { timeline?: AnalyticsTimeline; streaks?: { longest?: number } }) => {
         setTimeline(payload.timeline ?? { nodes: [], events: [] });
+        setLongestStreak(
+          typeof payload.streaks?.longest === "number" && Number.isFinite(payload.streaks.longest)
+            ? Math.max(0, Math.floor(payload.streaks.longest))
+            : 0
+        );
       })
-      .catch(() => setTimeline({ nodes: [], events: [] }))
+      .catch(() => {
+        setTimeline({ nodes: [], events: [] });
+        setLongestStreak(0);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -28,5 +37,5 @@ export function BottleneckDashboard() {
     );
   }
 
-  return <DynamicWeightTimeline timeline={timeline} />;
+  return <DynamicWeightTimeline timeline={timeline} longestStreak={longestStreak} />;
 }

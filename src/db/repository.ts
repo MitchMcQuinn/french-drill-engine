@@ -37,6 +37,7 @@ import {
 } from "@/lib/config-ux";
 import { familyForCategory } from "@/lib/analytics-timeline";
 import { practiceErrorLabel } from "@/lib/error-labels";
+import { longestCorrectStreakFromAttempts } from "@/lib/practice-ux";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
   EngineConfigRecord,
@@ -748,6 +749,14 @@ export function getAnalyticsSummary(viewerId: string) {
     progress,
     ai_summary,
     ai_summary_source: "heuristic" as const,
+    streaks: {
+      longest: longestCorrectStreakFromAttempts(
+        attempts.map((a) => ({
+          is_correct: Boolean(a.isCorrect),
+          created_at: a.createdAt,
+        }))
+      ),
+    },
     timeline: {
       nodes: allNodes.map((n) => ({
         node_id: n.node_id,

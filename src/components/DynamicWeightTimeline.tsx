@@ -260,7 +260,13 @@ function Scrubber({
   );
 }
 
-export function DynamicWeightTimeline({ timeline }: { timeline: AnalyticsTimeline }) {
+export function DynamicWeightTimeline({
+  timeline,
+  longestStreak,
+}: {
+  timeline: AnalyticsTimeline;
+  longestStreak: number;
+}) {
   const [range, setRange] = useState<AnalyticsTimeRange>("week");
   const [family, setFamily] = useState<AnalyticsFamily>("grammar");
   const [category, setCategory] = useState<CategoryFilter>("all");
@@ -304,9 +310,21 @@ export function DynamicWeightTimeline({ timeline }: { timeline: AnalyticsTimelin
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Analytics</h1>
-        <p className="text-sm text-zinc-400 mt-0.5">{analyticsPageBlurb()}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Analytics</h1>
+          <p className="text-sm text-zinc-400 mt-0.5">{analyticsPageBlurb()}</p>
+        </div>
+        <div
+          data-analytics-best-streak={longestStreak}
+          className="rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-right"
+        >
+          <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 inline-flex items-center justify-end gap-1">
+            Best streak
+            <InfoTooltip text="Longest run of consecutive correct graded drills. A miss resets the run. This is the all-time record for your account." />
+          </div>
+          <div className="text-2xl font-semibold font-mono text-white leading-tight">{longestStreak}</div>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Time range">
