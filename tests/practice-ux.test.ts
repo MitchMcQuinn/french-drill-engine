@@ -39,7 +39,11 @@ import {
   emptyPracticeSession,
   parsePracticeSession,
   practiceSessionSnapshot,
+  clozePromptHasNegation,
+  clozePromptParts,
   longestCorrectStreakFromAttempts,
+  PRACTICE_CLOZE_ACCENT_CLASS,
+  PRACTICE_CLOZE_BLANK_CLASS,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
@@ -324,6 +328,35 @@ describe("Practice both lines at once", () => {
     );
     expect(practiceInputInstruction("futur_proche")).toBe("Écrivez la réponse au futur proche.");
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
+  });
+
+  it("paints cloze blanks and ne/pas in the logo yellow", () => {
+    expect(PRACTICE_CLOZE_ACCENT_CLASS).toBe("text-yellow-400");
+    expect(PRACTICE_CLOZE_BLANK_CLASS).toContain("border-yellow-400");
+    expect(clozePromptHasNegation("Les étudiants ne ______ pas ______ le dictionnaire.")).toBe(
+      true
+    );
+    expect(clozePromptHasNegation("Marie ______ à l'hôtel.")).toBe(false);
+    expect(clozePromptParts("Les étudiants ne ______ pas ______ le dictionnaire.")).toEqual([
+      { kind: "text", text: "Les étudiants " },
+      { kind: "negation", text: "ne" },
+      { kind: "text", text: " " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " " },
+      { kind: "negation", text: "pas" },
+      { kind: "text", text: " " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " le dictionnaire." },
+    ]);
+    expect(
+      clozePromptParts("Marie ______ à l'hôtel.").some((part) => part.kind === "negation")
+    ).toBe(false);
+    expect(clozePromptParts("Julien n'______ pas sorti.").some((part) => part.kind === "negation")).toBe(
+      true
+    );
+    const workspace = fs.readFileSync(WORKSPACE, "utf8");
+    expect(workspace).toContain("ClozePrompt");
+    expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 
   it("uses static French placeholders instead of this drill’s cloze", () => {

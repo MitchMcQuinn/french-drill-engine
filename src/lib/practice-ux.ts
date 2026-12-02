@@ -215,6 +215,52 @@ export const PRACTICE_LINE1_PLACEHOLDER = "Écrivez la phrase ou la forme conjug
 /** Static Line 2 hint — not a copy of the Line 1 cloze. */
 export const PRACTICE_LINE2_PLACEHOLDER = "Écrivez la phrase transformée" as const;
 
+/** Same yellow as the ENCORE wordmark (`text-yellow-400`). */
+export const PRACTICE_CLOZE_ACCENT_CLASS = "text-yellow-400" as const;
+export const PRACTICE_CLOZE_BLANK_CLASS =
+  "inline-block h-[0.92em] border-b-[3px] border-yellow-400 text-yellow-400 align-baseline mx-0.5" as const;
+
+export type ClozePromptPart =
+  | { kind: "text"; text: string }
+  | { kind: "blank"; width: number }
+  | { kind: "negation"; text: string };
+
+export function clozePromptHasNegation(prompt: string): boolean {
+  const lower = prompt.toLowerCase();
+  const hasNe = /\bne\b/.test(lower) || /\bn['’]/.test(lower);
+  const hasPas = /\bpas\b/.test(lower);
+  return hasNe && hasPas;
+}
+
+/** Split a cloze so blanks (and ne / pas on negative drills) can share the logo yellow. */
+export function clozePromptParts(prompt: string): ClozePromptPart[] {
+  const pattern = clozePromptHasNegation(prompt)
+    ? /_{3,}|\bne\b|\bpas\b|n['’]/gi
+    : /_{3,}/g;
+  const parts: ClozePromptPart[] = [];
+  let last = 0;
+  for (const match of prompt.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > last) {
+      parts.push({ kind: "text", text: prompt.slice(last, index) });
+    }
+    const token = match[0];
+    if (/^_{3,}$/.test(token)) {
+      parts.push({ kind: "blank", width: token.length });
+    } else {
+      parts.push({ kind: "negation", text: token });
+    }
+    last = index + token.length;
+  }
+  if (last < prompt.length) {
+    parts.push({ kind: "text", text: prompt.slice(last) });
+  }
+  if (parts.length === 0) {
+    return [{ kind: "text", text: prompt }];
+  }
+  return parts;
+}
+
 export function practiceLine1Placeholder(): string {
   return PRACTICE_LINE1_PLACEHOLDER;
 }

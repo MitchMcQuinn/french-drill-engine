@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Flag, Loader2, RotateCcw, X } from "lucide-react";
+import { ClozePrompt } from "@/components/ClozePrompt";
 import { diffFrenchWords, type DiffToken } from "@/lib/diff";
 import {
   PRACTICE_INPUT_INSTRUCTION_CLASS,
@@ -346,9 +347,10 @@ export function PracticeLogPreview({
                       {practiceConjugationCardTitle()}
                     </span>
                     <p className={PRACTICE_INPUT_INSTRUCTION_CLASS}>{preview.tense_instruction}</p>
-                    <p className="text-xl sm:text-2xl font-medium text-white leading-relaxed">
-                      {preview.line1_prompt}
-                    </p>
+                    <ClozePrompt
+                      text={preview.line1_prompt}
+                      className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                    />
                     {preview.gender_caption ? (
                       <p className="text-sm text-zinc-400">{preview.gender_caption}</p>
                     ) : null}

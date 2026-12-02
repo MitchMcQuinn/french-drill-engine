@@ -19,6 +19,7 @@ import {
 import type { GeneratedDrillPayload, GradeOutput, VerbConjugationTable } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
+import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
@@ -534,7 +535,8 @@ export function DrillWorkspace() {
                   >
                     {inputInstruction}
                   </p>
-                  <p
+                  <ClozePrompt
+                    text={drill.prompt.line1_prompt}
                     className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     data-practice-cloze
                     {...(qaCanonicals
@@ -543,9 +545,7 @@ export function DrillWorkspace() {
                           "data-qa-canonical-line2": qaCanonicals.line2,
                         }
                       : {})}
-                  >
-                    {drill.prompt.line1_prompt}
-                  </p>
+                  />
                   {practicePromptGenderCaption(drill.prompt, drill.roll) && (
                     <p className="text-sm text-zinc-400">
                       {practicePromptGenderCaption(drill.prompt, drill.roll)}
