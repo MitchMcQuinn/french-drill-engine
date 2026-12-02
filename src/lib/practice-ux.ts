@@ -57,6 +57,8 @@ export interface PracticeLogPreviewDto {
   user_line2: string;
   canonical_line1: string;
   canonical_line2: string;
+  line1_correct: boolean;
+  line2_correct: boolean;
   feedback_summary: string;
   error_tags: Array<{ id: string; label: string }>;
   diff_options: PracticeLogPreviewDiffOptions;
@@ -232,6 +234,17 @@ export type PracticePassFixLabel = "PASS" | "FIX";
 
 export function practicePassFixLabel(correct: boolean): PracticePassFixLabel {
   return correct ? "PASS" : "FIX";
+}
+
+/**
+ * Log preview chips must follow the grade, not the word diff. A correct
+ * conjugated blank (`est venu`) still paints extra canonical words as added.
+ */
+export function practiceLogPreviewLineCorrect(params: {
+  attemptCorrect: boolean;
+  mechanicalCorrect: boolean;
+}): boolean {
+  return params.attemptCorrect || params.mechanicalCorrect;
 }
 
 /** One-line CONJ/TRANS PASS/FIX for the mobile sticky grade footer. */

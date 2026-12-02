@@ -10,6 +10,7 @@ import {
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
   practiceLine1DiffTitle,
+  practicePassFixLabel,
   practiceReplayHref,
   practiceResponseFieldLabel,
   practiceTransformationCardTitle,
@@ -212,8 +213,8 @@ export function PracticeLogPreview({
   const line2Diff = preview
     ? diffFrenchWords(preview.user_line2, preview.canonical_line2, preview.diff_options)
     : [];
-  const line1Pass = preview ? line1Diff.every((tok) => tok.status === "equal") : false;
-  const line2Pass = preview ? line2Diff.every((tok) => tok.status === "equal") : false;
+  const line1Pass = preview?.line1_correct ?? false;
+  const line2Pass = preview?.line2_correct ?? false;
 
   if (!mounted) return null;
 
@@ -316,23 +317,25 @@ export function PracticeLogPreview({
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                       <span
+                        data-preview-conj-chip
                         className={`px-2.5 py-1 rounded border ${
                           line1Pass
                             ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
                             : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                         }`}
                       >
-                        {practiceConjugationGradeChip()}: {line1Pass ? "PASS" : "FIX"}
+                        {practiceConjugationGradeChip()}: {practicePassFixLabel(line1Pass)}
                       </span>
                       {preview.line2_required ? (
                         <span
+                          data-preview-trans-chip
                           className={`px-2.5 py-1 rounded border ${
                             line2Pass
                               ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
                               : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                           }`}
                         >
-                          {practiceTransformationGradeChip()}: {line2Pass ? "PASS" : "FIX"}
+                          {practiceTransformationGradeChip()}: {practicePassFixLabel(line2Pass)}
                         </span>
                       ) : null}
                     </div>

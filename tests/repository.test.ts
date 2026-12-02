@@ -220,6 +220,8 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(preview.canonical_line1).toBe(line1);
     expect(preview.canonical_line2).toBe(line2);
     expect(preview.line2_required).toBe(true);
+    expect(preview.line1_correct).toBe(true);
+    expect(preview.line2_correct).toBe(false);
     expect(preview.error_tags[0]?.label).not.toMatch(/_/);
     expect(preview.conjugation_table?.infinitive).toBe("sortir");
     expect(preview.feedback_summary.length).toBeGreaterThan(0);

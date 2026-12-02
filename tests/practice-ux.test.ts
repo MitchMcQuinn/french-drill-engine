@@ -44,6 +44,7 @@ import {
   practiceSubmitEnabled,
   practiceReplayHref,
   practiceLogResponseTeaser,
+  practiceLogPreviewLineCorrect,
   promptScrollIntoViewOptions,
   replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
@@ -513,5 +514,23 @@ describe("Next Exercise transition", () => {
     const long = "a".repeat(100);
     expect(practiceLogResponseTeaser(long, "").endsWith("…")).toBe(true);
     expect(practiceLogResponseTeaser(long, "").length).toBeLessThanOrEqual(88);
+  });
+
+  it("keeps CONJ PASS when a correct blank still diffs against the full sentence", () => {
+    expect(
+      practiceLogPreviewLineCorrect({ attemptCorrect: true, mechanicalCorrect: false })
+    ).toBe(true);
+    expect(
+      practiceLogPreviewLineCorrect({ attemptCorrect: false, mechanicalCorrect: true })
+    ).toBe(true);
+    expect(
+      practiceLogPreviewLineCorrect({ attemptCorrect: false, mechanicalCorrect: false })
+    ).toBe(false);
+    const preview = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeLogPreview.tsx"),
+      "utf8"
+    );
+    expect(preview).toContain("preview?.line1_correct");
+    expect(preview).not.toContain("line1Diff.every");
   });
 });

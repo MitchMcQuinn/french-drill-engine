@@ -82,6 +82,8 @@ describe("Practice Log page", () => {
     expect(preview).toContain("data-preview-user-line1");
     expect(preview).toContain("createPortal");
     expect(preview).toContain("z-[80]");
+    expect(preview).toContain("data-preview-conj-chip");
+    expect(preview).toContain("preview?.line1_correct");
     expect(log).not.toContain("Penalized:");
     expect(log).not.toContain("error_nodes");
   });

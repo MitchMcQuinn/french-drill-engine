@@ -3,7 +3,7 @@ import { getNodeById } from "@/db/repository";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { practiceErrorLabel } from "@/lib/error-labels";
-import { formatGradeFeedback } from "@/lib/grade-match";
+import { analyzeDrillSubmission, formatGradeFeedback } from "@/lib/grade-match";
 import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import {
   pinLocalFacts,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/llm/verb-reference-table";
 import {
   practiceInputInstruction,
+  practiceLogPreviewLineCorrect,
   shouldShowPracticeLine2,
   type PracticeLogPreviewDto,
 } from "@/lib/practice-ux";
@@ -37,6 +38,24 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
   const { roll, prompt } = report;
   const expected = canonicalLines(report);
   const subject = getSubjectMeta(roll.subject);
+  const line2Required = shouldShowPracticeLine2(getFrameCode(roll.syntactic_frame));
+  const analysis = analyzeDrillSubmission({
+    roll,
+    canonicalLine1: expected.line1,
+    canonicalLine2: expected.line2,
+    userLine1: report.userLine1,
+    userLine2: report.userLine2,
+  });
+  const line1_correct = practiceLogPreviewLineCorrect({
+    attemptCorrect: report.isCorrect,
+    mechanicalCorrect: analysis.line1Correct,
+  });
+  const line2_correct = line2Required
+    ? practiceLogPreviewLineCorrect({
+        attemptCorrect: report.isCorrect,
+        mechanicalCorrect: analysis.line2Correct,
+      })
+    : true;
   let conjugation_table: VerbConjugationTable | null = null;
   try {
     conjugation_table = pinLocalFacts(buildFallbackVerbReferenceTable(roll), roll);
@@ -56,11 +75,13 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
     line1_prompt: prompt.line1_prompt,
     line2_instruction: prompt.line2_instruction,
     gender_caption: practicePromptGenderCaption(prompt, roll),
-    line2_required: shouldShowPracticeLine2(getFrameCode(roll.syntactic_frame)),
+    line2_required: line2Required,
     user_line1: report.userLine1,
     user_line2: report.userLine2,
     canonical_line1: expected.line1,
     canonical_line2: expected.line2,
+    line1_correct,
+    line2_correct,
     feedback_summary: formatGradeFeedback(report.feedbackSummary, roll.locked_auxiliary, roll),
     error_tags: report.errorNodes.map((id) => ({
       id,
