@@ -302,6 +302,45 @@ describe("Line-1-only grade copy", () => {
     expect(guarded.feedback_summary).toMatch(/The sentence is correctly written/);
   });
 
+  it("credits the verb as an error when Line 1 conjugation is wrong", () => {
+    const roll = coreEtreRoll();
+    const canonical = "Nous sommes à la gare.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "étés",
+      userLine2: "étés",
+    });
+    expect(analysis.line1Correct).toBe(false);
+
+    const geminiTenseOnly: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary: "Use the present of être.",
+      error_nodes: [roll.tense_mood.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiTenseOnly,
+      analysis,
+      [...geminiTenseOnly.error_nodes, ...geminiTenseOnly.mastered_nodes],
+      roll
+    );
+    expect(guarded.error_nodes).toContain(roll.verb.node_id);
+    expect(guarded.mastered_nodes).not.toContain(roll.verb.node_id);
+    expect(guarded.error_nodes).toContain(roll.tense_mood.node_id);
+  });
+
   it("fallback grader talks about the conjugated sentence, not Line 2", async () => {
     const roll = coreEtreRoll();
     const { data } = await withoutGemini(() => renderDrillPrompt(roll));

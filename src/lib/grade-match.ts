@@ -1149,6 +1149,12 @@ export function applyMechanicalGuards(
     errorNodes.delete("elision_liaison");
   }
 
+  // Line 1 is the conjugated verb. A miss must credit that verb so Analytics
+  // (Lexicon → Verbs) shows conjugation errors, not only the tense node.
+  if (!line1Correct && candidateNodeIds.includes(roll.verb.node_id)) {
+    errorNodes.add(roll.verb.node_id);
+  }
+
   if (!isCorrect && errorNodes.size === 0) {
     errorNodes.add(roll.active_mechanics[0] ?? roll.verb.node_id);
   }

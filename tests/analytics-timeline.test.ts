@@ -266,6 +266,33 @@ describe("buildDynamicWeightSeries", () => {
     }
   });
 
+  it("raises a verb line toward High when that verb is missed", () => {
+    const miss: AnalyticsTimeline = {
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: [
+        node({ node_id: "verb_etre", category: "verb", lemma: "être" }),
+        node({ node_id: "verb_avoir", category: "verb", lemma: "avoir" }),
+        ...extraNodes("verb", "verb_extra", 4),
+      ],
+      events: [
+        event(1, "verb_avoir", "2026-12-02T12:00:00.000Z", 40, "mastered"),
+        event(2, "verb_etre", "2026-12-02T15:13:00.000Z", 78, "error"),
+      ],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: miss,
+      family: "lexicon",
+      category: "verb",
+      startMs: new Date("2026-12-02T00:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T23:59:59.000Z").getTime(),
+    });
+    const etre = series.find((s) => s.id === "verb_etre");
+    const weights = etre?.points.map((p) => p.weight) ?? [];
+    expect(weights.at(-1) ?? 0).toBeGreaterThan(weights[0] ?? 0);
+    expect(weights.at(-1)).toBe(focusAt([78, 40, 50, 50, 50, 50]));
+  });
+
   it("raises focus toward High on a miss and eases it back after a correct answer", () => {
     const miss: AnalyticsTimeline = {
       floorPct: 5,

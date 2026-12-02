@@ -79,6 +79,7 @@ Targeted Credit Assignment Rules (CRITICAL):
 - You will be given a strict whitelist of "candidate_node_ids" involved in this drill.
 - ONLY return node IDs from "candidate_node_ids" in error_nodes and mastered_nodes!
 - Put ONLY the specific failing mechanic/grammar node(s) in error_nodes (never blame every node in the sentence when only one rule failed!).
+- If Line 1 is wrong, always include the rolled verb node in error_nodes. A conjugation miss is a verb miss, not only a tense miss. Never put that verb in mastered_nodes when Line 1 failed.
 - Put cleanly executed nodes from candidate_node_ids into mastered_nodes.
 - error_nodes and mastered_nodes must be disjoint.
 - Never put a line in error solely because the learner used the matching subject pronoun instead of the named NP.
@@ -99,6 +100,7 @@ Adjust the grade when needed:
 - Write French elisions with a plain apostrophe (n'a, l'a, d'escalier). Never backslash-escape apostrophes in feedback_summary or canonical sentences.
 - Elision feedback only for the required auxiliary. If canonical is être (ne sont), do not tell the learner to write n'ont. "ne ont" on an être drill is an auxiliary error, not an elision error. Do not put elision_liaison in error_nodes in that case.
 - Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
+- If Line 1 is wrong, include the rolled verb in error_nodes and remove it from mastered_nodes.
 - Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).
 - canonical_correction MUST be the two canonical French sentences joined by " → ", never feedback prose.`;
 
@@ -173,6 +175,10 @@ function fallbackGrade(params: {
 
     if (isIndicatifPresent(getTenseCode(roll.tense_mood)) && !line1Correct) {
       errorNodes.add(roll.tense_mood.node_id);
+    }
+
+    if (!line1Correct) {
+      errorNodes.add(roll.verb.node_id);
     }
 
     if (!line2Correct && roll.target_clitics.length > 0 && !analysis.line2.orderMismatch) {
