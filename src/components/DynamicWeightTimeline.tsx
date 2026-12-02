@@ -8,6 +8,7 @@ import {
   analyticsPageBlurb,
   buildDynamicWeightSeries,
   categoriesForFamily,
+  defaultCategoryForFamily,
   clipSeriesToWindow,
   formatPlayheadStep,
   FOCUS_AXIS_TICKS,
@@ -35,7 +36,7 @@ const LINE_COLORS = [
   "#22d3ee",
 ];
 
-type CategoryFilter = "all" | NodeCategory;
+type CategoryFilter = NodeCategory;
 
 function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
@@ -307,7 +308,7 @@ export function DynamicWeightTimeline({
 }) {
   const [range, setRange] = useState<AnalyticsTimeRange>("week");
   const [family, setFamily] = useState<AnalyticsFamily>("grammar");
-  const [category, setCategory] = useState<CategoryFilter>("all");
+  const [category, setCategory] = useState<CategoryFilter>(() => defaultCategoryForFamily("grammar"));
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [viewStartFrac, setViewStartFrac] = useState(0);
   const [viewEndFrac, setViewEndFrac] = useState(1);
@@ -360,7 +361,7 @@ export function DynamicWeightTimeline({
     const ids = new Set<string>();
     for (const node of timeline.nodes) {
       if (node.family !== family) continue;
-      if (category !== "all" && node.category !== category) continue;
+      if (node.category !== category) continue;
       ids.add(node.node_id);
     }
     return ids;
@@ -421,7 +422,7 @@ export function DynamicWeightTimeline({
               aria-pressed={family === option.id}
               onClick={() => {
                 setFamily(option.id);
-                setCategory("all");
+                setCategory(defaultCategoryForFamily(option.id));
                 setHidden(new Set());
               }}
               className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
@@ -435,22 +436,6 @@ export function DynamicWeightTimeline({
           ))}
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Topic">
-          <button
-            type="button"
-            data-analytics-category="all"
-            aria-pressed={category === "all"}
-            onClick={() => {
-              setCategory("all");
-              setHidden(new Set());
-            }}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-              category === "all"
-                ? "bg-white text-black"
-                : "bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-white"
-            }`}
-          >
-            All {family === "grammar" ? "grammar" : "lexicon"}
-          </button>
           {subcategories.map((option) => (
             <button
               key={option.key}

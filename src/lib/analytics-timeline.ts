@@ -111,6 +111,10 @@ export function categoriesForFamily(
   return family === "grammar" ? GRAMMAR_CATEGORY_OPTIONS : LEXICON_CATEGORY_OPTIONS;
 }
 
+export function defaultCategoryForFamily(family: AnalyticsFamily): NodeCategory {
+  return categoriesForFamily(family)[0].key;
+}
+
 /** Low / Medium / High on the Focus on weak topics scale: 0 green, 50 yellow, 100 red. */
 export const WEIGHT_AXIS_TICK_COLORS = {
   low: "#34d399",
@@ -414,7 +418,7 @@ const DEFAULT_MAX_SERIES = 8;
 export function buildDynamicWeightSeries(params: {
   timeline: AnalyticsTimeline;
   family: AnalyticsFamily;
-  category: NodeCategory | "all";
+  category: NodeCategory;
   startMs: number;
   endMs: number;
   steps?: SequenceStep[];
@@ -423,8 +427,7 @@ export function buildDynamicWeightSeries(params: {
 }): TimelineSeries[] {
   const nodes = params.timeline.nodes.filter((node) => {
     if (node.family !== params.family) return false;
-    if (params.category !== "all" && node.category !== params.category) return false;
-    return true;
+    return node.category === params.category;
   });
   if (nodes.length === 0) return [];
 
@@ -434,30 +437,6 @@ export function buildDynamicWeightSeries(params: {
   const lemmaById = new Map(params.timeline.nodes.map((node) => [node.node_id, node.lemma]));
   const floorPct = params.timeline.floorPct ?? GUARDRAIL_RANGES.floorPct.default;
   const ceilingPct = params.timeline.ceilingPct ?? GUARDRAIL_RANGES.ceilingPct.default;
-
-  if (params.category === "all") {
-    return categoriesForFamily(params.family)
-      .map((option) => {
-        const nodeIds = new Set(
-          nodes.filter((node) => node.category === option.key).map((node) => node.node_id)
-        );
-        if (nodeIds.size === 0) return null;
-        return seriesFromSequence({
-          id: option.key,
-          label: option.label,
-          category: option.key,
-          nodeIds,
-          nodes: params.timeline.nodes,
-          events,
-          steps,
-          startMs: params.startMs,
-          lemmaById,
-          floorPct,
-          ceilingPct,
-        });
-      })
-      .filter((series): series is TimelineSeries => Boolean(series));
-  }
 
   const ranked = nodes
     .map((node) => {

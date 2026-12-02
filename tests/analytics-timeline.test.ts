@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FOCUS_AXIS_TICKS,
   buildDynamicWeightSeries,
+  defaultCategoryForFamily,
   clipSeriesToWindow,
   drillsInRange,
   familyForCategory,
@@ -120,6 +121,11 @@ describe("timeRangeBounds", () => {
 });
 
 describe("buildDynamicWeightSeries", () => {
+  it("defaults Grammar to Clause Forms and Lexicon to Verbs", () => {
+    expect(defaultCategoryForFamily("grammar")).toBe("clause_form");
+    expect(defaultCategoryForFamily("lexicon")).toBe("verb");
+  });
+
   it("maps chance onto the Focus on weak topics axis between floor and ceiling", () => {
     expect(FOCUS_AXIS_TICKS.map((tick) => tick.label)).toEqual(["Low", "Medium", "High"]);
     expect(remapChanceToFocusAxis(5, 5, 40)).toBe(0);
@@ -147,23 +153,21 @@ describe("buildDynamicWeightSeries", () => {
     expect(sequenceEnd(drills.length)).toBe(drills.length);
   });
 
-  it("plots Grammar as one line per subcategory across the drill sequence", () => {
+  it("plots one line per practiced concept in the selected subcategory", () => {
     const startMs = new Date("2026-11-01T00:00:00.000Z").getTime();
     const endMs = new Date("2026-12-02T18:00:00.000Z").getTime();
     const series = buildDynamicWeightSeries({
       timeline,
       family: "grammar",
-      category: "all",
+      category: "tense_mood",
       startMs,
       endMs,
     });
-    expect(series.map((s) => s.label).sort()).toEqual(["Clause Forms", "Tenses & Moods"]);
-    const tenses = series.find((s) => s.id === "tense_mood");
-    expect(tenses?.points.map((p) => p.t)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    const afterError = tenses?.points[2]?.weight ?? 0;
-    const afterMasteredPc = tenses?.points[6]?.weight ?? 0;
-    expect(afterError).toBeGreaterThan(tenses?.points[1]?.weight ?? 0);
-    expect(afterMasteredPc).toBeLessThan(afterError);
+    expect(series.map((s) => s.id).sort()).toEqual(["tense_pc", "tense_present"]);
+    const present = series.find((s) => s.id === "tense_present");
+    expect(present?.points.map((p) => p.t)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    const afterError = present?.points[2]?.weight ?? 0;
+    expect(afterError).toBeGreaterThan(present?.points[1]?.weight ?? 0);
   });
 
   it("spaces drills equally even when wall-clock gaps are huge", () => {
@@ -222,17 +226,17 @@ describe("buildDynamicWeightSeries", () => {
     const series = buildDynamicWeightSeries({
       timeline: cooling,
       family: "grammar",
-      category: "all",
+      category: "tense_mood",
       startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
       endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
     });
-    const tenses = series.find((s) => s.id === "tense_mood");
-    const weights = tenses?.points.map((p) => p.weight) ?? [];
+    const present = series.find((s) => s.id === "tense_present");
+    const weights = present?.points.map((p) => p.weight) ?? [];
     expect(weights).toHaveLength(4);
     expect(weights[1]).toBeLessThan(weights[0]);
     expect(weights[2]).toBeLessThan(weights[1]);
     expect(weights[3]).toBeLessThan(weights[2]);
-    expect(tenses?.markers).toEqual([]);
+    expect(present?.markers).toEqual([]);
   });
 
   it("does not trend up when a clean streak practices different topics in the same category", () => {
@@ -249,15 +253,17 @@ describe("buildDynamicWeightSeries", () => {
     const series = buildDynamicWeightSeries({
       timeline: mixed,
       family: "grammar",
-      category: "all",
+      category: "tense_mood",
       startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
       endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
     });
-    const weights = series.find((s) => s.id === "tense_mood")?.points.map((p) => p.weight) ?? [];
-    expect(weights).toHaveLength(4);
-    expect(weights[1]).toBeLessThan(weights[0]);
-    expect(weights[2]).toBeLessThanOrEqual(weights[1]);
-    expect(weights[3]).toBeLessThanOrEqual(weights[2]);
+    expect(series.map((s) => s.id).sort()).toEqual(["tense_extra_0", "tense_pc", "tense_present"]);
+    for (const item of series) {
+      const weights = item.points.map((p) => p.weight);
+      expect(weights[1]).toBeLessThanOrEqual(weights[0]);
+      expect(weights[2]).toBeLessThanOrEqual(weights[1]);
+      expect(weights[3]).toBeLessThanOrEqual(weights[2]);
+    }
   });
 
   it("raises focus toward High on a miss and eases it back after a correct answer", () => {
@@ -299,16 +305,17 @@ describe("buildDynamicWeightSeries", () => {
     const series = buildDynamicWeightSeries({
       timeline: toggling,
       family: "grammar",
-      category: "all",
+      category: "tense_mood",
       startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
       endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
     });
-    const tenses = series.find((s) => s.id === "tense_mood");
-    const weights = tenses?.points.map((p) => p.weight) ?? [];
+    const present = series.find((s) => s.id === "tense_present");
+    const pc = series.find((s) => s.id === "tense_pc");
+    const weights = present?.points.map((p) => p.weight) ?? [];
     expect(weights[2]).toBeLessThan(weights[1]);
     expect(weights[3]).toBe(weights[2]);
     expect(weights[4]).toBeLessThan(weights[2]);
-    expect(tenses?.markers).toEqual([
+    expect(pc?.markers).toEqual([
       expect.objectContaining({ t: 3, added: ["Passé composé"], removed: [] }),
     ]);
     const mixed: AnalyticsTimeline = {
@@ -326,11 +333,11 @@ describe("buildDynamicWeightSeries", () => {
     const mixedSeries = buildDynamicWeightSeries({
       timeline: mixed,
       family: "grammar",
-      category: "all",
+      category: "tense_mood",
       startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
       endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
     });
-    expect(mixedSeries.find((s) => s.id === "tense_mood")?.markers).toEqual([]);
+    expect(mixedSeries.every((item) => (item.markers ?? []).length === 0)).toBe(true);
   });
 
   it("keeps Lexicon verb filters off nouns", () => {

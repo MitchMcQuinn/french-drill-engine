@@ -42,6 +42,10 @@ describe("Analytics dashboard wiring", () => {
     expect(chart).toContain("ANALYTICS_TIME_RANGES");
     expect(chart).toContain("ANALYTICS_FAMILIES");
     expect(chart).toContain("categoriesForFamily");
+    expect(chart).toContain("defaultCategoryForFamily");
+    expect(chart).not.toContain("All grammar");
+    expect(chart).not.toContain("All lexicon");
+    expect(chart).not.toContain('data-analytics-category="all"');
     expect(timeline).toContain('id: "today", label: "Today"');
     expect(timeline).toContain('id: "week", label: "This week"');
     expect(timeline).toContain('id: "month", label: "This month"');
