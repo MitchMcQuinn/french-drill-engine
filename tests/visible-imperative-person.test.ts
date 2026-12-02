@@ -11,7 +11,6 @@ import {
   formatImperativePersonCue,
   imperativePersonCue,
   lineContainsImperativePersonCue,
-  practicePromptImperativePersonChip,
   stripImperativePersonCues,
 } from "@/lib/llm/visible-imperative-person";
 import type { EngineConfigRecord, PromptRenderOutput, RollResult } from "@/lib/types";
@@ -98,7 +97,6 @@ describe("Hidden nous on an imperative cloze", () => {
     expect(repaired.expected_line1_canonical).toBe("Rentrons l'ordinateur à la maison !");
     expect(repaired.expected_line2_canonical).toBe("Rentrons-le à la maison !");
     expect(lineContainsImperativePersonCue(repaired.line1_prompt, roll)).toBe(true);
-    expect(practicePromptImperativePersonChip(repaired, roll)).toBe("nous");
   });
 
   it("replaces a wrong person cue", () => {
@@ -200,12 +198,12 @@ describe("Copying the person cue is not a grading error", () => {
 });
 
 describe("Practice render wiring", () => {
-  it("runs ensureImperativePersonVisible on generate and shows the person chip", () => {
+  it("runs ensureImperativePersonVisible on generate and does not show a person chip", () => {
     const workspace = fs.readFileSync(WORKSPACE, "utf8");
     const filter = fs.readFileSync(FILTER, "utf8");
     const renderer = fs.readFileSync(RENDERER, "utf8");
     expect(workspace).toContain("ensureImperativePersonVisible");
-    expect(workspace).toContain("practicePromptImperativePersonChip");
+    expect(workspace).not.toContain("practicePromptImperativePersonChip");
     expect(filter).toContain("ensureImperativePersonVisible");
     expect(renderer).toMatch(/imperative_person_must_be_visible_in_line1_prompt/);
     expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);

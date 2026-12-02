@@ -46,18 +46,10 @@ function withLeadingPersonCue(text: string, cue: string, person: string): string
   return `${cue} ${trimmed}`;
 }
 
-/** Chip next to the infinitive so the command person is visible even if the cloze is long. */
-export function practicePromptImperativePersonChip(
-  prompt: PromptRenderOutput,
-  roll: RollResult
-): string | null {
-  return imperativePersonCue(roll);
-}
-
 /**
  * Affirmative commands do not write tu/nous/vous in the sentence. Put that
  * person in parentheses on the cloze so the learner knows which form to use.
- * Canonicals stay untagged.
+ * Canonicals stay untagged. No extra person chip — the cloze cue is enough.
  */
 export function ensureImperativePersonVisible(
   prompt: PromptRenderOutput,

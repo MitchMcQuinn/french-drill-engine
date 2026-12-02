@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Eye,
-  EyeOff,
   Loader2,
   RefreshCw,
   Send,
@@ -31,10 +29,7 @@ import {
   ensureIndefiniteCodCue,
 } from "@/lib/llm/indefinite-cod-cue";
 import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
-import {
-  ensureImperativePersonVisible,
-  practicePromptImperativePersonChip,
-} from "@/lib/llm/visible-imperative-person";
+import { ensureImperativePersonVisible } from "@/lib/llm/visible-imperative-person";
 import {
   ensureSubjectGenderVisible,
   practicePromptGenderCaption,
@@ -517,11 +512,6 @@ export function DrillWorkspace() {
                       <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {practicePromptImperativePersonChip(drill.prompt, drill.roll) && (
-                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                          {practicePromptImperativePersonChip(drill.prompt, drill.roll)}
-                        </span>
-                      )}
                       {practicePromptGenderChip(drill.prompt, drill.roll) && (
                         <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
                           {practicePromptGenderChip(drill.prompt, drill.roll)}
@@ -603,30 +593,33 @@ export function DrillWorkspace() {
                   data-practice-chrome="line2-task"
                   className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5 scroll-mt-20"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                          {practiceTransformationCardTitle()}
-                        </span>
-                        <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
-                      </div>
-                      <p
-                        data-practice-chrome="line2-instruction"
-                        className={PRACTICE_INPUT_INSTRUCTION_CLASS}
-                      >
-                        {drill.prompt.line2_instruction}
-                      </p>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+                        {practiceTransformationCardTitle()}
+                      </span>
+                      <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowHint((v) => !v)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white px-3 py-1.5 rounded-md bg-zinc-950 border border-zinc-700 hover:border-zinc-500 transition-colors cursor-pointer"
+                    <p
+                      data-practice-chrome="line2-instruction"
+                      className={PRACTICE_INPUT_INSTRUCTION_CLASS}
                     >
-                      {showHint ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      {showHint ? "Hide Hint" : "Hint"}
-                    </button>
+                      {drill.prompt.line2_instruction}
+                      {practiceHint ? (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            data-practice-chrome="hint-link"
+                            aria-expanded={showHint}
+                            onClick={() => setShowHint((v) => !v)}
+                            className="underline underline-offset-2 text-inherit hover:text-white cursor-pointer"
+                          >
+                            {showHint ? "Hide hint" : "Hint"}
+                          </button>
+                        </>
+                      ) : null}
+                    </p>
                   </div>
                   <div data-practice-chrome="line2-input" className="pt-1">
                     <label

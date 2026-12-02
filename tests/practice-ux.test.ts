@@ -420,6 +420,10 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="input-instruction"');
     expect(src).toContain("PRACTICE_INPUT_INSTRUCTION_CLASS");
     expect(src).toContain('data-practice-chrome="line2-instruction"');
+    expect(src).toContain('data-practice-chrome="hint-link"');
+    expect(src).toContain("underline underline-offset-2");
+    expect(src).not.toContain("Hide Hint");
+    expect(src).not.toContain("EyeOff");
     expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("text-base");
     expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("font-normal");
     expect(PRACTICE_INPUT_INSTRUCTION_CLASS).not.toMatch(/font-medium|text-lg|text-sm/);
