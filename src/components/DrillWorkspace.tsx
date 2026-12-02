@@ -880,19 +880,23 @@ export function DrillWorkspace() {
               </div>
               <table className="w-full text-sm table-fixed">
                 <tbody>
-                  {result.conjugation_table.rows.map((row) => (
+                  {result.conjugation_table.rows.map((row) => {
+                    const absent = row.form === "—" || row.form === "–";
+                    return (
                     <tr
                       key={`${row.pronoun}-${row.form}`}
                       className={
                         row.highlight
                           ? "bg-emerald-950/40 text-emerald-100"
-                          : "text-zinc-200"
+                          : absent
+                            ? "text-zinc-600"
+                            : "text-zinc-200"
                       }
                     >
                       <th
                         scope="row"
                         className={`w-[34%] py-1.5 pr-3 font-medium whitespace-nowrap ${
-                          row.highlight ? "text-emerald-200" : "text-zinc-400"
+                          row.highlight ? "text-emerald-200" : absent ? "text-zinc-600" : "text-zinc-400"
                         }`}
                       >
                         {row.pronoun}
@@ -901,7 +905,8 @@ export function DrillWorkspace() {
                         {row.form}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
               {result.conjugation_table.notes ? (

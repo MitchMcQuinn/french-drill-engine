@@ -38,11 +38,15 @@ const INDICATIVE_PERSONS: ParadigmPerson[] = [
   { pronoun: "ils/elles", person: 3, number: "pl" },
 ];
 
-const IMPERATIVE_PERSONS: ParadigmPerson[] = [
-  { pronoun: "tu", person: 2, number: "sg" },
-  { pronoun: "nous", person: 1, number: "pl" },
-  { pronoun: "vous", person: 2, number: "pl" },
-];
+const IMPERATIVE_ABSENT = "—";
+
+function isImperativePerson(person: 1 | 2 | 3, number: "sg" | "pl"): boolean {
+  return (
+    (person === 2 && number === "sg") ||
+    (person === 1 && number === "pl") ||
+    (person === 2 && number === "pl")
+  );
+}
 
 /** -ir verbs that are 3e groupe (not the -issant / finir type). */
 const THIRD_GROUP_IR = new Set([
@@ -133,7 +137,7 @@ const GEMINI_TABLE_SCHEMA: Schema = {
 const SYSTEM_INSTRUCTION = `You are a French conjugation reference. Return ONLY the JSON table for this one verb in this one tense/mood.
 
 Rules:
-- rows: the full paradigm. Indicative/futur proche/compound: je, tu, il/elle/on, nous, vous, ils/elles (6 rows). Impératif: tu, nous, vous only (3 rows). Infinitif passé: one row, pronoun "infinitif".
+- rows: the full paradigm. Always 6 rows in this order: je, tu, il/elle/on, nous, vous, ils/elles. Impératif: tu / nous / vous have command forms; je, il/elle/on, and ils/elles must be "—". Infinitif passé: one row, pronoun "infinitif".
 - form is the conjugated verb phrase only (no complement). Elide je → j' before a vowel or h muet (j'ai, j'étais, j'envoie).
 - Passé composé: present of the required auxiliary + past participle (je suis descendu(e), j'ai acheté).
 - Plus-que-parfait: imparfait of the required auxiliary + past participle.
@@ -243,7 +247,7 @@ function compoundForm(
 }
 
 function personsForTense(tenseCode: string): ParadigmPerson[] {
-  if (tenseCode === "imperatif_present") return IMPERATIVE_PERSONS;
+  if (tenseCode === "infinitif_passe") return [];
   return INDICATIVE_PERSONS;
 }
 
@@ -253,6 +257,9 @@ function rowMatchesSubject(row: ParadigmPerson, roll: RollResult): boolean {
 }
 
 function fallbackNotes(roll: RollResult, tenseCode: string): string {
+  if (tenseCode === "imperatif_present") {
+    return "L'impératif n'existe qu'à tu, nous et vous.";
+  }
   if (isFuturProche(tenseCode)) {
     return "Aller au présent + infinitif.";
   }
@@ -302,6 +309,8 @@ export function buildFallbackVerbReferenceTable(roll: RollResult): VerbConjugati
         slot.number,
         compoundForm(roll, "indicatif_present", slot.person, slot.number)
       );
+    } else if (tenseCode === "imperatif_present" && !isImperativePerson(slot.person, slot.number)) {
+      form = IMPERATIVE_ABSENT;
     } else {
       form = withReflexive(
         lemma,
@@ -340,6 +349,7 @@ function highlightRows(table: VerbConjugationTable, roll: RollResult): VerbConju
   return {
     ...table,
     rows: table.rows.map((row, idx) => {
+      if (row.form === IMPERATIVE_ABSENT) return { ...row, highlight: false };
       const slot = slots[idx];
       const bySlot = slot ? slot.person === subject.person && slot.number === subject.number : false;
       const text = `${row.pronoun} ${row.form}`.toLowerCase();
@@ -355,11 +365,36 @@ function highlightRows(table: VerbConjugationTable, roll: RollResult): VerbConju
   };
 }
 
+function expandImperativeRows(table: VerbConjugationTable): VerbConjugationTable {
+  if (table.tense_mood_code !== "imperatif_present") return table;
+  const existing = table.rows;
+  const rows = INDICATIVE_PERSONS.map((slot) => {
+    if (!isImperativePerson(slot.person, slot.number)) {
+      return { pronoun: slot.pronoun, form: IMPERATIVE_ABSENT, highlight: false };
+    }
+    const match = existing.find((row) => {
+      const text = row.pronoun.toLowerCase();
+      if (slot.person === 2 && slot.number === "sg") return /\btu\b/.test(text);
+      if (slot.person === 1 && slot.number === "pl") return /\bnous\b/.test(text);
+      if (slot.person === 2 && slot.number === "pl") return /\bvous\b/.test(text);
+      return false;
+    });
+    return {
+      pronoun: slot.pronoun,
+      form: match?.form && match.form !== IMPERATIVE_ABSENT ? match.form : IMPERATIVE_ABSENT,
+      highlight: false,
+    };
+  });
+  return { ...table, rows };
+}
+
 function pinLocalFacts(table: VerbConjugationTable, roll: RollResult): VerbConjugationTable {
   const group = classifyFrenchVerb(roll.verb.lemma);
   const tenseCode = getTenseCode(roll.tense_mood);
+  const notes =
+    tenseCode === "imperatif_present" ? fallbackNotes(roll, tenseCode) : (table.notes ?? "");
   return highlightRows(
-    {
+    expandImperativeRows({
       ...table,
       infinitive: roll.verb.lemma,
       tense_mood_label: roll.tense_mood.lemma,
@@ -368,8 +403,8 @@ function pinLocalFacts(table: VerbConjugationTable, roll: RollResult): VerbConju
       group_label: group.group_label,
       irregular: group.irregular,
       irregular_note: group.irregular_note,
-      notes: table.notes ?? "",
-    },
+      notes,
+    }),
     roll
   );
 }

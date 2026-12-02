@@ -71,8 +71,8 @@ describe("Présent de l'indicatif UI surfaces", () => {
       path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
       "utf8"
     );
-    const analytics = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx"),
+    const practiceLog = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeLogPanel.tsx"),
       "utf8"
     );
     const config = fs.readFileSync(
@@ -84,7 +84,7 @@ describe("Présent de l'indicatif UI surfaces", () => {
     expect(workspace).not.toContain("Target Structure");
     expect(workspace).toContain("hidden md:block");
     expect(workspace).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
-    expect(analytics).toContain("att.tense");
+    expect(practiceLog).toContain("att.tense");
     expect(config).toMatch(/présent de l'indicatif/i);
     expect(config).toContain('"tense_mood"');
   });
@@ -242,6 +242,13 @@ describe("Présent de l'indicatif cloze repair", () => {
     expect(line1PresentVerbSurface(r)).toBe("descend");
     const repaired = ensureClozeVerbBlanksConsistent(prompt("Marie descend ______ la valise."), r);
     expect(clozeRevealsConjugatedPresent(repaired.line1_prompt, r)).toBe(false);
+    expect(repaired.line1_prompt).not.toMatch(/\bdescend\b/i);
+    expect(blankCount(repaired.line1_prompt)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("inserts a blank when Gemini writes the full sentence with no underscores", () => {
+    const r = roll();
+    const repaired = ensureClozeVerbBlanksConsistent(prompt("Marie descend la valise."), r);
     expect(repaired.line1_prompt).not.toMatch(/\bdescend\b/i);
     expect(blankCount(repaired.line1_prompt)).toBeGreaterThanOrEqual(1);
   });

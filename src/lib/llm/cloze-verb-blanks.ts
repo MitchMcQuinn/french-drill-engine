@@ -133,20 +133,49 @@ export function line1InfinitiveSurface(roll: RollResult): string {
   return roll.verb.lemma.replace(/^(se\s+|s')/i, "").trim();
 }
 
+function rolledSimpleTenseCode(roll: RollResult): string {
+  const tense = getTenseCode(roll.tense_mood);
+  if (getClauseCode(roll.clause_form) === "imperative" || tense === "imperatif_present") {
+    return "imperatif_present";
+  }
+  if (tense === "imparfait") return "imparfait";
+  return "indicatif_present";
+}
+
 export function line1PresentVerbSurface(roll: RollResult): string {
   const subj = getSubjectMeta(roll.subject);
-  return conjugateSimpleTense(roll.verb.lemma, "indicatif_present", subj.person, subj.number);
+  return conjugateSimpleTense(roll.verb.lemma, rolledSimpleTenseCode(roll), subj.person, subj.number);
 }
 
 function presentVerbMatchForms(roll: RollResult): Set<string> {
   const forms = new Set<string>();
   const expected = line1PresentVerbSurface(roll);
   if (expected) forms.add(normalizeFrenchSurface(expected));
+  if (rolledSimpleTenseCode(roll) === "imperatif_present") {
+    for (const [person, number] of [
+      [2, "sg"],
+      [1, "pl"],
+      [2, "pl"],
+    ] as const) {
+      const form = conjugateSimpleTense(roll.verb.lemma, "imperatif_present", person, number);
+      if (form) forms.add(normalizeFrenchSurface(form));
+    }
+  }
   return forms;
 }
 
+function tokenVerbHead(token: string): string {
+  return tokenBare(token).split("-")[0] ?? "";
+}
+
+function hyphenCliticTail(token: string): string {
+  const bare = tokenBare(token);
+  const dash = bare.indexOf("-");
+  return dash >= 0 ? bare.slice(dash) : "";
+}
+
 export function tokenIsLine1PresentVerb(token: string, roll: RollResult): boolean {
-  const n = normalizeFrenchSurface(tokenBare(token));
+  const n = normalizeFrenchSurface(tokenVerbHead(token));
   if (!n) return false;
   return presentVerbMatchForms(roll).has(n);
 }
@@ -200,10 +229,12 @@ export function tokenIsLine1Participle(token: string, roll: RollResult): boolean
  */
 export function line1ClozeBlankPattern(roll: RollResult): ClozeVerbBlankPattern | null {
   const clause = getClauseCode(roll.clause_form);
-  if (clause === "imperative" || clause === "passive") return null;
+  if (clause === "passive") return null;
   const tense = getTenseCode(roll.tense_mood);
   if (isFuturProche(tense)) return "aller_and_infinitive";
-  if (isIndicatifPresent(tense)) return "conjugated_verb";
+  if (clause === "imperative" || tense === "imperatif_present" || isIndicatifPresent(tense)) {
+    return "conjugated_verb";
+  }
   if (!isCompoundTense(tense)) return null;
   const mechanics = new Set(roll.active_mechanics);
   if ([...LINE1_PARTICIPLE_MECHANICS].some((id) => mechanics.has(id))) {
@@ -348,11 +379,14 @@ function replaceStandalonePresent(tokens: string[], roll: RollResult): string[] 
     const prev = nextContent(tokens, i, -1);
     const next = nextContent(tokens, i, 1);
     const punct = trailingPunct(tok);
+    const cliticTail = hyphenCliticTail(tok);
     if ((prev && isBlankToken(prev)) || (next && isBlankToken(next))) {
+      if (cliticTail) out.push(cliticTail);
       if (punct) out.push(punct);
       continue;
     }
     out.push(BLANK);
+    if (cliticTail) out.push(cliticTail);
     if (punct) out.push(punct);
   }
   return out;
@@ -520,8 +554,6 @@ function repairAllerInfinitiveCloze(text: string, roll: RollResult): string {
 }
 
 function repairConjugatedVerbCloze(text: string, roll: RollResult): string {
-  if (!/_{3,}/.test(text)) return text;
-
   let tokens: string[] = Array.from(text.match(/\S+|\s+/g) ?? [text]);
   tokens = replaceFusedNePresent(tokens, roll);
   tokens = replaceStandalonePresent(tokens, roll);
@@ -541,14 +573,14 @@ export function repairLine1ClozeBlanks(
   roll: RollResult,
   pattern: ClozeVerbBlankPattern
 ): string {
+  if (pattern === "conjugated_verb") {
+    return repairConjugatedVerbCloze(text, roll);
+  }
+
   if (!/_{3,}/.test(text)) return text;
 
   if (pattern === "aller_and_infinitive") {
     return repairAllerInfinitiveCloze(text, roll);
-  }
-
-  if (pattern === "conjugated_verb") {
-    return repairConjugatedVerbCloze(text, roll);
   }
 
   let tokens: string[] = Array.from(text.match(/\S+|\s+/g) ?? [text]);

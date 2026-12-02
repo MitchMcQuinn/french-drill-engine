@@ -142,6 +142,31 @@ describe("fallback conjugation table", () => {
     expect(table.notes).toMatch(/Aller/i);
   });
 
+  it("shows a full 6-person imperative table with dashes for unused persons", () => {
+    const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(35),
+      forceClauseNodeId: "clause_imperative",
+      forceTenseNodeId: "tense_imperatif_present",
+      forceFrameNodeId: "frame_standard_intransitive",
+      forceVerbNodeId: "verb_rester",
+      forceSubjectNodeId: "subj_vous",
+    });
+    const table = buildFallbackVerbReferenceTable(roll);
+    expect(table.rows).toHaveLength(6);
+    expect(table.rows.map((r) => r.pronoun)).toEqual([
+      "je",
+      "tu",
+      "il/elle/on",
+      "nous",
+      "vous",
+      "ils/elles",
+    ]);
+    expect(table.rows.map((r) => r.form)).toEqual(["—", "reste", "—", "restons", "restez", "—"]);
+    expect(table.rows.find((r) => r.pronoun === "vous")?.highlight).toBe(true);
+    expect(table.rows.filter((r) => r.highlight)).toHaveLength(1);
+    expect(table.notes).toMatch(/tu, nous et vous/i);
+  });
+
   it("elides je before avoir", () => {
     const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
       rng: makeSeededRng(34),
