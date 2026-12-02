@@ -15,7 +15,8 @@ import {
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
   practiceExerciseSurface,
-  practiceClozePlaceholder,
+  PRACTICE_LINE1_PLACEHOLDER,
+  PRACTICE_LINE2_PLACEHOLDER,
   practiceConjugationCardTitle,
   practiceInputInstruction,
   practiceLine1DiffTitle,
@@ -265,7 +266,7 @@ describe("Practice both lines at once", () => {
     expect(practiceSubmitEnabled("Marie est à la gare.", "", false)).toBe(true);
   });
 
-  it("puts a brief French tense instruction above the two response fields", () => {
+  it("puts a brief French tense instruction above the Line 1 cloze", () => {
     expect(practiceInputInstruction("passe_compose")).toBe(
       "Écrivez la réponse dans le passé composé."
     );
@@ -286,22 +287,20 @@ describe("Practice both lines at once", () => {
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
   });
 
-  it("uses this cloze as the placeholder instead of a suitcase example", () => {
-    const cloze = "Les voyageuses ______ de l'escalier.";
-    expect(practiceClozePlaceholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
-    expect(practiceLine1Placeholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
-    expect(practiceLine2Placeholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
-    expect(practiceLine1Placeholder("Claire et Sophie ne ______ pas ______ de l'escalier.")).toBe(
-      "Claire et Sophie ne ___ pas ___ de l'escalier."
-    );
-    expect(practiceLine1Placeholder("Tu ______ descendu une clé.")).not.toMatch(/valises/i);
+  it("uses static French placeholders instead of this drill’s cloze", () => {
+    expect(practiceLine1Placeholder()).toBe("Écrivez la phrase ou la forme conjuguée");
+    expect(practiceLine2Placeholder()).toBe("Écrivez la phrase transformée");
+    expect(practiceLine1Placeholder()).toBe(PRACTICE_LINE1_PLACEHOLDER);
+    expect(practiceLine2Placeholder()).toBe(PRACTICE_LINE2_PLACEHOLDER);
+    expect(practiceLine1Placeholder()).not.toMatch(/_{2,}|voyageuses|valise/i);
+    expect(practiceLine2Placeholder()).not.toMatch(/_{2,}|voyageuses|valise/i);
   });
 
   it("hides engine weight chips from Practice learners", () => {
     expect(shouldShowPracticeWeightChips()).toBe(false);
   });
 
-  it("wires both lines, the French instruction, matching placeholders, and hidden weight chips", () => {
+  it("wires both lines, the French instruction, static placeholders, and hidden weight chips", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeLine2");
     expect(src).toContain("practiceInputInstruction");
@@ -319,11 +318,15 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="line1-card"');
     expect(src).toContain('data-practice-chrome="line1-input"');
     const line1Card = src.indexOf('data-practice-chrome="line1-card"');
+    const inputInstruction = src.indexOf('data-practice-chrome="input-instruction"');
+    const cloze = src.indexOf("data-practice-cloze");
     const line1Input = src.indexOf('data-practice-chrome="line1-input"');
     const line2Task = src.indexOf('data-practice-chrome="line2-task"');
     const line2Input = src.indexOf('data-practice-chrome="line2-input"');
     expect(line1Card).toBeGreaterThan(-1);
-    expect(line1Input).toBeGreaterThan(line1Card);
+    expect(inputInstruction).toBeGreaterThan(line1Card);
+    expect(cloze).toBeGreaterThan(inputInstruction);
+    expect(line1Input).toBeGreaterThan(cloze);
     expect(line2Task).toBeGreaterThan(line1Input);
     expect(line2Input).toBeGreaterThan(line2Task);
     expect(src).not.toContain("practiceCheckGradesAnswer");
@@ -422,9 +425,10 @@ describe("Next Exercise transition", () => {
     expect(practiceExerciseSurface(false, false)).toBe("skeleton");
   });
 
-  it("keeps card chrome, fades the swap, and never leaves an empty hole", () => {
-    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("rounded-xl");
-    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("border-zinc-800");
+  it("keeps the prompt surface borderless, fades the swap, and never leaves an empty hole", () => {
+    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("scroll-mt-20");
+    expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bborder\b/);
+    expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bp-\d/);
     expect(PRACTICE_EXERCISE_FADE_CLASS).toBe("practice-exercise-fade");
     expect(PRACTICE_EXERCISE_SKELETON_PULSE_CLASS).toContain("animate-pulse");
     const css = fs.readFileSync(GLOBALS, "utf8");

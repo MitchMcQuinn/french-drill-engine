@@ -400,8 +400,8 @@ export function DrillWorkspace() {
   const inputInstruction = drill
     ? practiceInputInstruction(getTenseCode(drill.roll.tense_mood))
     : "";
-  const line1Placeholder = drill ? practiceLine1Placeholder(drill.prompt.line1_prompt) : "";
-  const line2Placeholder = drill ? practiceLine2Placeholder(drill.prompt.line1_prompt) : "";
+  const line1Placeholder = practiceLine1Placeholder();
+  const line2Placeholder = practiceLine2Placeholder();
   const exerciseSurface = practiceExerciseSurface(
     loadingExercise || !sessionReady,
     Boolean(drill)
@@ -461,7 +461,7 @@ export function DrillWorkspace() {
           data-practice-exercise-surface="skeleton"
           className={PRACTICE_EXERCISE_CARD_CLASS}
         >
-          <div className="p-5 sm:p-6 space-y-6">
+          <div className="space-y-6">
             <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-3">
               <div className={`h-3 w-40 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
               <div className={`h-8 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
@@ -481,19 +481,11 @@ export function DrillWorkspace() {
           data-practice-exercise-surface="drill"
           className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
         >
-          {/* Prompt Body */}
-          <div className="p-5 sm:p-6">
-            <form
-              onSubmit={submitAnswer}
-              autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
-              className="space-y-6"
-            >
-              <p
-                data-practice-chrome="input-instruction"
-                className="text-base sm:text-lg font-medium text-zinc-100"
-              >
-                {inputInstruction}
-              </p>
+          <form
+            onSubmit={submitAnswer}
+            autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
+            className="space-y-6"
+          >
               <div className="grid gap-4">
                 {/* Line 1 Prompt + Response */}
                 <div
@@ -518,6 +510,12 @@ export function DrillWorkspace() {
                       </span>
                     </div>
                   </div>
+                  <p
+                    data-practice-chrome="input-instruction"
+                    className="text-base sm:text-lg font-medium text-zinc-100"
+                  >
+                    {inputInstruction}
+                  </p>
                   <p
                     className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     data-practice-cloze
@@ -718,7 +716,6 @@ export function DrillWorkspace() {
                 </div>
               </div>
             </form>
-          </div>
         </div>
       ) : null)}
 

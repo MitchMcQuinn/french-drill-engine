@@ -17,8 +17,9 @@ import {
 import { leaksTargetCliticDump } from "@/lib/practice-hint";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 
-/** Graded Line 2 copy is English. Gemini’s “Rewite” is a misspelling of this verb. */
-export const REWRITE_VERB = "Rewrite";
+/** Graded Line 2 copy is French. Gemini’s “Rewite” is a misspelling of English Rewrite. */
+export const REWRITE_VERB = "Réécrivez";
+export const REWRITE_VERB_EN = "Rewrite";
 
 const SUBJECT_PRONOUNS = new Set([
   "je",
@@ -99,13 +100,13 @@ function complementReplacementTarget(roll: RollResult): string {
   const phrase = roll.complement_phrase?.trim();
   const locative = isLocativeComplement(roll);
   if (phrase) {
-    return locative ? `the prepositional phrase ${quotePhrase(phrase)}` : quotePhrase(phrase);
+    return locative ? `le groupe prépositionnel ${quotePhrase(phrase)}` : quotePhrase(phrase);
   }
-  return locative ? "the prepositional phrase" : "the complement";
+  return locative ? "le groupe prépositionnel" : "le complément";
 }
 
 export function fixRewriteSpelling(text: string): string {
-  return text.replace(/\bRewite\b/g, REWRITE_VERB).replace(/\brewite\b/g, "rewrite");
+  return text.replace(/\bRewite\b/g, REWRITE_VERB_EN).replace(/\brewite\b/g, "rewrite");
 }
 
 function instructionHasEnglishRewrite(text: string): boolean {
@@ -118,7 +119,7 @@ function instructionHasFrenchDirective(text: string): boolean {
   );
 }
 
-/** One language only — the screenshot mixed English Rewite with French drills. */
+/** One language only — learner-facing Line 2 copy is French. */
 export function line2InstructionLanguage(
   text: string
 ): "english" | "french" | "mixed" | "unknown" {
@@ -150,7 +151,12 @@ export function line2InstructionLeaksAnswer(text: string, roll: RollResult): boo
 
   for (const clitic of clitics) {
     const escaped = escapeRegExp(clitic);
-    if (new RegExp(`\\b(?:par|with|using|via|by)\\s+['"«]?${escaped}['"»]?\\b`, "i").test(stripped)) {
+    if (
+      new RegExp(
+        `\\b(?:par|with|using|via|by)\\s+['"«]?${escaped}['"»]?\\b(?!\\s+pronom)`,
+        "i"
+      ).test(stripped)
+    ) {
       return true;
     }
     if (new RegExp(`\\([^)]*\\b${escaped}\\b[^)]*\\)`, "i").test(stripped)) return true;
@@ -168,7 +174,7 @@ export function line2InstructionLeaksAnswer(text: string, roll: RollResult): boo
   return false;
 }
 
-/** English Line 2 instruction that names every transformation the grader scores. */
+/** French Line 2 instruction that names every transformation the grader scores. */
 export function buildGradedLine2Instruction(
   prompt: Pick<PromptRenderOutput, "expected_line2_canonical">,
   roll: RollResult
@@ -179,36 +185,36 @@ export function buildGradedLine2Instruction(
   const replaceSubject = canonicalLine2PronominalizesSubject(prompt, roll);
 
   if (clause === "imperative") {
-    return `${REWRITE_VERB} the imperative by replacing ${complement} with the correct pronoun.`;
+    return `${REWRITE_VERB} l'impératif en remplaçant ${complement} par le pronom qui convient.`;
   }
   if (tense === "infinitif_passe") {
-    return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun in the past infinitive.`;
+    return `${REWRITE_VERB} la phrase en remplaçant ${complement} par le pronom qui convient, à l'infinitif passé.`;
   }
   if (isFuturProche(tense)) {
     if (replaceSubject) {
-      return `${REWRITE_VERB} Line 1 by replacing the subject with the matching pronoun and replacing ${complement} with the correct pronoun before the infinitive.`;
+      return `${REWRITE_VERB} la phrase en remplaçant le sujet par le pronom correspondant et en remplaçant ${complement} par le pronom qui convient, devant l'infinitif.`;
     }
-    return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun before the infinitive.`;
+    return `${REWRITE_VERB} la phrase en remplaçant ${complement} par le pronom qui convient, devant l'infinitif.`;
   }
   if (isIndicatifPresent(tense)) {
     if (replaceSubject) {
-      return `${REWRITE_VERB} Line 1 by replacing the subject with the matching pronoun and replacing ${complement} with the correct pronoun before the conjugated verb.`;
+      return `${REWRITE_VERB} la phrase en remplaçant le sujet par le pronom correspondant et en remplaçant ${complement} par le pronom qui convient, devant le verbe conjugué.`;
     }
-    return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun before the conjugated verb.`;
+    return `${REWRITE_VERB} la phrase en remplaçant ${complement} par le pronom qui convient, devant le verbe conjugué.`;
   }
   if (clause === "passive") {
-    return `${REWRITE_VERB} Line 1 by replacing the passive subject with the matching subject pronoun.`;
+    return `${REWRITE_VERB} la phrase en remplaçant le sujet passif par le pronom sujet correspondant.`;
   }
   if (replaceSubject) {
-    return `${REWRITE_VERB} Line 1 by replacing the subject with the matching pronoun and replacing ${complement} with the correct pronoun.`;
+    return `${REWRITE_VERB} la phrase en remplaçant le sujet par le pronom correspondant et en remplaçant ${complement} par le pronom qui convient.`;
   }
-  return `${REWRITE_VERB} Line 1 by replacing ${complement} with the correct pronoun.`;
+  return `${REWRITE_VERB} la phrase en remplaçant ${complement} par le pronom qui convient.`;
 }
 
 const CORE_LINE2_INSTRUCTION = "This drill grades conjugation only.";
 
 /**
- * Force Line 2 copy to match grading: English Rewrite (not Rewite), mention the
+ * Force Line 2 copy to match grading: French Réécrivez, mention the
  * subject swap when the canonical uses the pronoun, never dump Hint clitics.
  */
 export function ensureLine2InstructionMatchesGrade(

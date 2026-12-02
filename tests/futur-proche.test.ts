@@ -71,8 +71,8 @@ describe("Futur proche UI surfaces", () => {
       path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
       "utf8"
     );
-    const analytics = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx"),
+    const practiceLog = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeLogPanel.tsx"),
       "utf8"
     );
     const config = fs.readFileSync(
@@ -84,7 +84,7 @@ describe("Futur proche UI surfaces", () => {
     expect(workspace).not.toContain("Target Structure");
     expect(workspace).toContain("hidden md:block");
     expect(workspace).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
-    expect(analytics).toContain("att.tense");
+    expect(practiceLog).toContain("att.tense");
     expect(config).toMatch(/futur proche/i);
     expect(config).toContain('"tense_mood"');
   });
@@ -163,7 +163,7 @@ describe("Futur proche fallback generation", () => {
     expect(clozeRevealsConjugatedAller(data.line1_prompt)).toBe(false);
     expect(clozeRevealsLine1Infinitive(data.line1_prompt, roll)).toBe(false);
     expect(blankCount(data.line1_prompt)).toBeGreaterThanOrEqual(1);
-    expect(data.line2_instruction.toLowerCase()).toMatch(/infinitive/);
+    expect(data.line2_instruction.toLowerCase()).toMatch(/infinitif/);
   });
 
   it("renders tu vas descendre (near-future aller present)", async () => {
@@ -289,8 +289,8 @@ describe("Futur proche hints and Line 2 copy", () => {
       { expected_line2_canonical: "Elle va la descendre." },
       roll
     );
-    expect(instruction.toLowerCase()).toMatch(/infinitive/);
-    expect(instruction.toLowerCase()).toMatch(/subject/);
+    expect(instruction.toLowerCase()).toMatch(/infinitif/);
+    expect(instruction.toLowerCase()).toMatch(/sujet/);
   });
 });
 

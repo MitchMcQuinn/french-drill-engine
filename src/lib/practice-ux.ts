@@ -52,9 +52,8 @@ export function practiceExerciseSurface(
   return "drill";
 }
 
-/** Same outer chrome as the live exercise card — not an empty collapsed hole. */
-export const PRACTICE_EXERCISE_CARD_CLASS =
-  "rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden scroll-mt-20" as const;
+/** Prompt surface: no outer card padding or border — Line 1 / Line 2 cards carry their own chrome. */
+export const PRACTICE_EXERCISE_CARD_CLASS = "scroll-mt-20" as const;
 
 export const PRACTICE_EXERCISE_FADE_CLASS = "practice-exercise-fade" as const;
 
@@ -113,23 +112,24 @@ const TENSE_RESPONSE_PHRASE: Record<string, string> = {
   futur_proche: "au futur proche",
 };
 
-/** Brief French cue above the two response fields. */
+/** Brief French cue above the Line 1 cloze. */
 export function practiceInputInstruction(tenseCode: string): string {
   const phrase = TENSE_RESPONSE_PHRASE[tenseCode] ?? "dans le passé composé";
   return `Écrivez la réponse ${phrase}.`;
 }
 
-/** Compact cloze underscores so the input placeholder is this drill, not a suitcase example. */
-export function practiceClozePlaceholder(line1Prompt: string): string {
-  return line1Prompt.replace(/_{2,}/g, "___").replace(/\s+/g, " ").trim();
+/** Static Line 1 hint — not this drill’s cloze, which can look like the answer. */
+export const PRACTICE_LINE1_PLACEHOLDER = "Écrivez la phrase ou la forme conjuguée" as const;
+
+/** Static Line 2 hint — not a copy of the Line 1 cloze. */
+export const PRACTICE_LINE2_PLACEHOLDER = "Écrivez la phrase transformée" as const;
+
+export function practiceLine1Placeholder(): string {
+  return PRACTICE_LINE1_PLACEHOLDER;
 }
 
-export function practiceLine1Placeholder(line1Prompt: string): string {
-  return practiceClozePlaceholder(line1Prompt);
-}
-
-export function practiceLine2Placeholder(line1Prompt: string): string {
-  return practiceClozePlaceholder(line1Prompt);
+export function practiceLine2Placeholder(): string {
+  return PRACTICE_LINE2_PLACEHOLDER;
 }
 
 /** Engine weight chips (`aux_eviction 76.8→87.6`) stay on Analytics, not Practice. */

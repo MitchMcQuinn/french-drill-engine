@@ -124,7 +124,8 @@ function tuClePrompt(): PromptRenderOutput {
 function assertInstructionMatchesGrade(instruction: string, roll: RollResult) {
   expect(instruction).toContain(REWRITE_VERB);
   expect(instruction).not.toMatch(/\bRewite\b/);
-  expect(line2InstructionLanguage(instruction)).toBe("english");
+  expect(instruction).not.toMatch(/\bRewrite\b/);
+  expect(line2InstructionLanguage(instruction)).toBe("french");
   expect(line2InstructionLeaksAnswer(instruction, roll)).toBe(false);
 }
 
@@ -158,39 +159,56 @@ describe("Subject swap is graded", () => {
     });
     expect(canonicalLine2PronominalizesSubject(prompt, roll)).toBe(false);
     const instruction = buildGradedLine2Instruction(prompt, roll);
-    expect(instruction).not.toMatch(/subject/i);
+    expect(instruction).not.toMatch(/sujet/i);
     expect(instruction).toContain(REWRITE_VERB);
   });
 });
 
 describe("Line 2 instruction matches grading", () => {
-  it("repairs the screenshot Rewite copy: English Rewrite, subject swap, no Hint leak", () => {
+  it("writes the imperative instruction in French naming the complement", () => {
+    const roll = drill6Roll({
+      clause_form: node("clause_imperative"),
+      tense_mood: node("tense_imperatif_present"),
+      syntactic_frame: node("frame_labile_transitive"),
+      locked_preposition: null,
+      complement_phrase: "ces lettres",
+      target_clitics: ["les"],
+    });
+    const instruction = buildGradedLine2Instruction(
+      { expected_line2_canonical: "Sortez-les !" },
+      roll
+    );
+    expect(instruction).toBe(
+      "Réécrivez l'impératif en remplaçant « ces lettres » par le pronom qui convient."
+    );
+    expect(line2InstructionLanguage(instruction)).toBe("french");
+  });
+
+  it("repairs the screenshot Rewite copy: French Réécrivez, subject swap, no Hint leak", () => {
     const roll = drill6Roll();
     const repaired = ensureLine2InstructionMatchesGrade(drill6Prompt(), roll);
     assertInstructionMatchesGrade(repaired.line2_instruction, roll);
-    expect(repaired.line2_instruction).toMatch(/subject/i);
-    expect(repaired.line2_instruction).toMatch(/matching pronoun/i);
+    expect(repaired.line2_instruction).toMatch(/sujet/i);
+    expect(repaired.line2_instruction).toMatch(/pronom correspondant/i);
     expect(repaired.line2_instruction).toMatch(/de l['’]escalier/);
-    expect(repaired.line2_instruction).not.toMatch(/\ben\b/i);
     expect(repaired.line2_instruction).not.toMatch(/\belle\b/i);
-    expect(repaired.line2_instruction).not.toMatch(/remplacez|réécrivez/i);
   });
 
   it("does not tell Tu drills to replace the subject", () => {
     const roll = tuCleRoll();
     const repaired = ensureLine2InstructionMatchesGrade(tuClePrompt(), roll);
     assertInstructionMatchesGrade(repaired.line2_instruction, roll);
-    expect(repaired.line2_instruction).not.toMatch(/subject/i);
+    expect(repaired.line2_instruction).not.toMatch(/sujet/i);
     expect(repaired.line2_instruction).toMatch(/une clé/);
   });
 
-  it("keeps English only when Gemini mixed Remplacez with Rewrite", () => {
+  it("keeps French only when Gemini mixed Remplacez with Rewrite", () => {
     const mixed = drill6Prompt({
       line2_instruction:
         "Rewrite Line 1. Remplacez le sujet et « de l'escalier » par en (elle + en).",
     });
     const repaired = ensureLine2InstructionMatchesGrade(mixed, drill6Roll());
-    expect(line2InstructionLanguage(repaired.line2_instruction)).toBe("english");
+    expect(line2InstructionLanguage(repaired.line2_instruction)).toBe("french");
     expect(line2InstructionLeaksAnswer(repaired.line2_instruction, drill6Roll())).toBe(false);
   });
 
@@ -216,19 +234,19 @@ describe("Mechanical naturalness chain", () => {
     const roll = drill6Roll();
     const repaired = applyMechanicalNaturalness(drill6Prompt(), roll);
     assertInstructionMatchesGrade(repaired.line2_instruction, roll);
-    expect(repaired.line2_instruction).toMatch(/subject/i);
+    expect(repaired.line2_instruction).toMatch(/sujet/i);
   });
 
-  it("still appends the indefinite un/une → en cue after the English rewrite", () => {
+  it("still appends the indefinite un/une → en cue after the French rewrite", () => {
     const repaired = applyMechanicalNaturalness(tuClePrompt(), tuCleRoll());
     assertInstructionMatchesGrade(repaired.line2_instruction, tuCleRoll());
     expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(true);
-    expect(repaired.line2_instruction).not.toMatch(/subject/i);
+    expect(repaired.line2_instruction).not.toMatch(/sujet/i);
   });
 });
 
 describe("Fallback renderer", () => {
-  it("emits Rewrite + subject swap for Marie / de l'escalier, without dumping en", async () => {
+  it("emits Réécrivez + subject swap for Marie / de l'escalier, without dumping en", async () => {
     const previous = process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY;
     try {
@@ -247,7 +265,7 @@ describe("Fallback renderer", () => {
       expect(rolledSubjectIsNamedNp(roll)).toBe(true);
       expect(canonicalLine2PronominalizesSubject(data, roll)).toBe(true);
       assertInstructionMatchesGrade(data.line2_instruction, roll);
-      expect(data.line2_instruction).toMatch(/subject/i);
+      expect(data.line2_instruction).toMatch(/sujet/i);
       expect(data.line2_instruction.toLowerCase()).toMatch(/de l['’]escalier/);
       expect(data.expected_line2_canonical.toLowerCase()).toMatch(/^elle\b/);
     } finally {
@@ -265,7 +283,8 @@ describe("Practice render wiring", () => {
     expect(workspace).toContain("ensureLine2InstructionMatchesGrade");
     expect(renderer).toContain("ensureLine2InstructionMatchesGrade");
     expect(filter).toContain("ensureLine2InstructionMatchesGrade");
-    expect(renderer).toContain("Spell the verb Rewrite, never Rewite");
+    expect(renderer).toContain("French only");
+    expect(renderer).toContain("Réécrivez");
     expect(workspace).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
     expect(workspace).toContain("hidden md:block");
     expect(workspace).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");

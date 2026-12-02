@@ -163,7 +163,7 @@ describe("Présent de l'indicatif fallback generation", () => {
     expect(data.line1_prompt).toMatch(/Marie/);
     expect(clozeRevealsConjugatedPresent(data.line1_prompt, roll)).toBe(false);
     expect(blankCount(data.line1_prompt)).toBeGreaterThanOrEqual(1);
-    expect(data.line2_instruction.toLowerCase()).toMatch(/conjugated verb/);
+    expect(data.line2_instruction.toLowerCase()).toMatch(/verbe conjugué/);
   });
 
   it("renders tu descends", async () => {
@@ -278,8 +278,8 @@ describe("Présent de l'indicatif hints and Line 2 copy", () => {
       { expected_line2_canonical: "Elle la descend." },
       roll
     );
-    expect(instruction.toLowerCase()).toMatch(/conjugated verb/);
-    expect(instruction.toLowerCase()).toMatch(/subject/);
+    expect(instruction.toLowerCase()).toMatch(/verbe conjugué/);
+    expect(instruction.toLowerCase()).toMatch(/sujet/);
   });
 });
 
