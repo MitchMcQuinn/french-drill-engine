@@ -64,7 +64,7 @@ export interface AnalyticsTimeline {
 }
 
 export function analyticsPageBlurb(): string {
-  return "How adaptive priority moves after each miss or clean answer. Filter by time and by Grammar or Lexicon topic.";
+  return "How adaptive priority moves after each miss or clean answer. Each line is the topics in that group that were in the drill, so a clean streak should cool the line.";
 }
 
 export function familyForCategory(category: NodeCategory): AnalyticsFamily {
@@ -139,6 +139,25 @@ function mean(values: number[]): number {
   return values.reduce((sum, n) => sum + n, 0) / values.length;
 }
 
+/** One point per drill: mean weight of the topics in this series that were in that drill. */
+function drillBatches(
+  events: TimelineEvent[],
+  nodeIds: Set<string>
+): Array<{ t: number; weight: number }> {
+  const batches: Array<{ t: number; weights: number[] }> = [];
+  for (const event of events) {
+    if (!nodeIds.has(event.node_id)) continue;
+    const t = eventTimeMs(event.created_at);
+    const last = batches[batches.length - 1];
+    if (last && last.t === t) {
+      last.weights.push(event.dynamic_weight);
+    } else {
+      batches.push({ t, weights: [event.dynamic_weight] });
+    }
+  }
+  return batches.map((batch) => ({ t: batch.t, weight: mean(batch.weights) }));
+}
+
 function seriesFromWeights(params: {
   id: string;
   label: string;
@@ -148,38 +167,33 @@ function seriesFromWeights(params: {
   startMs: number;
   endMs: number;
 }): TimelineSeries | null {
-  const lastWeight = new Map<string, number>();
   const points: TimelinePoint[] = [];
 
-  const emit = (t: number) => {
-    const weights = [...lastWeight.values()];
-    if (weights.length === 0) return;
-    const weight = Number(mean(weights).toFixed(1));
+  const emit = (t: number, weight: number) => {
+    const rounded = Number(weight.toFixed(1));
     const prev = points[points.length - 1];
     if (prev && prev.t === t) {
-      prev.weight = weight;
+      prev.weight = rounded;
       return;
     }
-    points.push({ t, weight });
+    points.push({ t, weight: rounded });
   };
 
-  for (const event of params.events) {
-    if (!params.nodeIds.has(event.node_id)) continue;
-    const t = eventTimeMs(event.created_at);
-    if (t < params.startMs) {
-      lastWeight.set(event.node_id, event.dynamic_weight);
+  let carry: number | null = null;
+  for (const batch of drillBatches(params.events, params.nodeIds)) {
+    if (batch.t < params.startMs) {
+      carry = batch.weight;
       continue;
     }
-    if (t > params.endMs) break;
-    if (lastWeight.size > 0 && points.length === 0) emit(params.startMs);
-    lastWeight.set(event.node_id, event.dynamic_weight);
-    emit(t);
+    if (batch.t > params.endMs) break;
+    if (points.length === 0 && carry !== null) emit(params.startMs, carry);
+    emit(batch.t, batch.weight);
   }
 
-  if (lastWeight.size > 0 && points.length === 0) emit(params.startMs);
+  if (points.length === 0 && carry !== null) emit(params.startMs, carry);
   if (points.length === 0) return null;
   const last = points[points.length - 1];
-  if (last.t < params.endMs) emit(params.endMs);
+  if (last.t < params.endMs) emit(params.endMs, last.weight);
   return {
     id: params.id,
     label: params.label,
@@ -311,9 +325,19 @@ export function seriesValueAt(series: TimelineSeries, t: number): number | null 
   return latest;
 }
 
-export function formatTimelineTick(ms: number, range: AnalyticsTimeRange): string {
+const DAY_MS = 36 * 60 * 60 * 1000;
+
+function usesClockTicks(range: AnalyticsTimeRange, spanMs?: number): boolean {
+  return range === "today" || (spanMs !== undefined && spanMs < DAY_MS);
+}
+
+export function formatTimelineTick(
+  ms: number,
+  range: AnalyticsTimeRange,
+  spanMs?: number
+): string {
   const d = new Date(ms);
-  if (range === "today") {
+  if (usesClockTicks(range, spanMs)) {
     return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   }
   if (range === "all") {
@@ -327,11 +351,12 @@ export function uniqueTimeTicks(
   endMs: number,
   range: AnalyticsTimeRange
 ): number[] {
-  const raw = [startMs, startMs + (endMs - startMs) / 2, endMs];
+  const spanMs = Math.max(0, endMs - startMs);
+  const raw = [startMs, startMs + spanMs / 2, endMs];
   const ticks: number[] = [];
   const seen = new Set<string>();
   for (const t of raw) {
-    const label = formatTimelineTick(t, range);
+    const label = formatTimelineTick(t, range, spanMs);
     if (seen.has(label)) continue;
     seen.add(label);
     ticks.push(t);
@@ -339,9 +364,13 @@ export function uniqueTimeTicks(
   return ticks.length > 0 ? ticks : [startMs];
 }
 
-export function formatPlayheadTime(ms: number, range: AnalyticsTimeRange): string {
+export function formatPlayheadTime(
+  ms: number,
+  range: AnalyticsTimeRange,
+  spanMs?: number
+): string {
   const d = new Date(ms);
-  if (range === "today") {
+  if (usesClockTicks(range, spanMs)) {
     return d.toLocaleString(undefined, {
       hour: "numeric",
       minute: "2-digit",

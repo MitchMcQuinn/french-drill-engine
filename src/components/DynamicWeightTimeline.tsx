@@ -167,7 +167,7 @@ function Chart({
           fontSize="10"
           fontFamily="ui-monospace, monospace"
         >
-          {formatTimelineTick(t, range)}
+          {formatTimelineTick(t, range, span)}
         </text>
       ))}
     </svg>
@@ -418,11 +418,11 @@ export function DynamicWeightTimeline({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-sm font-semibold text-white inline-flex items-center gap-1.5">
             Adaptive priority
-            <InfoTooltip text="Priority (0–100) is the dynamic weight Practice uses when choosing the next drill. It rises after misses and falls after clean answers." />
+            <InfoTooltip text="Priority (0–100) is the dynamic weight of the topics in each drill. It rises after misses and falls after clean answers. All grammar / All lexicon is that drill’s topics, not an average of every topic you have ever touched." />
           </h2>
           {playheadMs !== null && (
             <span className="text-[11px] font-mono text-zinc-400">
-              {formatPlayheadTime(playheadMs, range)}
+              {formatPlayheadTime(playheadMs, range, viewEndMs - viewStartMs)}
             </span>
           )}
         </div>

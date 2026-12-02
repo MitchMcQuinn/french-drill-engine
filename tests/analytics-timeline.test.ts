@@ -110,7 +110,37 @@ describe("buildDynamicWeightSeries", () => {
     const tenses = series.find((s) => s.id === "tense_mood");
     expect(tenses?.points.some((p) => p.weight === 50)).toBe(true);
     expect(tenses?.points.some((p) => p.weight === 70)).toBe(true);
-    expect(tenses?.points.at(-1)?.weight).toBe(66);
+    expect(tenses?.points.at(-1)?.weight).toBe(62);
+  });
+
+  it("plots each drill’s topics instead of averaging the whole catalog", () => {
+    const cooling: AnalyticsTimeline = {
+      nodes: [
+        node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
+        node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
+      ],
+      events: [
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
+        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36),
+        event(3, "tense_present", "2026-12-02T12:00:00.000Z", 31),
+        event(4, "tense_pc", "2026-12-02T13:00:00.000Z", 42),
+      ],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: cooling,
+      family: "grammar",
+      category: "all",
+      startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
+    });
+    const tenses = series.find((s) => s.id === "tense_mood");
+    const weights = tenses?.points.map((p) => p.weight) ?? [];
+    expect(weights).toContain(42);
+    expect(weights).toContain(36);
+    expect(weights).toContain(31);
+    expect(tenses?.points.at(-1)?.weight).toBe(42);
+    expect(weights.some((w, i) => i > 0 && w > 36 && weights[i - 1] === 31)).toBe(true);
+    expect(weights).not.toContain(36.5);
   });
 
   it("keeps Lexicon verb filters off nouns", () => {
@@ -182,12 +212,22 @@ describe("clipSeriesToWindow and playhead", () => {
     expect(weightAxisTickColor(100)).toBe("#f87171");
   });
 
-  it("drops duplicate x-axis labels", () => {
-    const start = new Date("2026-12-01T08:00:00.000Z").getTime();
-    const end = new Date("2026-12-01T18:00:00.000Z").getTime();
+  it("drops duplicate x-axis date labels across several days", () => {
+    const start = new Date("2026-11-30T08:00:00.000Z").getTime();
+    const end = new Date("2026-12-02T18:00:00.000Z").getTime();
     const ticks = uniqueTimeTicks(start, end, "week");
-    const labels = ticks.map((t) => formatTimelineTick(t, "week"));
-    expect(labels).toHaveLength(1);
-    expect(labels[0]).toBe(formatTimelineTick(start, "week"));
+    const labels = ticks.map((t) => formatTimelineTick(t, "week", end - start));
+    expect(labels).toHaveLength(new Set(labels).size);
+    expect(labels.some((label) => /Dec|Nov/.test(label))).toBe(true);
+  });
+
+  it("uses clock times when All time is a single day", () => {
+    const start = new Date("2026-12-02T10:00:00.000Z").getTime();
+    const end = new Date("2026-12-02T18:00:00.000Z").getTime();
+    const ticks = uniqueTimeTicks(start, end, "all");
+    const labels = ticks.map((t) => formatTimelineTick(t, "all", end - start));
+    expect(labels.length).toBeGreaterThan(1);
+    expect(labels.every((label) => /\d/.test(label))).toBe(true);
+    expect(labels.some((label) => /Dec/.test(label))).toBe(false);
   });
 });
