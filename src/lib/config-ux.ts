@@ -58,7 +58,7 @@ export const GRAMMAR_CATEGORY_OPTIONS: ReadonlyArray<{
   },
   {
     key: "mechanic",
-    label: "Grammar Mechanics",
+    label: "Mechanics",
     purpose: "Choose which high-friction rules the grader tracks when you miss something.",
   },
 ];

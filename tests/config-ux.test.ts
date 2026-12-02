@@ -228,6 +228,8 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     const tenses = GRAMMAR_CATEGORY_OPTIONS.find((c) => c.key === "tense_mood");
     expect(tenses?.purpose).toMatch(/présent de l'indicatif/i);
     expect(tenses?.purpose).toMatch(/futur proche/i);
+    const mechanics = GRAMMAR_CATEGORY_OPTIONS.find((c) => c.key === "mechanic");
+    expect(mechanics?.label).toBe("Mechanics");
   });
 
   it("puts Guardrails in the hamburger as its own item, and relabels Config to Grammar", () => {
