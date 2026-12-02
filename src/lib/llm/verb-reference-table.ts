@@ -10,7 +10,6 @@ import { conjugateSimpleTense } from "@/lib/llm/french-conjugation";
 import { generateStructuredJson, isGeminiConfigured } from "@/lib/llm/client";
 import {
   VerbConjugationTableSchema,
-  type GradeOutput,
   type RollResult,
   type VerbConjugationTable,
 } from "@/lib/types";
@@ -189,14 +188,6 @@ export function classifyFrenchVerb(lemma: string): VerbGroupInfo {
     irregular: true,
     irregular_note: "irrégulier",
   };
-}
-
-export function shouldAttachVerbReferenceTable(grade: GradeOutput, roll: RollResult): boolean {
-  if (grade.is_correct) return false;
-  if (!grade.line1_correct) return true;
-  if (grade.error_nodes.includes(roll.verb.node_id)) return true;
-  if (grade.error_nodes.includes(roll.tense_mood.node_id)) return true;
-  return false;
 }
 
 function startsWithVowelOrH(form: string): boolean {

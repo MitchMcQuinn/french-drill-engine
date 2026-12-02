@@ -8,9 +8,8 @@ import {
   buildFallbackVerbReferenceTable,
   classifyFrenchVerb,
   generateVerbReferenceTable,
-  shouldAttachVerbReferenceTable,
 } from "@/lib/llm/verb-reference-table";
-import type { EngineConfigRecord, GradeOutput, RollResult } from "@/lib/types";
+import type { EngineConfigRecord, RollResult } from "@/lib/types";
 
 const DEFAULT_CONFIG: EngineConfigRecord = {
   id: "default",
@@ -63,21 +62,6 @@ function envoyerFuturProche(): RollResult {
   });
 }
 
-function gradeMiss(roll: RollResult, overrides: Partial<GradeOutput> = {}): GradeOutput {
-  return {
-    is_correct: false,
-    line1_correct: false,
-    line2_correct: true,
-    canonical_correction: "x → x",
-    canonical_line1: "x",
-    canonical_line2: "x",
-    feedback_summary: "Fix the verb.",
-    error_nodes: [roll.verb.node_id],
-    mastered_nodes: [],
-    ...overrides,
-  };
-}
-
 describe("classifyFrenchVerb", () => {
   it("flags être, avoir, and aller as 3e groupe irregular", () => {
     expect(classifyFrenchVerb("être")).toMatchObject({
@@ -112,42 +96,6 @@ describe("classifyFrenchVerb", () => {
 
   it("treats -re verbs as 3e groupe", () => {
     expect(classifyFrenchVerb("descendre")).toMatchObject({ group: "3", irregular: true });
-  });
-});
-
-describe("shouldAttachVerbReferenceTable", () => {
-  it("attaches when Line 1 is wrong", () => {
-    const roll = coreEtrePresentNous();
-    expect(shouldAttachVerbReferenceTable(gradeMiss(roll), roll)).toBe(true);
-  });
-
-  it("skips a fully correct grade", () => {
-    const roll = coreEtrePresentNous();
-    expect(
-      shouldAttachVerbReferenceTable(
-        gradeMiss(roll, {
-          is_correct: true,
-          line1_correct: true,
-          line2_correct: true,
-          error_nodes: [],
-        }),
-        roll
-      )
-    ).toBe(false);
-  });
-
-  it("skips a Line-2-only clitic miss", () => {
-    const roll = descendrePasseCompose();
-    expect(
-      shouldAttachVerbReferenceTable(
-        gradeMiss(roll, {
-          line1_correct: true,
-          line2_correct: false,
-          error_nodes: ["clitic_order"],
-        }),
-        roll
-      )
-    ).toBe(false);
   });
 });
 
@@ -247,7 +195,8 @@ describe("Practice wiring", () => {
     expect(workspace).toContain("conjugation_table");
     expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
     expect(route).toContain("generateVerbReferenceTable");
-    expect(route).toContain("shouldAttachVerbReferenceTable");
+    expect(route).toContain("conjugation_table: conjugationTable");
+    expect(route).not.toContain("shouldAttachVerbReferenceTable");
     expect(generator).toContain("GEMINI_TABLE_SCHEMA");
     expect(generator).toContain("generateStructuredJson");
     expect(generator).toContain("You are a French conjugation reference");
