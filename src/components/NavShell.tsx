@@ -8,6 +8,7 @@ import {
   BookOpen,
   BookPlus,
   Layers,
+  Library,
   LogIn,
   LogOut,
   Menu,
@@ -23,15 +24,44 @@ import { roleAtLeast } from "@/lib/access";
 import { AppWordmark } from "@/components/AppWordmark";
 
 const MENU_ITEMS = [
-  { href: "/", label: "Practice", hint: "Drills", icon: Terminal, minRole: "user" },
-  { href: "/practice-log", label: "Practice Log", hint: "Recent drills", icon: ScrollText, minRole: "user" },
-  { href: "/dashboard", label: "Analytics", hint: "Progress", icon: Activity, minRole: "user" },
-  { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin" },
-  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers, minRole: "user" },
-  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "user" },
-  { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "user" },
-  { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin" },
+  { href: "/", label: "Practice", hint: "Drills", icon: Terminal, minRole: "user", group: "main" },
+  { href: "/practice-log", label: "Practice Log", hint: "Recent drills", icon: ScrollText, minRole: "user", group: "main" },
+  { href: "/dashboard", label: "Analytics", hint: "Progress", icon: Activity, minRole: "user", group: "main" },
+  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers, minRole: "user", group: "main" },
+  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "user", group: "main" },
+  { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "user", group: "main" },
+  { href: "/catalog", label: "Catalog", hint: "Saved drills", icon: Library, minRole: "admin", group: "admin" },
+  { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin", group: "admin" },
+  { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin", group: "admin" },
 ] as const;
+
+type MenuItem = (typeof MENU_ITEMS)[number];
+
+function MenuLink({
+  item,
+  pathname,
+  onNavigate,
+}: {
+  item: MenuItem;
+  pathname: string;
+  onNavigate: () => void;
+}) {
+  const Icon = item.icon;
+  const active = pathname === item.href;
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
+        active ? "bg-white text-black" : "text-zinc-300 hover:text-white hover:bg-zinc-900"
+      }`}
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="flex-1 text-sm font-medium">{item.label}</span>
+      <span className={`text-[11px] ${active ? "text-zinc-600" : "text-zinc-500"}`}>{item.hint}</span>
+    </Link>
+  );
+}
 
 interface AuthMe {
   signedIn: boolean;
@@ -90,6 +120,13 @@ export function NavShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const visibleMenu = MENU_ITEMS.filter((item) => {
+    if (!auth?.allowed || !auth.role) return item.minRole === "user";
+    return roleAtLeast(auth.role, item.minRole);
+  });
+  const mainItems = visibleMenu.filter((item) => item.group === "main");
+  const adminItems = visibleMenu.filter((item) => item.group === "admin");
+
   return (
     <div className="min-h-screen flex flex-col bg-black text-white">
       <header className="sticky top-0 z-50 border-b border-zinc-800 bg-black/95 backdrop-blur">
@@ -121,33 +158,31 @@ export function NavShell({ children }: { children: React.ReactNode }) {
               id={menuId}
               data-app-menu
               aria-label="App"
-              className="absolute left-4 sm:left-6 top-[calc(100%-0.35rem)] z-50 w-64 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
+              className="absolute left-4 sm:left-6 top-[calc(100%-0.35rem)] z-50 w-72 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
             >
-              {MENU_ITEMS.filter((item) => {
-                if (!auth?.allowed || !auth.role) return item.minRole === "user";
-                return roleAtLeast(auth.role, item.minRole);
-              }).map((item) => {
-                const Icon = item.icon;
-                const active = pathname === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMenuOpen(false)}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
-                      active
-                        ? "bg-white text-black"
-                        : "text-zinc-300 hover:text-white hover:bg-zinc-900"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="flex-1 text-sm font-medium">{item.label}</span>
-                    <span className={`text-[11px] ${active ? "text-zinc-600" : "text-zinc-500"}`}>
-                      {item.hint}
-                    </span>
-                  </Link>
-                );
-              })}
+              {mainItems.map((item) => (
+                <MenuLink
+                  key={item.href}
+                  item={item}
+                  pathname={pathname}
+                  onNavigate={() => setMenuOpen(false)}
+                />
+              ))}
+              {adminItems.length > 0 ? (
+                <div data-app-menu-admin className="mt-1.5 border-t border-zinc-800 pt-1.5">
+                  <p className="px-3 pb-1 pt-0.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    Admin
+                  </p>
+                  {adminItems.map((item) => (
+                    <MenuLink
+                      key={item.href}
+                      item={item}
+                      pathname={pathname}
+                      onNavigate={() => setMenuOpen(false)}
+                    />
+                  ))}
+                </div>
+              ) : null}
               {auth?.googleConfigured && !auth.signedIn ? (
                 <a
                   href="/signin"

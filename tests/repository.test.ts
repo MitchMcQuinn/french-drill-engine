@@ -18,6 +18,7 @@ import {
   getAnalyticsSummary,
   getAllNodesForViewer,
   getApprovedSharedDrill,
+  listSharedCatalogItems,
   getDrillAttemptForViewer,
   getDrillAttemptReportForViewer,
   getEngineConfig,
@@ -285,6 +286,11 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
       approvedBy: "mitchmcquinn@gmail.com",
     });
     expect(getApprovedSharedDrill(roll)?.prompt?.expected_line1_canonical).toBe(
+      "On a descendu les poubelles."
+    );
+    const listed = listSharedCatalogItems();
+    expect(listed.some((item) => item.verb === "descendre" && item.approved)).toBe(true);
+    expect(listed.find((item) => item.verb === "descendre")?.expected_line1).toBe(
       "On a descendu les poubelles."
     );
   });

@@ -37,6 +37,7 @@ export const API_RATE_LIMITS = {
   drillReport: { limit: 8, windowMs: 60_000 },
   accessRead: { limit: 60, windowMs: 60_000 },
   accessWrite: { limit: 20, windowMs: 60_000 },
+  catalogRead: { limit: 60, windowMs: 60_000 },
   accessRequest: { limit: 8, windowMs: 60_000 },
 } as const;
 

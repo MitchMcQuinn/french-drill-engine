@@ -269,6 +269,7 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(nav).toContain('href: "/vocabulary"');
     expect(nav).toContain('label: "Add Vocabulary"');
     expect(nav).toContain('minRole: "super_admin"');
+    expect(nav).toContain('group: "admin"');
     expect(fs.existsSync(path.resolve(process.cwd(), "src/app/vocabulary/page.tsx"))).toBe(
       true
     );

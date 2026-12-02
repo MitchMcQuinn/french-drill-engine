@@ -91,6 +91,7 @@ describe("API route wiring", () => {
       "analytics/route.ts",
       "analytics/coach/route.ts",
       "access/route.ts",
+      "catalog/route.ts",
     ];
     for (const rel of guarded) {
       const src = routeSrc(rel);
@@ -117,6 +118,7 @@ describe("API route wiring", () => {
     expect(routeSrc("lexicon/autotag/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("updateViewerNodePrefs");
     expect(routeSrc("access/route.ts")).toContain('requireRole(caller, "admin")');
+    expect(routeSrc("catalog/route.ts")).toContain('requireRole(caller, "admin")');
   });
 
   it("caps Line 1 and Line 2 length on grade", () => {

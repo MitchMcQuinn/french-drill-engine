@@ -22,6 +22,11 @@ import {
   normalizeEmail,
   type AppRole,
 } from "@/lib/access";
+import {
+  applyCatalogKeyFallbacks,
+  catalogItemFromParts,
+  type CatalogListItem,
+} from "@/lib/catalog-ux";
 import { sharedDrillCatalogKey, type SharedDrillRecord } from "@/lib/shared-catalog";
 import type { VerbConjugationTable } from "@/lib/types";
 import { SEED_NODES } from "./seed-data";
@@ -1066,6 +1071,33 @@ export function getSharedDrill(catalogKey: string): SharedDrillRecord | null {
     conjugationTable,
     approved: Boolean(row.approved),
   };
+}
+
+function parseCatalogJson<T>(raw: string | null): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function listSharedCatalogItems(): CatalogListItem[] {
+  const rows = getDb().select().from(sharedDrills).orderBy(desc(sharedDrills.updatedAt)).all();
+  return rows.map((row) =>
+    applyCatalogKeyFallbacks(
+      catalogItemFromParts({
+        catalog_key: row.catalogKey,
+        approved: Boolean(row.approved),
+        approved_by: row.approvedBy ?? null,
+        created_at: row.createdAt,
+        updated_at: row.updatedAt,
+        roll: parseCatalogJson<RollResult>(row.rollJson),
+        prompt: parseCatalogJson<PromptRenderOutput>(row.promptJson),
+      }),
+      (nodeId) => (nodeId ? getNodeById(nodeId)?.lemma ?? "" : "")
+    )
+  );
 }
 
 export function getApprovedSharedDrill(roll: RollResult): SharedDrillRecord | null {
