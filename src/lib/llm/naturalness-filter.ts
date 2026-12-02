@@ -14,6 +14,7 @@ import { ensureClozeVerbBlanksConsistent } from "./cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { ensureIndefiniteCodCue } from "./indefinite-cod-cue";
 import { ensureLine2InstructionMatchesGrade } from "./line2-instruction";
+import { ensureImperativePersonVisible } from "./visible-imperative-person";
 import { ensureSubjectGenderVisible } from "./visible-subject-gender";
 
 const NaturalnessRewriteSchema = z.object({
@@ -54,6 +55,7 @@ Hard rules:
 - You MAY keep a locative PP (de la bibliothèque, dans la cave) AFTER the object NP. Never invent "dans les marches". Prefer "à l'hôtel" over "dans l'hôtel". Countable CODs that are not mass/food stay definite ("les poubelles"), not partitive des.
 - Do not invent a new object noun. Do not blank the object.
 - Keep any subject gender tag on line1_prompt (e.g. "Vous [F/pl]"). Never copy it into the canonical sentences.
+- Keep any imperative person cue on line1_prompt (e.g. "(nous) ______ … !"). Never copy (tu)/(nous)/(vous) into the canonical sentences.
 
 Return the repaired cloze + canonicals. If the input is already natural, copy it unchanged and set natural=true.`;
 
@@ -82,11 +84,14 @@ export function applyMechanicalNaturalness(
   roll: RollResult
 ): PromptRenderOutput {
   return ensureAdverbPositionLocked(
-    ensureClozeVerbBlanksConsistent(
-      finalizeNaturalPrompt(
-        ensureIndefiniteCodCue(
-          ensureLine2InstructionMatchesGrade(
-            ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+    ensureImperativePersonVisible(
+      ensureClozeVerbBlanksConsistent(
+        finalizeNaturalPrompt(
+          ensureIndefiniteCodCue(
+            ensureLine2InstructionMatchesGrade(
+              ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+              roll
+            ),
             roll
           ),
           roll

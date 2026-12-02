@@ -19,6 +19,7 @@ import {
   indefiniteCodNumeral,
   isTransitiveIndefiniteCod,
 } from "@/lib/llm/indefinite-cod-cue";
+import { stripImperativePersonCues } from "@/lib/llm/visible-imperative-person";
 import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { GradeOutput, RollResult } from "@/lib/types";
 
@@ -96,7 +97,7 @@ const AVOIR_AUX_SET = new Set<string>(AVOIR_AUX);
 const ETRE_AUX_SET = new Set<string>(ETRE_AUX);
 
 export function tokenizeFrench(text: string): string[] {
-  return stripSubjectGenderTags(text)
+  return stripImperativePersonCues(stripSubjectGenderTags(text))
     .replace(/[’']/g, "'")
     .split(/\s+/)
     .map((t) => t.replace(/^[«»""]+|[«»""]+$/g, ""))

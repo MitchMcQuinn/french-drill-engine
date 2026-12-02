@@ -31,6 +31,10 @@ import {
 } from "@/lib/llm/indefinite-cod-cue";
 import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
 import {
+  ensureImperativePersonVisible,
+  practicePromptImperativePersonChip,
+} from "@/lib/llm/visible-imperative-person";
+import {
   ensureSubjectGenderVisible,
   practicePromptGenderCaption,
   practicePromptGenderChip,
@@ -215,12 +219,15 @@ export function DrillWorkspace() {
       }
       const payload = data as GeneratedDrillPayload;
       const repairedPrompt = ensureAdverbPositionLocked(
-        ensureClozeVerbBlanksConsistent(
-          finalizeNaturalPrompt(
-            ensureIndefiniteCodCue(
-              ensureLine2InstructionMatchesGrade(
-                ensureSubjectGenderVisible(
-                  ensureRequiredComplementVisible(payload.prompt, payload.roll),
+        ensureImperativePersonVisible(
+          ensureClozeVerbBlanksConsistent(
+            finalizeNaturalPrompt(
+              ensureIndefiniteCodCue(
+                ensureLine2InstructionMatchesGrade(
+                  ensureSubjectGenderVisible(
+                    ensureRequiredComplementVisible(payload.prompt, payload.roll),
+                    payload.roll
+                  ),
                   payload.roll
                 ),
                 payload.roll
@@ -502,9 +509,14 @@ export function DrillWorkspace() {
                       <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                         {practiceConjugationCardTitle()}
                       </span>
-                      <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
+                      <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {practicePromptImperativePersonChip(drill.prompt, drill.roll) && (
+                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                          {practicePromptImperativePersonChip(drill.prompt, drill.roll)}
+                        </span>
+                      )}
                       {practicePromptGenderChip(drill.prompt, drill.roll) && (
                         <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
                           {practicePromptGenderChip(drill.prompt, drill.roll)}
