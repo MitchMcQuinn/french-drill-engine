@@ -607,6 +607,18 @@ export function isContiguousSubsequence(small: string[], large: string[]): boole
   return false;
 }
 
+/** In-order match that may skip closed-class words between two cloze blanks (vais … être). */
+function isInOrderSubsequence(small: string[], large: string[]): boolean {
+  if (small.length === 0) return false;
+  let j = 0;
+  for (const token of small) {
+    while (j < large.length && !sameFrenchToken(token, large[j] ?? "")) j += 1;
+    if (j >= large.length) return false;
+    j += 1;
+  }
+  return true;
+}
+
 function reversedAdjacentPair(user: string[], canonical: string[]): boolean {
   for (let i = 0; i < canonical.length - 1; i++) {
     const left = canonical[i] ?? "";
@@ -789,38 +801,34 @@ function verbHeadTokens(canonical: string[], roll?: RollResult | null): string[]
   });
 }
 
+function userCoveredVerbHeads(user: string[], heads: string[]): boolean {
+  if (heads.length === 0) return false;
+  return heads.every((head) =>
+    user.some((token) => tokenMatchesVerbHead(token, head))
+  );
+}
+
+/**
+ * Line 1 may be only the blank. A fill passes when every learner token
+ * matches the canonical in order (nothing red in the review) and the
+ * blank's verb heads are present — including aller + être / avoir, whose
+ * infinitives are otherwise classified as auxiliaries.
+ */
 function isValidLine1Partial(
   user: string[],
   canonical: string[],
   roll?: RollResult | null
 ): boolean {
   if (user.length === 0) return false;
-  const contiguous =
-    isContiguousSubsequence(user, canonical) || isElidedAuxPartial(user, canonical);
-  if (!contiguous) return false;
+  const inOrder =
+    isInOrderSubsequence(user, canonical) ||
+    isContiguousSubsequence(user, canonical) ||
+    isElidedAuxPartial(user, canonical);
+  if (!inOrder) return false;
 
   const heads = verbHeadTokens(canonical, roll);
   if (heads.length > 0) {
-    const includesHead = user.some((token) =>
-      heads.some((head) => tokenMatchesVerbHead(token, head))
-    );
-    if (!includesHead) return false;
-    // Compound / futur proche blanks are multi-word; a lone auxiliary is not enough.
-    if (heads.length >= 2) {
-      const hasAux = user.some(
-        (token) => isAuxiliaryToken(token) || isAllerPresentToken(token)
-      );
-      const hasNonAuxHead = user.some((token) =>
-        heads.some(
-          (head) =>
-            !isAuxiliaryToken(head) &&
-            !isAllerPresentToken(head) &&
-            tokenMatchesVerbHead(token, head)
-        )
-      );
-      if (!hasAux || !hasNonAuxHead) return false;
-    }
-    return true;
+    return userCoveredVerbHeads(user, heads);
   }
 
   if (user.length < 2) return false;
@@ -1091,6 +1099,7 @@ function capitalize(str: string): string {
  * - é vs e on the rolled past participle cannot pass a line
  * - elision feedback / elision_liaison only for the required auxiliary
  * - indefinite COD une clé is not a prepositional object; leftover un/une after en is fine
+ * - a Line 1 blank fill with no extra/wrong learner tokens (nothing red) must pass
  */
 export function applyMechanicalGuards(
   grade: GradeOutput,

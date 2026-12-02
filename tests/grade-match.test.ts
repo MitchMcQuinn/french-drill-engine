@@ -16,6 +16,7 @@ import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
 const CLAIRE_SOPHIE = subjectAliasFromLemma("Claire et Sophie", "elles");
 const ETUDIANTS = subjectAliasFromLemma("Les étudiants", "ils");
 const MARIE = subjectAliasFromLemma("Marie", "elle");
+const JE = subjectAliasFromLemma("Je", "je");
 
 const SCREENSHOT = {
   canonicalLine1: "Claire et Sophie ont immédiatement monté les cartons.",
@@ -341,6 +342,30 @@ function coreEtreGarePasseComposeRoll(): RollResult {
   };
 }
 
+function coreEtreEscalierFuturProcheRoll(): RollResult {
+  return {
+    roll_id: "test-ne-vais-pas-etre-blank",
+    mode_used: "static",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_futur_proche"),
+    syntactic_frame: node("frame_core_etre"),
+    verb: node("verb_etre"),
+    locked_auxiliary: "être",
+    locked_preposition: "dans",
+    complement_noun: node("noun_escalier"),
+    determiner_mode: "definite",
+    determiner_surface: "l'",
+    complement_phrase: "dans l'escalier",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_je"),
+    active_mechanics: [],
+    stage_audits: [],
+  };
+}
+
 function venirGareRoll(): RollResult {
   return {
     roll_id: "test-viennent-blank-fill",
@@ -423,6 +448,38 @@ describe("Line 1 conjugated blank fills", () => {
       expect(match.equivalent, fill).toBe(true);
       expect(match.orderMismatch, fill).toBe(false);
     }
+  });
+
+  it("accepts a negated futur proche être blank without Je or the locative", () => {
+    const canonical = "Je ne vais pas être dans l'escalier.";
+    const roll = coreEtreEscalierFuturProcheRoll();
+    for (const fill of ["ne vais pas être", "vais être", "Je ne vais pas être"]) {
+      const match = analyzeLineMatch(fill, canonical, JE, {
+        allowPartial: true,
+        roll,
+      });
+      expect(match.equivalent, fill).toBe(true);
+      expect(match.orderMismatch, fill).toBe(false);
+    }
+
+    const tokens = diffFrenchWords("ne vais pas être", canonical);
+    expect(tokens.some((t) => t.status === "removed")).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^je$/i.test(t.text))).toBe(true);
+  });
+
+  it("does not accept a subject-only or locative-only fill on that futur proche drill", () => {
+    const canonical = "Je ne vais pas être dans l'escalier.";
+    const roll = coreEtreEscalierFuturProcheRoll();
+    expect(
+      analyzeLineMatch("Je", canonical, JE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
+    expect(
+      analyzeLineMatch("dans l'escalier", canonical, JE, { allowPartial: true, roll })
+        .equivalent
+    ).toBe(false);
+    expect(
+      analyzeLineMatch("vais", canonical, JE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
   });
 
   it("does not accept a participle-only or complement-only fill on that drill", () => {
@@ -519,6 +576,47 @@ describe("Line 1 conjugated blank fills", () => {
     expect(guarded.line1_correct).toBe(true);
     expect(guarded.is_correct).toBe(true);
     expect(guarded.feedback_summary).not.toMatch(/full complement|à la gare/i);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+
+  it("overrides Gemini when it demands Je after a correct ne vais pas être fill", () => {
+    const roll = coreEtreEscalierFuturProcheRoll();
+    const canonical = "Je ne vais pas être dans l'escalier.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "ne vais pas être",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+
+    const geminiFail: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "The sentence is missing the subject pronoun 'Je' at the beginning. Please make sure to include the full subject and verb phrase for the sentence.",
+      error_nodes: [roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiFail,
+      analysis,
+      [...geminiFail.mastered_nodes, roll.verb.node_id],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.feedback_summary).not.toMatch(/missing the subject|full subject/i);
     expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
   });
 });
