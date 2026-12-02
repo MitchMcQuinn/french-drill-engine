@@ -43,6 +43,7 @@ import {
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
   practiceReplayHref,
+  practiceLogResponseTeaser,
   promptScrollIntoViewOptions,
   replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
@@ -503,5 +504,14 @@ describe("Next Exercise transition", () => {
     expect(src).toContain("replayAttemptIdFromSearch");
     expect(src).toContain("/api/drill/replay?attemptId=");
     expect(src).toContain('url.searchParams.delete("replay")');
+  });
+
+  it("compresses a logbook response into a one-line teaser", () => {
+    expect(practiceLogResponseTeaser("rentrons", "Rentrons-le")).toBe("rentrons → Rentrons-le");
+    expect(practiceLogResponseTeaser("sont", "")).toBe("sont");
+    expect(practiceLogResponseTeaser("", "")).toBe("—");
+    const long = "a".repeat(100);
+    expect(practiceLogResponseTeaser(long, "").endsWith("…")).toBe(true);
+    expect(practiceLogResponseTeaser(long, "").length).toBeLessThanOrEqual(88);
   });
 });

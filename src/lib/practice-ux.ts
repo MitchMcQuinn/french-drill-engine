@@ -5,6 +5,7 @@ import {
   VerbConjugationTableSchema,
   type GeneratedDrillPayload,
   type GradeOutput,
+  type NodeRecord,
   type VerbConjugationTable,
 } from "@/lib/types";
 
@@ -15,6 +16,51 @@ export const PRACTICE_REPLAY_PARAM = "replay";
 
 export function practiceReplayHref(attemptId: string): string {
   return `/?${PRACTICE_REPLAY_PARAM}=${encodeURIComponent(attemptId)}`;
+}
+
+/** One-line teaser on a compact logbook row before the learner opens the preview. */
+export function practiceLogResponseTeaser(
+  line1: string,
+  line2: string,
+  maxChars = 88
+): string {
+  const first = line1.trim();
+  const second = line2.trim();
+  const joined = second ? `${first} → ${second}` : first;
+  if (!joined) return "—";
+  if (joined.length <= maxChars) return joined;
+  return `${joined.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+}
+
+export interface PracticeLogPreviewDiffOptions {
+  subjectLemma: string;
+  subjectPronoun: string;
+  complementNoun: NodeRecord | null;
+  articleOfNegation: boolean;
+  pastParticiple?: string;
+}
+
+export interface PracticeLogPreviewDto {
+  id: string;
+  created_at: string;
+  is_correct: boolean;
+  verb: string;
+  tense: string;
+  frame: string;
+  clause_form: string;
+  tense_instruction: string;
+  line1_prompt: string;
+  line2_instruction: string;
+  gender_caption: string | null;
+  line2_required: boolean;
+  user_line1: string;
+  user_line2: string;
+  canonical_line1: string;
+  canonical_line2: string;
+  feedback_summary: string;
+  error_tags: Array<{ id: string; label: string }>;
+  diff_options: PracticeLogPreviewDiffOptions;
+  conjugation_table: VerbConjugationTable | null;
 }
 
 export function replayAttemptIdFromSearch(search: string): string | null {

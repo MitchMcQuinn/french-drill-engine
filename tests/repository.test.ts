@@ -19,6 +19,7 @@ import {
   updateEngineConfig,
 } from "@/db/repository";
 import { formatCanonicalSentences } from "@/lib/canonical-sentences";
+import { buildPracticeLogPreview } from "@/lib/practice-log-preview";
 import { SEED_NODES } from "@/db/seed-data";
 import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
 
@@ -211,5 +212,16 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(report?.prompt.expected_line1_canonical).toBe(line1);
     expect(report?.prompt.expected_line2_canonical).toBe(line2);
     expect(getDrillAttemptReportForViewer("other-viewer", row!.id)).toBeNull();
+
+    const preview = buildPracticeLogPreview(report!);
+    expect(preview.line1_prompt).toBe("Marie ______ sa valise de la chambre.");
+    expect(preview.user_line1).toBe(line1);
+    expect(preview.user_line2).toBe("Elle l'a sorti de la chambre.");
+    expect(preview.canonical_line1).toBe(line1);
+    expect(preview.canonical_line2).toBe(line2);
+    expect(preview.line2_required).toBe(true);
+    expect(preview.error_tags[0]?.label).not.toMatch(/_/);
+    expect(preview.conjugation_table?.infinitive).toBe("sortir");
+    expect(preview.feedback_summary.length).toBeGreaterThan(0);
   });
 });

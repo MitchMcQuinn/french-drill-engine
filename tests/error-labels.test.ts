@@ -12,6 +12,7 @@ import { SEED_NODES } from "@/db/seed-data";
 const NAV = path.resolve(process.cwd(), "src/components/NavShell.tsx");
 const DASHBOARD = path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx");
 const LOG = path.resolve(process.cwd(), "src/components/PracticeLogPanel.tsx");
+const PREVIEW = path.resolve(process.cwd(), "src/components/PracticeLogPreview.tsx");
 
 describe("practice error labels", () => {
   it("covers every mechanic with a natural-language label and no underscores", () => {
@@ -55,6 +56,7 @@ describe("Practice Log page", () => {
     const nav = fs.readFileSync(NAV, "utf8");
     const dashboard = fs.readFileSync(DASHBOARD, "utf8");
     const log = fs.readFileSync(LOG, "utf8");
+    const preview = fs.readFileSync(PREVIEW, "utf8");
     expect(nav).toContain('href: "/practice-log"');
     expect(nav).toContain('label: "Practice Log"');
     expect(fs.existsSync(path.resolve(process.cwd(), "src/app/practice-log/page.tsx"))).toBe(
@@ -63,16 +65,23 @@ describe("Practice Log page", () => {
     expect(dashboard).not.toContain("Recent Practice Log");
     expect(dashboard).not.toContain("Penalized:");
     expect(dashboard).not.toContain("error_nodes");
-    expect(log).toContain("What went wrong:");
-    expect(log).toContain("{tag.label}");
+    expect(preview).toContain("What went wrong:");
+    expect(preview).toContain("{tag.label}");
     expect(log).toContain("practiceReplayHref");
+    expect(log).toContain("practiceLogResponseTeaser");
     expect(log).toContain("RotateCcw");
     expect(log).toContain("data-redo-exercise");
+    expect(log).toContain("data-preview-exercise");
     expect(log).toContain("Redo this exercise");
     expect(log).toContain("Flag");
     expect(log).toContain("data-report-exercise");
     expect(log).toContain("Report an issue with this drill");
     expect(log).toContain("/api/drill/report");
+    expect(log).toContain("PracticeLogPreview");
+    expect(preview).toContain("/api/drill/preview?attemptId=");
+    expect(preview).toContain("data-preview-user-line1");
+    expect(preview).toContain("createPortal");
+    expect(preview).toContain("z-[80]");
     expect(log).not.toContain("Penalized:");
     expect(log).not.toContain("error_nodes");
   });

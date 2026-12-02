@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Flag, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight, Flag, Loader2, RotateCcw } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { PracticeLogPreview } from "@/components/PracticeLogPreview";
 import { practiceLogPageBlurb } from "@/lib/config-ux";
-import { practiceReplayHref } from "@/lib/practice-ux";
+import { practiceLogResponseTeaser, practiceReplayHref } from "@/lib/practice-ux";
 
 const REPORT_MESSAGE_MAX = 1000;
 
@@ -30,6 +31,7 @@ interface RecentAttempt {
 
 export function PracticeLogPanel() {
   const [attempts, setAttempts] = useState<RecentAttempt[] | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/analytics")
@@ -61,7 +63,7 @@ export function PracticeLogPanel() {
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden" data-practice-log>
         <div className="px-5 sm:px-6 py-4 border-b border-zinc-800 flex items-center gap-1.5">
           <h2 className="text-base font-semibold text-white">Recent drills</h2>
-          <InfoTooltip text="Each row is a graded exercise: what you wrote, the expected answer, and a plain-language note for anything that went wrong. Flag a drill to report a problem." />
+          <InfoTooltip text="Tap a drill to preview what you wrote and how it was graded. Redo runs it again; flag reports a problem." />
         </div>
 
         {attempts.length === 0 ? (
@@ -71,18 +73,36 @@ export function PracticeLogPanel() {
         ) : (
           <div className="divide-y divide-zinc-900">
             {attempts.map((att) => (
-              <PracticeLogAttemptRow key={att.id} attempt={att} />
+              <PracticeLogAttemptRow
+                key={att.id}
+                attempt={att}
+                onPreview={() => setPreviewId(att.id)}
+              />
             ))}
           </div>
         )}
       </div>
+
+      {previewId ? (
+        <PracticeLogPreview
+          attemptId={previewId}
+          fallbackVerb={attempts.find((a) => a.id === previewId)?.verb}
+          onClose={() => setPreviewId(null)}
+        />
+      ) : null}
     </div>
   );
 }
 
 type ReportStatus = "idle" | "open" | "sending" | "filed" | "github" | "error";
 
-function PracticeLogAttemptRow({ attempt: att }: { attempt: RecentAttempt }) {
+function PracticeLogAttemptRow({
+  attempt: att,
+  onPreview,
+}: {
+  attempt: RecentAttempt;
+  onPreview: () => void;
+}) {
   const [reportStatus, setReportStatus] = useState<ReportStatus>("idle");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -131,23 +151,34 @@ function PracticeLogAttemptRow({ attempt: att }: { attempt: RecentAttempt }) {
   }
 
   return (
-    <div className="px-5 sm:px-6 py-4 bg-black space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          {att.is_correct ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          ) : (
-            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
-          )}
-          <span className="font-semibold text-sm text-white">{att.verb}</span>
-          <span className="text-xs text-zinc-400">
-            {att.tense} • {att.frame} • {att.clause_form}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-mono text-zinc-500">
+    <div className="px-5 sm:px-6 py-3.5 bg-black space-y-2.5">
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          data-preview-exercise={att.id}
+          aria-label={`Preview ${att.verb} drill`}
+          onClick={onPreview}
+          className="min-w-0 flex-1 text-left cursor-pointer rounded-md -mx-1 px-1 py-0.5 hover:bg-zinc-950"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            {att.is_correct ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            )}
+            <span className="font-semibold text-sm text-white">{att.verb}</span>
+            <span className="text-xs text-zinc-400">
+              {att.tense} • {att.frame} • {att.clause_form}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-zinc-400 truncate">
+            {practiceLogResponseTeaser(att.user_line1, att.user_line2)}
+          </p>
+          <p className="mt-0.5 text-[11px] font-mono text-zinc-600">
             {new Date(att.created_at).toLocaleString()}
-          </span>
+          </p>
+        </button>
+        <div className="flex items-center gap-1 shrink-0 pt-0.5">
           <Link
             href={practiceReplayHref(att.id)}
             data-redo-exercise={att.id}
@@ -177,36 +208,17 @@ function PracticeLogAttemptRow({ attempt: att }: { attempt: RecentAttempt }) {
           >
             <Flag className="h-4 w-4" />
           </button>
+          <button
+            type="button"
+            onClick={onPreview}
+            aria-hidden="true"
+            tabIndex={-1}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-600 hover:text-white hover:bg-zinc-900 cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       </div>
-
-      <div className="grid sm:grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
-          <span className="font-mono text-zinc-500 uppercase mr-1.5">Yours:</span>
-          <span className="text-zinc-200">
-            {att.user_line1 || "—"} → {att.user_line2 || "—"}
-          </span>
-        </div>
-        <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
-          <span className="font-mono text-zinc-500 uppercase mr-1.5">Expected:</span>
-          <span className="text-white">{att.canonical_correction}</span>
-        </div>
-      </div>
-
-      {(att.error_tags ?? []).length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-rose-400">What went wrong:</span>
-          {(att.error_tags ?? []).map((tag) => (
-            <span
-              key={tag.id}
-              data-error-tag={tag.id}
-              className="px-2 py-0.5 rounded bg-rose-950/40 text-rose-300 border border-rose-500/40 text-[11px]"
-            >
-              {tag.label}
-            </span>
-          ))}
-        </div>
-      )}
 
       {reportStatus === "open" || reportStatus === "sending" || reportStatus === "error" ? (
         <form
@@ -281,7 +293,6 @@ function PracticeLogAttemptRow({ attempt: att }: { attempt: RecentAttempt }) {
           .
         </p>
       ) : null}
-
     </div>
   );
 }
