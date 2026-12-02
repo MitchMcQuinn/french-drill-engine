@@ -212,7 +212,7 @@ export function stepsInRange(
 ): SequenceStep[] {
   const batches: Array<{
     tMs: number;
-    updates: Array<{ node_id: string; weight: number }>;
+    updates: Array<SequenceUpdate>;
     toggles: Array<{ node_id: string; enabled: boolean; weight: number }>;
   }> = [];
   for (const event of sortEvents(events)) {
