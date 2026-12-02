@@ -6,10 +6,28 @@ import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import {
+  adaptationAlphaToSlider,
+  adaptationHighLabel,
+  adaptationLowLabel,
   adaptationRateIncreaseHint,
+  adaptationSliderTitle,
+  adaptationValueLabel,
   ceilingCapIncreaseHint,
+  ceilingHighLabel,
+  ceilingLowLabel,
+  ceilingSliderTitle,
+  ceilingValueLabel,
+  clampCeilingPct,
+  clampFloorPct,
   configPageBlurb,
   floorBaselineIncreaseHint,
+  floorHighLabel,
+  floorLowLabel,
+  floorSliderTitle,
+  floorValueLabel,
+  GUARDRAIL_RANGES,
+  guardrailsRangeBlurb,
+  sliderToAdaptationAlpha,
 } from "@/lib/config-ux";
 
 const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }> = [
@@ -192,7 +210,7 @@ export function ConfigPanel() {
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
               <span>Adaptive Guardrails</span>
-              <InfoTooltip text="Safety limits so mastered rules never completely vanish and weak spots never trap you in an infinite loop." />
+              <InfoTooltip text="How much of each session goes to known vs weak topics, and how quickly that mix moves after each answer." />
             </h2>
             <button
               type="button"
@@ -218,21 +236,40 @@ export function ConfigPanel() {
             <div>
               <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
                 <span className="inline-flex items-center gap-1">
-                  Floor Baseline
-                  <InfoTooltip text="Minimum probability (%) every enabled option retains so mastered concepts still resurface for retention." />
+                  {floorSliderTitle()}
+                  <InfoTooltip text="Minimum share of practice every enabled topic keeps, so things you already know still come back." />
                 </span>
-                <span className="font-mono text-white">{config.dynamic_floor_pct}%</span>
+                <span className="font-mono text-white">
+                  {floorValueLabel(config.dynamic_floor_pct)}
+                </span>
               </div>
               <input
                 type="range"
-                min={1}
-                max={20}
-                value={config.dynamic_floor_pct}
-                onChange={(e) =>
-                  setConfig({ ...config, dynamic_floor_pct: Number(e.target.value) })
-                }
+                min={GUARDRAIL_RANGES.floorPct.min}
+                max={GUARDRAIL_RANGES.floorPct.max}
+                step={GUARDRAIL_RANGES.floorPct.step}
+                value={clampFloorPct(config.dynamic_floor_pct)}
+                onChange={(e) => {
+                  const floor = clampFloorPct(Number(e.target.value));
+                  setConfig({
+                    ...config,
+                    dynamic_floor_pct: floor,
+                    dynamic_ceiling_pct: clampCeilingPct(config.dynamic_ceiling_pct, floor),
+                  });
+                }}
                 className="w-full"
               />
+              <div
+                data-config-guardrail-ends="floor"
+                className="mt-1 flex justify-between gap-2 text-[10px] text-zinc-500"
+              >
+                <span>
+                  {floorLowLabel()} · {GUARDRAIL_RANGES.floorPct.min}%
+                </span>
+                <span className="text-right">
+                  {floorHighLabel()} · {GUARDRAIL_RANGES.floorPct.max}%
+                </span>
+              </div>
               <p
                 data-config-guardrail-hint="floor"
                 className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
@@ -244,21 +281,41 @@ export function ConfigPanel() {
             <div>
               <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
                 <span className="inline-flex items-center gap-1">
-                  Ceiling Cap
-                  <InfoTooltip text="Maximum probability (%) any single struggling option can reach, preventing monotonous repetition." />
+                  {ceilingSliderTitle()}
+                  <InfoTooltip text="Maximum share of practice any one weak topic can take, so a miss does not take over the session." />
                 </span>
-                <span className="font-mono text-white">{config.dynamic_ceiling_pct}%</span>
+                <span className="font-mono text-white">
+                  {ceilingValueLabel(config.dynamic_ceiling_pct)}
+                </span>
               </div>
               <input
                 type="range"
-                min={25}
-                max={75}
-                value={config.dynamic_ceiling_pct}
+                min={GUARDRAIL_RANGES.ceilingPct.min}
+                max={GUARDRAIL_RANGES.ceilingPct.max}
+                step={GUARDRAIL_RANGES.ceilingPct.step}
+                value={clampCeilingPct(config.dynamic_ceiling_pct, config.dynamic_floor_pct)}
                 onChange={(e) =>
-                  setConfig({ ...config, dynamic_ceiling_pct: Number(e.target.value) })
+                  setConfig({
+                    ...config,
+                    dynamic_ceiling_pct: clampCeilingPct(
+                      Number(e.target.value),
+                      config.dynamic_floor_pct
+                    ),
+                  })
                 }
                 className="w-full"
               />
+              <div
+                data-config-guardrail-ends="ceiling"
+                className="mt-1 flex justify-between gap-2 text-[10px] text-zinc-500"
+              >
+                <span>
+                  {ceilingLowLabel()} · {GUARDRAIL_RANGES.ceilingPct.min}%
+                </span>
+                <span className="text-right">
+                  {ceilingHighLabel()} · {GUARDRAIL_RANGES.ceilingPct.max}%
+                </span>
+              </div>
               <p
                 data-config-guardrail-hint="ceiling"
                 className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
@@ -270,21 +327,38 @@ export function ConfigPanel() {
             <div>
               <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
                 <span className="inline-flex items-center gap-1">
-                  Adaptation Rate (α)
-                  <InfoTooltip text="Controls how aggressively dynamic weights jump after a mistake and decay after correct answers. Higher values react faster to recent drills." />
+                  {adaptationSliderTitle()}
+                  <InfoTooltip text="How quickly the mix of exercises shifts after a right or wrong answer. Slow holds the mix; fast reacts right away." />
                 </span>
-                <span className="font-mono text-white">{config.decay_alpha.toFixed(2)}</span>
+                <span className="font-mono text-white">
+                  {adaptationValueLabel(config.decay_alpha)}
+                </span>
               </div>
               <input
                 type="range"
-                min={10}
-                max={70}
-                value={Math.round(config.decay_alpha * 100)}
+                min={GUARDRAIL_RANGES.adaptationPct.min}
+                max={GUARDRAIL_RANGES.adaptationPct.max}
+                step={GUARDRAIL_RANGES.adaptationPct.step}
+                value={adaptationAlphaToSlider(config.decay_alpha)}
                 onChange={(e) =>
-                  setConfig({ ...config, decay_alpha: Number(e.target.value) / 100 })
+                  setConfig({
+                    ...config,
+                    decay_alpha: sliderToAdaptationAlpha(Number(e.target.value)),
+                  })
                 }
                 className="w-full"
               />
+              <div
+                data-config-guardrail-ends="adaptation"
+                className="mt-1 flex justify-between gap-2 text-[10px] text-zinc-500"
+              >
+                <span>
+                  {adaptationLowLabel()} · {GUARDRAIL_RANGES.adaptationPct.min}
+                </span>
+                <span className="text-right">
+                  {adaptationHighLabel()} · {GUARDRAIL_RANGES.adaptationPct.max}
+                </span>
+              </div>
               <p
                 data-config-guardrail-hint="adaptation"
                 className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
@@ -293,6 +367,9 @@ export function ConfigPanel() {
               </p>
             </div>
           </div>
+          <p data-config-guardrail-range-blurb className="text-[11px] leading-relaxed text-zinc-500">
+            {guardrailsRangeBlurb()}
+          </p>
       </div>
 
       {/* Category Tabs + Per-Node Weight Editor */}

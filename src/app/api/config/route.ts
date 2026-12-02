@@ -11,14 +11,27 @@ import {
   readJsonBody,
   requireApiCaller,
 } from "@/lib/api-guard";
+import { GUARDRAIL_RANGES } from "@/lib/config-ux";
 import { getGeminiModelName, isGeminiConfigured } from "@/lib/llm/client";
 
 export const dynamic = "force-dynamic";
 
 const PatchConfigSchema = z.object({
-  dynamic_floor_pct: z.number().min(1).max(25).optional(),
-  dynamic_ceiling_pct: z.number().min(20).max(80).optional(),
-  decay_alpha: z.number().min(0.05).max(0.8).optional(),
+  dynamic_floor_pct: z
+    .number()
+    .min(GUARDRAIL_RANGES.floorPct.min)
+    .max(GUARDRAIL_RANGES.floorPct.max)
+    .optional(),
+  dynamic_ceiling_pct: z
+    .number()
+    .min(GUARDRAIL_RANGES.ceilingPct.min)
+    .max(GUARDRAIL_RANGES.ceilingPct.max)
+    .optional(),
+  decay_alpha: z
+    .number()
+    .min(GUARDRAIL_RANGES.adaptationPct.min / 100)
+    .max(GUARDRAIL_RANGES.adaptationPct.max / 100)
+    .optional(),
   reset_weights: z.boolean().optional(),
 });
 

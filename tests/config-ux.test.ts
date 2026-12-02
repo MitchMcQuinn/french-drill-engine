@@ -2,10 +2,29 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import {
+  adaptationAlphaToSlider,
+  adaptationHighLabel,
+  adaptationLowLabel,
   adaptationRateIncreaseHint,
+  adaptationSliderTitle,
+  adaptationValueLabel,
   ceilingCapIncreaseHint,
+  ceilingHighLabel,
+  ceilingLowLabel,
+  ceilingSliderTitle,
+  ceilingValueLabel,
+  clampAdaptationAlpha,
+  clampCeilingPct,
+  clampFloorPct,
   configPageBlurb,
   floorBaselineIncreaseHint,
+  floorHighLabel,
+  floorLowLabel,
+  floorSliderTitle,
+  floorValueLabel,
+  GUARDRAIL_RANGES,
+  guardrailsRangeBlurb,
+  sliderToAdaptationAlpha,
 } from "@/lib/config-ux";
 
 const PANEL = path.resolve(process.cwd(), "src/components/ConfigPanel.tsx");
@@ -29,6 +48,62 @@ describe("Adaptive guardrail increase hints", () => {
     expect(src).toContain('data-config-guardrail-hint="floor"');
     expect(src).toContain('data-config-guardrail-hint="ceiling"');
     expect(src).toContain('data-config-guardrail-hint="adaptation"');
+  });
+});
+
+describe("Guardrail sliders use a usable band, not 0–100", () => {
+  it("keeps floor, ceiling, and speed in non-overlapping pedagogic ranges", () => {
+    expect(GUARDRAIL_RANGES.floorPct).toEqual({ min: 1, max: 20, step: 1, default: 5 });
+    expect(GUARDRAIL_RANGES.ceilingPct).toEqual({ min: 25, max: 75, step: 5, default: 40 });
+    expect(GUARDRAIL_RANGES.adaptationPct).toEqual({ min: 10, max: 70, step: 5, default: 35 });
+    expect(GUARDRAIL_RANGES.floorPct.max).toBeLessThan(GUARDRAIL_RANGES.ceilingPct.min);
+  });
+
+  it("clamps saved values into that band", () => {
+    expect(clampFloorPct(0)).toBe(1);
+    expect(clampFloorPct(50)).toBe(20);
+    expect(clampCeilingPct(10, 5)).toBe(25);
+    expect(clampCeilingPct(90, 5)).toBe(75);
+    expect(clampAdaptationAlpha(0)).toBe(0.1);
+    expect(clampAdaptationAlpha(1)).toBe(0.7);
+    expect(clampAdaptationAlpha(0.35)).toBe(0.35);
+    expect(sliderToAdaptationAlpha(35)).toBe(0.35);
+    expect(adaptationAlphaToSlider(0.35)).toBe(35);
+  });
+
+  it("labels the sliders in outcomes, not Greek letters", () => {
+    expect(floorSliderTitle()).toMatch(/known topics/i);
+    expect(ceilingSliderTitle()).toMatch(/weak topics/i);
+    expect(adaptationSliderTitle()).toMatch(/how fast the mix changes/i);
+    expect(floorValueLabel(5)).toBe("at least 5%");
+    expect(ceilingValueLabel(40)).toBe("at most 40%");
+    expect(adaptationValueLabel(0.35)).toBe("Medium · 35");
+    expect(floorLowLabel()).toMatch(/rarely review/i);
+    expect(floorHighLabel()).toMatch(/keep reviewing/i);
+    expect(ceilingLowLabel()).toMatch(/spread/i);
+    expect(ceilingHighLabel()).toMatch(/miss/i);
+    expect(adaptationLowLabel()).toBe("Slow");
+    expect(adaptationHighLabel()).toBe("Fast");
+    expect(guardrailsRangeBlurb()).toMatch(/not 0–100%/i);
+  });
+
+  it("wires endpoint labels, the range blurb, and drops α from Config", () => {
+    const src = fs.readFileSync(PANEL, "utf8");
+    const dash = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx"),
+      "utf8"
+    );
+    expect(src).toContain("floorSliderTitle()");
+    expect(src).toContain("ceilingSliderTitle()");
+    expect(src).toContain("adaptationSliderTitle()");
+    expect(src).toContain('data-config-guardrail-ends="floor"');
+    expect(src).toContain('data-config-guardrail-ends="ceiling"');
+    expect(src).toContain('data-config-guardrail-ends="adaptation"');
+    expect(src).toContain("data-config-guardrail-range-blurb");
+    expect(src).not.toContain("Adaptation Rate");
+    expect(src).not.toContain("(α)");
+    expect(dash).not.toContain("α=");
+    expect(dash).toContain("adaptationValueLabel");
   });
 });
 

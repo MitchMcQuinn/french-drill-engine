@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AnalyticsProgressCharts } from "@/components/AnalyticsProgressCharts";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { adaptationValueLabel } from "@/lib/config-ux";
 import type { AnalyticsProgress, CoachSummary } from "@/lib/analytics-insights";
 
 interface WeightPoint {
@@ -207,15 +208,15 @@ export function BottleneckDashboard() {
           <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-zinc-400">
             <span className="inline-flex items-center gap-1">
               Guardrails
-              <InfoTooltip text="Floor–Ceiling probability bounds plus the exponential adaptation rate (α)." />
+              <InfoTooltip text="Each topic stays between a minimum review share and a maximum focus share. Speed is how fast that mix moves after each answer." />
             </span>
             <Flame className="h-4 w-4 text-zinc-500" />
           </div>
           <div className="text-2xl font-semibold font-mono text-white mt-2">
             {data.config.dynamic_floor_pct}%–{data.config.dynamic_ceiling_pct}%
           </div>
-          <div className="text-xs text-zinc-500 mt-1 font-mono">
-            α={data.config.decay_alpha}
+          <div className="text-xs text-zinc-500 mt-1">
+            Mix speed: {adaptationValueLabel(data.config.decay_alpha)}
           </div>
         </div>
       </div>
