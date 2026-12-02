@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import {
   accessRequests,
@@ -35,6 +35,7 @@ import {
   clampCeilingPct,
   clampFloorPct,
 } from "@/lib/config-ux";
+import { familyForCategory } from "@/lib/analytics-timeline";
 import { practiceErrorLabel } from "@/lib/error-labels";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
@@ -638,8 +639,7 @@ export function getAnalyticsSummary(viewerId: string) {
         .select()
         .from(nodeWeightHistory)
         .where(eq(nodeWeightHistory.viewerId, viewerId))
-        .orderBy(desc(nodeWeightHistory.id))
-        .limit(200)
+        .orderBy(asc(nodeWeightHistory.id))
         .all()
     : [];
 
@@ -649,7 +649,7 @@ export function getAnalyticsSummary(viewerId: string) {
 
   // Group history per node (oldest -> newest)
   const historyByNode: Record<string, Array<{ dynamic_weight: number; error_rate: number; event_type: string; created_at: string }>> = {};
-  for (const h of [...history].reverse()) {
+  for (const h of history) {
     if (!historyByNode[h.nodeId]) historyByNode[h.nodeId] = [];
     historyByNode[h.nodeId].push({
       dynamic_weight: h.dynamicWeight,
@@ -748,6 +748,21 @@ export function getAnalyticsSummary(viewerId: string) {
     progress,
     ai_summary,
     ai_summary_source: "heuristic" as const,
+    timeline: {
+      nodes: allNodes.map((n) => ({
+        node_id: n.node_id,
+        category: n.category,
+        lemma: n.lemma,
+        family: familyForCategory(n.category),
+        current_weight: Number(n.config.dynamic_weight.toFixed(1)),
+      })),
+      events: history.map((h) => ({
+        id: h.id,
+        node_id: h.nodeId,
+        created_at: h.createdAt,
+        dynamic_weight: Number(h.dynamicWeight.toFixed(1)),
+      })),
+    },
   };
 }
 

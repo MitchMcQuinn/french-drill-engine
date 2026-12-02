@@ -129,9 +129,9 @@ describe("Guardrails use Low, Medium, and High instead of percentages", () => {
     expect(src).not.toContain("(α)");
     expect(dash).not.toContain("α=");
     expect(dash).not.toContain("dynamic_floor_pct}%");
-    expect(dash).toContain("floorValueLabel");
-    expect(dash).toContain("ceilingValueLabel");
-    expect(dash).toContain("adaptationValueLabel");
+    expect(dash).not.toContain("floorValueLabel");
+    expect(dash).not.toContain("ceilingValueLabel");
+    expect(dash).not.toContain("adaptationValueLabel");
   });
 });
 

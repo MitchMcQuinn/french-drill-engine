@@ -3,24 +3,36 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 
 const DASH = path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx");
-const CHARTS = path.resolve(process.cwd(), "src/components/AnalyticsProgressCharts.tsx");
+const CHART = path.resolve(process.cwd(), "src/components/DynamicWeightTimeline.tsx");
+const TIMELINE = path.resolve(process.cwd(), "src/lib/analytics-timeline.ts");
 
 describe("Analytics dashboard wiring", () => {
-  it("puts the AI snapshot at the top and renders time graphs", () => {
+  it("is a filterable dynamic-weight timeline", () => {
     const dash = fs.readFileSync(DASH, "utf8");
-    expect(dash.indexOf("AI snapshot")).toBeGreaterThan(0);
-    expect(dash.indexOf("AI snapshot")).toBeLessThan(dash.indexOf("KPI Strip"));
-    expect(dash).toContain("AnalyticsProgressCharts");
-    expect(dash).toContain('aria-label="AI snapshot of current practice"');
-    expect(dash).toContain("/api/analytics/coach");
-  });
-
-  it("charts accuracy, daily volume, daily accuracy, and priority pressure", () => {
-    const src = fs.readFileSync(CHARTS, "utf8");
-    expect(src).toContain("Accuracy over attempts");
-    expect(src).toContain("Drills per day");
-    expect(src).toContain("Daily accuracy");
-    expect(src).toContain("Priority pressure");
-    expect(src).toContain("Progress over time");
+    const chart = fs.readFileSync(CHART, "utf8");
+    expect(dash).toContain("DynamicWeightTimeline");
+    expect(dash).toContain("/api/analytics");
+    expect(dash).not.toContain("/api/analytics/coach");
+    expect(dash).not.toContain("AI snapshot");
+    expect(dash).not.toContain("KPI Strip");
+    expect(dash).not.toContain("AnalyticsProgressCharts");
+    expect(chart).toContain('data-analytics-range={option.id}');
+    expect(chart).toContain('data-analytics-family={option.id}');
+    expect(chart).toContain('data-analytics-category');
+    expect(chart).toContain("data-analytics-chart");
+    expect(chart).toContain("data-analytics-scrubber");
+    expect(chart).toContain("data-analytics-playhead");
+    expect(chart).toContain("ANALYTICS_TIME_RANGES");
+    expect(chart).toContain("ANALYTICS_FAMILIES");
+    expect(chart).toContain("categoriesForFamily");
+    const timeline = fs.readFileSync(TIMELINE, "utf8");
+    expect(timeline).toContain('id: "today", label: "Today"');
+    expect(timeline).toContain('id: "week", label: "This week"');
+    expect(timeline).toContain('id: "month", label: "This month"');
+    expect(timeline).toContain('id: "all", label: "All time"');
+    expect(timeline).toContain('id: "grammar", label: "Grammar"');
+    expect(timeline).toContain('id: "lexicon", label: "Lexicon"');
+    expect(chart).not.toContain("Accuracy over attempts");
+    expect(chart).not.toContain("Drills per day");
   });
 });
