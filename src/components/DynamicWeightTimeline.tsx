@@ -14,6 +14,7 @@ import {
   seriesValueAt,
   timeRangeBounds,
   uniqueTimeTicks,
+  weightAxisTickColor,
   type AnalyticsFamily,
   type AnalyticsTimeRange,
   type AnalyticsTimeline,
@@ -114,9 +115,10 @@ function Chart({
               x={pad.left - 8}
               y={y + 3}
               textAnchor="end"
-              className="fill-zinc-500"
+              fill={weightAxisTickColor(tick)}
               fontSize="10"
               fontFamily="ui-monospace, monospace"
+              fontWeight="600"
             >
               {tick}
             </text>

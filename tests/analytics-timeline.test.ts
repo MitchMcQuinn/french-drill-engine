@@ -7,6 +7,7 @@ import {
   seriesValueAt,
   timeRangeBounds,
   uniqueTimeTicks,
+  weightAxisTickColor,
   type AnalyticsTimeline,
   type TimelineEvent,
   type TimelineNode,
@@ -173,6 +174,12 @@ describe("clipSeriesToWindow and playhead", () => {
     expect(formatTimelineTick(new Date("2026-12-02T15:00:00.000Z").getTime(), "today")).toMatch(
       /\d/
     );
+  });
+
+  it("colors y-axis ticks toward the preferred direction", () => {
+    expect(weightAxisTickColor(0)).toBe("#34d399");
+    expect(weightAxisTickColor(50)).toBe("#fbbf24");
+    expect(weightAxisTickColor(100)).toBe("#f87171");
   });
 
   it("drops duplicate x-axis labels", () => {

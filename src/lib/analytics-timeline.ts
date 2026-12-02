@@ -77,6 +77,19 @@ export function categoriesForFamily(
   return family === "grammar" ? GRAMMAR_CATEGORY_OPTIONS : LEXICON_CATEGORY_OPTIONS;
 }
 
+/** Lower adaptive priority is the preferred direction: 0 green, 50 yellow, 100 red. */
+export const WEIGHT_AXIS_TICK_COLORS = {
+  low: "#34d399",
+  mid: "#fbbf24",
+  high: "#f87171",
+} as const;
+
+export function weightAxisTickColor(tick: number): string {
+  if (tick <= 0) return WEIGHT_AXIS_TICK_COLORS.low;
+  if (tick >= 100) return WEIGHT_AXIS_TICK_COLORS.high;
+  return WEIGHT_AXIS_TICK_COLORS.mid;
+}
+
 export function categoryLabel(category: NodeCategory): string {
   const match = [...GRAMMAR_CATEGORY_OPTIONS, ...LEXICON_CATEGORY_OPTIONS].find(
     (option) => option.key === category
