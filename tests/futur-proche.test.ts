@@ -76,7 +76,7 @@ describe("Futur proche UI surfaces", () => {
       "utf8"
     );
     const config = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/ConfigPanel.tsx"),
+      path.resolve(process.cwd(), "src/lib/config-ux.ts"),
       "utf8"
     );
     expect(workspace).toContain("practiceInputInstruction");

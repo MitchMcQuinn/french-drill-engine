@@ -13,7 +13,14 @@ import {
 } from "lucide-react";
 import { AnalyticsProgressCharts } from "@/components/AnalyticsProgressCharts";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { adaptationValueLabel } from "@/lib/config-ux";
+import {
+  adaptationSliderTitle,
+  adaptationValueLabel,
+  ceilingSliderTitle,
+  ceilingValueLabel,
+  floorSliderTitle,
+  floorValueLabel,
+} from "@/lib/config-ux";
 import type { AnalyticsProgress, CoachSummary } from "@/lib/analytics-insights";
 
 interface WeightPoint {
@@ -212,11 +219,16 @@ export function BottleneckDashboard() {
             </span>
             <Flame className="h-4 w-4 text-zinc-500" />
           </div>
-          <div className="text-2xl font-semibold font-mono text-white mt-2">
-            {data.config.dynamic_floor_pct}%–{data.config.dynamic_ceiling_pct}%
-          </div>
-          <div className="text-xs text-zinc-500 mt-1">
-            Mix speed: {adaptationValueLabel(data.config.decay_alpha)}
+          <div className="text-sm text-white mt-2 space-y-1">
+            <div>
+              {floorSliderTitle()}: {floorValueLabel(data.config.dynamic_floor_pct)}
+            </div>
+            <div>
+              {ceilingSliderTitle()}: {ceilingValueLabel(data.config.dynamic_ceiling_pct)}
+            </div>
+            <div>
+              {adaptationSliderTitle()}: {adaptationValueLabel(data.config.decay_alpha)}
+            </div>
           </div>
         </div>
       </div>

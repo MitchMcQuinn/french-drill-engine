@@ -98,7 +98,7 @@ export function executeSixStageRoll(
 
   if (feasibleClauses.length === 0) {
     throw new Error(
-      "No feasible clause forms exist given the currently enabled tenses, frames, verbs, nouns, and subjects. Enable more nodes in Config."
+      "No feasible clause forms exist given the currently enabled tenses, frames, verbs, nouns, and subjects. Enable more nodes in Grammar."
     );
   }
 

@@ -54,7 +54,7 @@ describe("Encore branding and hamburger nav", () => {
     expect(nav).not.toContain("Demo");
   });
 
-  it("puts Config, Lexicon, and Analytics behind a left hamburger", () => {
+  it("puts Grammar, Guardrails, Lexicon, and Analytics behind a left hamburger", () => {
     const src = fs.readFileSync(NAV, "utf8");
     const toggleAt = src.indexOf("data-app-menu-toggle");
     const wordmarkAt = src.indexOf("data-app-wordmark");
@@ -63,9 +63,13 @@ describe("Encore branding and hamburger nav", () => {
     expect(src).toContain("data-app-menu");
     expect(src).toContain("Open menu");
     expect(src).toContain('href: "/config"');
+    expect(src).toContain('label: "Grammar"');
+    expect(src).toContain('href: "/guardrails"');
+    expect(src).toContain('label: "Guardrails"');
     expect(src).toContain('href: "/lexicon"');
     expect(src).toContain('href: "/dashboard"');
     expect(src).toContain('href: "/"');
+    expect(src).not.toContain('label: "Config"');
     expect(src).toContain("left-4 sm:left-6");
     expect(src).not.toContain("right-4 sm:right-6");
     expect(src).not.toContain("grid-cols-4");

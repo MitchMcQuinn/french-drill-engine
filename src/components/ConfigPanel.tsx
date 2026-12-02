@@ -2,64 +2,17 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RotateCcw, Save } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import {
-  adaptationAlphaToSlider,
-  adaptationHighLabel,
-  adaptationLowLabel,
-  adaptationRateIncreaseHint,
-  adaptationSliderTitle,
-  adaptationValueLabel,
-  ceilingCapIncreaseHint,
-  ceilingHighLabel,
-  ceilingLowLabel,
-  ceilingSliderTitle,
-  ceilingValueLabel,
-  clampCeilingPct,
-  clampFloorPct,
+  configGuardrailsHandoff,
   configLexiconHandoff,
   configPageBlurb,
-  floorBaselineIncreaseHint,
-  floorHighLabel,
-  floorLowLabel,
-  floorSliderTitle,
-  floorValueLabel,
-  GUARDRAIL_RANGES,
-  guardrailsRangeBlurb,
-  sliderToAdaptationAlpha,
+  GRAMMAR_CATEGORY_OPTIONS,
   sortConfigSubjectNodes,
 } from "@/lib/config-ux";
-
-const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }> = [
-  {
-    key: "clause_form",
-    label: "Clause Forms",
-    tip: "Controls sentence structures such as declarative, negative, interrogative, imperative, passive, and relative clauses.",
-  },
-  {
-    key: "tense_mood",
-    label: "Tenses & Moods",
-    tip: "Selects which French tenses and moods can be practiced (compound tenses like passé composé, periphrastic futur proche, or simple tenses like présent de l'indicatif and imparfait).",
-  },
-  {
-    key: "syntactic_frame",
-    label: "Syntactic Frames",
-    tip: "Grammatical patterns: core être/avoir conjugation (no pronoun rewrite), labile verbs switching between être and avoir, or reflexive verbs paired with prepositions.",
-  },
-  {
-    key: "subject",
-    label: "Subjects",
-    tip: "Named people and subject pronouns (je, tu, il, elle, on, nous, vous, ils, elles). Turn items on or off to choose who appears in drills.",
-  },
-  {
-    key: "mechanic",
-    label: "Grammar Mechanics",
-    tip: "High-friction rules tracked individually when grading mistakes.",
-  },
-];
 
 export function ConfigPanel() {
   const [config, setConfig] = useState<EngineConfigRecord | null>(null);
@@ -148,7 +101,7 @@ export function ConfigPanel() {
     return activeCat === "subject" ? sortConfigSubjectNodes(filtered) : filtered;
   }, [nodes, activeCat]);
 
-  const activeCategoryMeta = CONFIG_CATEGORIES.find((c) => c.key === activeCat);
+  const activeCategoryMeta = GRAMMAR_CATEGORY_OPTIONS.find((c) => c.key === activeCat);
 
   const probabilityMap = useMemo(() => {
     if (!config) return new Map<string, number>();
@@ -166,7 +119,7 @@ export function ConfigPanel() {
     return (
       <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
         <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading configuration...</span>
+        <span>Loading grammar...</span>
       </div>
     );
   }
@@ -175,9 +128,7 @@ export function ConfigPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-            Configuration &amp; Weights
-          </h1>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Grammar</h1>
           <p className="text-sm text-zinc-400 mt-0.5">
             {configPageBlurb()} {configLexiconHandoff()}{" "}
             <Link
@@ -186,6 +137,14 @@ export function ConfigPanel() {
               className="text-zinc-200 underline underline-offset-2 hover:text-white"
             >
               Open Lexicon
+            </Link>{" "}
+            {configGuardrailsHandoff()}{" "}
+            <Link
+              href="/guardrails"
+              data-config-guardrails-handoff
+              className="text-zinc-200 underline underline-offset-2 hover:text-white"
+            >
+              Open Guardrails
             </Link>
           </p>
         </div>
@@ -208,196 +167,37 @@ export function ConfigPanel() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
-              <span>Adaptive Guardrails</span>
-              <InfoTooltip text="How much of each session goes to known vs weak topics, and how quickly that mix moves after each answer." />
-            </h2>
-            <button
-              type="button"
-              disabled={savingConfig}
-              onClick={() =>
-                patchConfig(
-                  {
-                    dynamic_floor_pct: config.dynamic_floor_pct,
-                    dynamic_ceiling_pct: config.dynamic_ceiling_pct,
-                    decay_alpha: config.decay_alpha,
-                  },
-                  "Guardrails saved"
-                )
-              }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white text-black text-xs font-semibold hover:bg-zinc-200 cursor-pointer"
-            >
-              <Save className="h-3 w-3" />
-              Save
-            </button>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3 text-xs">
-            <div>
-              <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
-                <span className="inline-flex items-center gap-1">
-                  {floorSliderTitle()}
-                  <InfoTooltip text="Minimum share of practice every enabled topic keeps, so things you already know still come back." />
-                </span>
-                <span className="font-mono text-white">
-                  {floorValueLabel(config.dynamic_floor_pct)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={GUARDRAIL_RANGES.floorPct.min}
-                max={GUARDRAIL_RANGES.floorPct.max}
-                step={GUARDRAIL_RANGES.floorPct.step}
-                value={clampFloorPct(config.dynamic_floor_pct)}
-                onChange={(e) => {
-                  const floor = clampFloorPct(Number(e.target.value));
-                  setConfig({
-                    ...config,
-                    dynamic_floor_pct: floor,
-                    dynamic_ceiling_pct: clampCeilingPct(config.dynamic_ceiling_pct, floor),
-                  });
-                }}
-                className="w-full"
-              />
-              <div
-                data-config-guardrail-ends="floor"
-                className="mt-1 flex justify-between gap-2 text-[10px] text-zinc-500"
-              >
-                <span>
-                  {floorLowLabel()} · {GUARDRAIL_RANGES.floorPct.min}%
-                </span>
-                <span className="text-right">
-                  {floorHighLabel()} · {GUARDRAIL_RANGES.floorPct.max}%
-                </span>
-              </div>
-              <p
-                data-config-guardrail-hint="floor"
-                className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
-              >
-                {floorBaselineIncreaseHint()}
-              </p>
-            </div>
-
-            <div>
-              <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
-                <span className="inline-flex items-center gap-1">
-                  {ceilingSliderTitle()}
-                  <InfoTooltip text="Maximum share of practice any one weak topic can take, so a miss does not take over the session." />
-                </span>
-                <span className="font-mono text-white">
-                  {ceilingValueLabel(config.dynamic_ceiling_pct)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={GUARDRAIL_RANGES.ceilingPct.min}
-                max={GUARDRAIL_RANGES.ceilingPct.max}
-                step={GUARDRAIL_RANGES.ceilingPct.step}
-                value={clampCeilingPct(config.dynamic_ceiling_pct, config.dynamic_floor_pct)}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    dynamic_ceiling_pct: clampCeilingPct(
-                      Number(e.target.value),
-                      config.dynamic_floor_pct
-                    ),
-                  })
-                }
-                className="w-full"
-              />
-              <div
-                data-config-guardrail-ends="ceiling"
-                className="mt-1 flex justify-between gap-2 text-[10px] text-zinc-500"
-              >
-                <span>
-                  {ceilingLowLabel()} · {GUARDRAIL_RANGES.ceilingPct.min}%
-                </span>
-                <span className="text-right">
-                  {ceilingHighLabel()} · {GUARDRAIL_RANGES.ceilingPct.max}%
-                </span>
-              </div>
-              <p
-                data-config-guardrail-hint="ceiling"
-                className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
-              >
-                {ceilingCapIncreaseHint()}
-              </p>
-            </div>
-
-            <div>
-              <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
-                <span className="inline-flex items-center gap-1">
-                  {adaptationSliderTitle()}
-                  <InfoTooltip text="How quickly the mix of exercises shifts after a right or wrong answer. Slow holds the mix; fast reacts right away." />
-                </span>
-                <span className="font-mono text-white">
-                  {adaptationValueLabel(config.decay_alpha)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={GUARDRAIL_RANGES.adaptationPct.min}
-                max={GUARDRAIL_RANGES.adaptationPct.max}
-                step={GUARDRAIL_RANGES.adaptationPct.step}
-                value={adaptationAlphaToSlider(config.decay_alpha)}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    decay_alpha: sliderToAdaptationAlpha(Number(e.target.value)),
-                  })
-                }
-                className="w-full"
-              />
-              <div
-                data-config-guardrail-ends="adaptation"
-                className="mt-1 flex justify-between gap-2 text-[10px] text-zinc-500"
-              >
-                <span>
-                  {adaptationLowLabel()} · {GUARDRAIL_RANGES.adaptationPct.min}
-                </span>
-                <span className="text-right">
-                  {adaptationHighLabel()} · {GUARDRAIL_RANGES.adaptationPct.max}
-                </span>
-              </div>
-              <p
-                data-config-guardrail-hint="adaptation"
-                className="mt-1.5 text-[11px] leading-relaxed text-zinc-500"
-              >
-                {adaptationRateIncreaseHint()}
-              </p>
-            </div>
-          </div>
-          <p data-config-guardrail-range-blurb className="text-[11px] leading-relaxed text-zinc-500">
-            {guardrailsRangeBlurb()}
-          </p>
-      </div>
-
-      {/* Category Tabs + Per-Node Weight Editor */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
-        <div className="border-b border-zinc-800 px-4 py-3 flex items-center gap-1.5 overflow-x-auto bg-black">
-          {CONFIG_CATEGORIES.map((cat) => (
-            <button
-              key={cat.key}
-              type="button"
-              onClick={() => setActiveCat(cat.key)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                activeCat === cat.key
-                  ? "bg-white text-black"
-                  : "text-zinc-400 hover:text-white hover:bg-zinc-900"
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
+        <div className="grid sm:grid-cols-2 gap-px bg-zinc-800 border-b border-zinc-800">
+          {GRAMMAR_CATEGORY_OPTIONS.map((cat) => {
+            const active = activeCat === cat.key;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                data-grammar-category={cat.key}
+                onClick={() => setActiveCat(cat.key)}
+                className={`text-left px-4 py-3.5 transition-colors cursor-pointer ${
+                  active ? "bg-white text-black" : "bg-black text-zinc-300 hover:text-white hover:bg-zinc-900"
+                }`}
+              >
+                <span className="block text-sm font-medium">{cat.label}</span>
+                <span
+                  data-grammar-category-purpose={cat.key}
+                  className={`block text-xs mt-1 leading-relaxed ${
+                    active ? "text-zinc-600" : "text-zinc-500"
+                  }`}
+                >
+                  {cat.purpose}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Column explainer bar */}
         <div className="px-5 py-2.5 border-b border-zinc-900 bg-zinc-950 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
           <div className="inline-flex items-center gap-1.5">
             <span className="text-zinc-300">{activeCategoryMeta?.label}</span>
-            {activeCategoryMeta && <InfoTooltip text={activeCategoryMeta.tip} />}
           </div>
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1">

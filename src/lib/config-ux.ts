@@ -26,14 +26,46 @@ export function sortConfigSubjectNodes(nodes: NodeRecord[]): NodeRecord[] {
   });
 }
 
-/** Grammar systems whose rotation is edited on Config. */
-export const CONFIG_NODE_CATEGORIES: readonly NodeCategory[] = [
-  "clause_form",
-  "tense_mood",
-  "syntactic_frame",
-  "subject",
-  "mechanic",
+/** Grammar systems whose rotation is edited on Grammar. */
+export const GRAMMAR_CATEGORY_OPTIONS: ReadonlyArray<{
+  key: NodeCategory;
+  label: string;
+  purpose: string;
+}> = [
+  {
+    key: "clause_form",
+    label: "Clause Forms",
+    purpose:
+      "Choose which sentence shapes Practice can use — statements, questions, negatives, commands, and relatives.",
+  },
+  {
+    key: "tense_mood",
+    label: "Tenses & Moods",
+    purpose:
+      "Choose which French tenses and moods can appear, from présent de l'indicatif and imparfait to futur proche and passé composé.",
+  },
+  {
+    key: "syntactic_frame",
+    label: "Syntactic Frames",
+    purpose:
+      "Choose the sentence patterns drills follow, from core être/avoir conjugation to clitic and reflexive rewrites.",
+  },
+  {
+    key: "subject",
+    label: "Subjects",
+    purpose:
+      "Choose who appears as the subject — je, tu, il, elle, on, named people, and the rest.",
+  },
+  {
+    key: "mechanic",
+    label: "Grammar Mechanics",
+    purpose: "Choose which high-friction rules the grader tracks when you miss something.",
+  },
 ];
+
+export const CONFIG_NODE_CATEGORIES: readonly NodeCategory[] = GRAMMAR_CATEGORY_OPTIONS.map(
+  (option) => option.key
+);
 
 /** Vocabulary whose inventory is edited on Lexicon. */
 export const LEXICON_NODE_CATEGORIES: readonly NodeCategory[] = [
@@ -47,15 +79,27 @@ export const LEXICON_NODE_CATEGORIES: readonly NodeCategory[] = [
 ];
 
 export function configPageBlurb(): string {
-  return "The full grammar graph is in rotation. Practice adapts to what you miss. Turn clause forms, tenses, frames, subjects, and mechanics on or off below.";
+  return "Turn clause forms, tenses, frames, subjects, and mechanics on or off. Practice only uses what you enable here.";
 }
 
 export function configLexiconHandoff(): string {
   return "Verbs, determiners, and other words live on the Lexicon page.";
 }
 
+export function configGuardrailsHandoff(): string {
+  return "How the mix of known vs weak topics adapts is on Guardrails.";
+}
+
 export function lexiconPageBlurb(): string {
-  return "Add custom words and turn vocabulary on or off. Clause forms and tenses are on Config.";
+  return "Add custom words and turn vocabulary on or off. Clause forms and tenses are on Grammar.";
+}
+
+export function guardrailsPageBlurb(): string {
+  return "Set each control to Low, Medium, or High. That decides how much of each session reviews what you already know versus what you miss, and how fast that mix moves after each answer.";
+}
+
+export function guardrailsGrammarHandoff(): string {
+  return "Turn grammar topics on or off on Grammar.";
 }
 
 /** Usable band for each guardrail — not 0–100, so the mix stays mixed. */
@@ -101,42 +145,73 @@ export function sliderToAdaptationAlpha(slider: number): number {
   return clampAdaptationAlpha(slider / 100);
 }
 
+export const GUARDRAIL_LEVELS = ["low", "medium", "high"] as const;
+export type GuardrailLevel = (typeof GUARDRAIL_LEVELS)[number];
+
+/** Canonical stored values for the three user-facing levels. */
+export const GUARDRAIL_LEVEL_VALUES = {
+  floorPct: { low: 1, medium: 5, high: 20 },
+  ceilingPct: { low: 25, medium: 40, high: 75 },
+  adaptationPct: { low: 10, medium: 35, high: 70 },
+} as const;
+
+export function nearestGuardrailLevel(
+  value: number,
+  key: keyof typeof GUARDRAIL_LEVEL_VALUES
+): GuardrailLevel {
+  const levels = GUARDRAIL_LEVEL_VALUES[key];
+  let best: GuardrailLevel = "medium";
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const level of GUARDRAIL_LEVELS) {
+    const dist = Math.abs(levels[level] - value);
+    if (dist < bestDist) {
+      best = level;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+export function floorLevelFromPct(pct: number): GuardrailLevel {
+  return nearestGuardrailLevel(clampFloorPct(pct), "floorPct");
+}
+
+export function ceilingLevelFromPct(pct: number): GuardrailLevel {
+  return nearestGuardrailLevel(clampCeilingPct(pct), "ceilingPct");
+}
+
+export function adaptationLevelFromAlpha(alpha: number): GuardrailLevel {
+  return nearestGuardrailLevel(adaptationAlphaToSlider(alpha), "adaptationPct");
+}
+
+export function pctFromFloorLevel(level: GuardrailLevel): number {
+  return GUARDRAIL_LEVEL_VALUES.floorPct[level];
+}
+
+export function pctFromCeilingLevel(level: GuardrailLevel): number {
+  return GUARDRAIL_LEVEL_VALUES.ceilingPct[level];
+}
+
+export function alphaFromAdaptationLevel(level: GuardrailLevel): number {
+  return GUARDRAIL_LEVEL_VALUES.adaptationPct[level] / 100;
+}
+
+export function guardrailLevelLabel(level: GuardrailLevel): string {
+  if (level === "low") return "Low";
+  if (level === "medium") return "Medium";
+  return "High";
+}
+
 export function floorValueLabel(pct: number): string {
-  return `at least ${clampFloorPct(pct)}%`;
+  return guardrailLevelLabel(floorLevelFromPct(pct));
 }
 
 export function ceilingValueLabel(pct: number): string {
-  return `at most ${clampCeilingPct(pct)}%`;
+  return guardrailLevelLabel(ceilingLevelFromPct(pct));
 }
 
 export function adaptationValueLabel(alpha: number): string {
-  const pct = adaptationAlphaToSlider(alpha);
-  const speed = pct <= 25 ? "Slow" : pct <= 45 ? "Medium" : "Fast";
-  return `${speed} · ${pct}`;
-}
-
-export function floorLowLabel(): string {
-  return "Rarely review known";
-}
-
-export function floorHighLabel(): string {
-  return "Keep reviewing known";
-}
-
-export function ceilingLowLabel(): string {
-  return "Spread practice around";
-}
-
-export function ceilingHighLabel(): string {
-  return "Focus on what you miss";
-}
-
-export function adaptationLowLabel(): string {
-  return "Slow";
-}
-
-export function adaptationHighLabel(): string {
-  return "Fast";
+  return guardrailLevelLabel(adaptationLevelFromAlpha(alpha));
 }
 
 export function floorSliderTitle(): string {
@@ -152,19 +227,19 @@ export function adaptationSliderTitle(): string {
 }
 
 export function guardrailsRangeBlurb(): string {
-  return "These stay in a usable band, not 0–100%: known topics never drop to 0%, one weak topic never takes the whole session, and the mix does not lurch after a single answer.";
+  return "Known topics never drop out completely, one weak topic never takes the whole session, and the mix does not lurch after a single answer.";
 }
 
-/** Layman captions under Adaptive Guardrail sliders on Config. */
+/** Layman captions under Adaptive Guardrail level pickers. */
 
 export function floorBaselineIncreaseHint(): string {
-  return "Increase this value if you want to keep seeing topics you already know, so they do not drop out of practice.";
+  return "Choose High if you want to keep seeing topics you already know, so they do not drop out of practice.";
 }
 
 export function ceilingCapIncreaseHint(): string {
-  return "Increase this value if you want to spend more of each session on the topics you keep missing.";
+  return "Choose High if you want to spend more of each session on the topics you keep missing.";
 }
 
 export function adaptationRateIncreaseHint(): string {
-  return "Increase this value if you want to have the mix of exercises shift faster after each right or wrong answer.";
+  return "Choose High if you want the mix of exercises to shift faster after each right or wrong answer.";
 }

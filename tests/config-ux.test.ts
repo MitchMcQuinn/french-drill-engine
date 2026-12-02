@@ -4,64 +4,82 @@ import { describe, expect, it } from "vitest";
 import { NODE_CATEGORIES } from "@/lib/types";
 import {
   adaptationAlphaToSlider,
-  adaptationHighLabel,
-  adaptationLowLabel,
+  adaptationLevelFromAlpha,
   adaptationRateIncreaseHint,
   adaptationSliderTitle,
   adaptationValueLabel,
+  alphaFromAdaptationLevel,
   ceilingCapIncreaseHint,
-  ceilingHighLabel,
-  ceilingLowLabel,
+  ceilingLevelFromPct,
   ceilingSliderTitle,
   ceilingValueLabel,
   clampAdaptationAlpha,
   clampCeilingPct,
   clampFloorPct,
   CONFIG_NODE_CATEGORIES,
+  configGuardrailsHandoff,
   configLexiconHandoff,
   configPageBlurb,
   floorBaselineIncreaseHint,
-  floorHighLabel,
-  floorLowLabel,
+  floorLevelFromPct,
   floorSliderTitle,
   floorValueLabel,
+  GRAMMAR_CATEGORY_OPTIONS,
+  GUARDRAIL_LEVEL_VALUES,
+  GUARDRAIL_LEVELS,
   GUARDRAIL_RANGES,
+  guardrailsGrammarHandoff,
+  guardrailsPageBlurb,
   guardrailsRangeBlurb,
   LEXICON_NODE_CATEGORIES,
   lexiconPageBlurb,
+  pctFromCeilingLevel,
+  pctFromFloorLevel,
   sliderToAdaptationAlpha,
 } from "@/lib/config-ux";
 
 const PANEL = path.resolve(process.cwd(), "src/components/ConfigPanel.tsx");
+const GUARDRAILS = path.resolve(process.cwd(), "src/components/GuardrailsPanel.tsx");
+const NAV = path.resolve(process.cwd(), "src/components/NavShell.tsx");
 const CONFIG_ROUTE = path.resolve(process.cwd(), "src/app/api/config/route.ts");
 
 describe("Adaptive guardrail increase hints", () => {
-  it("explains each slider in layman's increase-this-value terms", () => {
-    expect(floorBaselineIncreaseHint()).toMatch(/^Increase this value if you want to /);
-    expect(ceilingCapIncreaseHint()).toMatch(/^Increase this value if you want to /);
-    expect(adaptationRateIncreaseHint()).toMatch(/^Increase this value if you want to /);
+  it("explains each control as Low, Medium, or High", () => {
+    expect(floorBaselineIncreaseHint()).toMatch(/^Choose High if you want /);
+    expect(ceilingCapIncreaseHint()).toMatch(/^Choose High if you want /);
+    expect(adaptationRateIncreaseHint()).toMatch(/^Choose High if you want /);
     expect(floorBaselineIncreaseHint()).toMatch(/already know|drop out/i);
     expect(ceilingCapIncreaseHint()).toMatch(/keep missing/i);
     expect(adaptationRateIncreaseHint()).toMatch(/faster|shift/i);
   });
 
-  it("wires the three hints under the Adaptive Guardrails sliders", () => {
-    const src = fs.readFileSync(PANEL, "utf8");
+  it("wires the three hints under the Adaptive Guardrails controls", () => {
+    const src = fs.readFileSync(GUARDRAILS, "utf8");
+    const grammar = fs.readFileSync(PANEL, "utf8");
     expect(src).toContain("floorBaselineIncreaseHint()");
     expect(src).toContain("ceilingCapIncreaseHint()");
     expect(src).toContain("adaptationRateIncreaseHint()");
     expect(src).toContain('data-config-guardrail-hint="floor"');
     expect(src).toContain('data-config-guardrail-hint="ceiling"');
     expect(src).toContain('data-config-guardrail-hint="adaptation"');
+    expect(grammar).not.toContain("Adaptive Guardrails");
+    expect(grammar).not.toContain("floorBaselineIncreaseHint");
   });
 });
 
-describe("Guardrail sliders use a usable band, not 0–100", () => {
-  it("keeps floor, ceiling, and speed in non-overlapping pedagogic ranges", () => {
-    expect(GUARDRAIL_RANGES.floorPct).toEqual({ min: 1, max: 20, step: 1, default: 5 });
-    expect(GUARDRAIL_RANGES.ceilingPct).toEqual({ min: 25, max: 75, step: 5, default: 40 });
-    expect(GUARDRAIL_RANGES.adaptationPct).toEqual({ min: 10, max: 70, step: 5, default: 35 });
+describe("Guardrails use Low, Medium, and High instead of percentages", () => {
+  it("maps each control to three canonical stored values", () => {
+    expect(GUARDRAIL_LEVELS).toEqual(["low", "medium", "high"]);
+    expect(GUARDRAIL_LEVEL_VALUES.floorPct).toEqual({ low: 1, medium: 5, high: 20 });
+    expect(GUARDRAIL_LEVEL_VALUES.ceilingPct).toEqual({ low: 25, medium: 40, high: 75 });
+    expect(GUARDRAIL_LEVEL_VALUES.adaptationPct).toEqual({ low: 10, medium: 35, high: 70 });
     expect(GUARDRAIL_RANGES.floorPct.max).toBeLessThan(GUARDRAIL_RANGES.ceilingPct.min);
+    expect(pctFromFloorLevel("medium")).toBe(5);
+    expect(pctFromCeilingLevel("high")).toBe(75);
+    expect(alphaFromAdaptationLevel("low")).toBe(0.1);
+    expect(floorLevelFromPct(7)).toBe("medium");
+    expect(ceilingLevelFromPct(30)).toBe("low");
+    expect(adaptationLevelFromAlpha(0.6)).toBe("high");
   });
 
   it("clamps saved values into that band", () => {
@@ -76,24 +94,22 @@ describe("Guardrail sliders use a usable band, not 0–100", () => {
     expect(adaptationAlphaToSlider(0.35)).toBe(35);
   });
 
-  it("labels the sliders in outcomes, not Greek letters", () => {
+  it("labels the controls as Low, Medium, or High, not percentages", () => {
     expect(floorSliderTitle()).toMatch(/known topics/i);
     expect(ceilingSliderTitle()).toMatch(/weak topics/i);
     expect(adaptationSliderTitle()).toMatch(/how fast the mix changes/i);
-    expect(floorValueLabel(5)).toBe("at least 5%");
-    expect(ceilingValueLabel(40)).toBe("at most 40%");
-    expect(adaptationValueLabel(0.35)).toBe("Medium · 35");
-    expect(floorLowLabel()).toMatch(/rarely review/i);
-    expect(floorHighLabel()).toMatch(/keep reviewing/i);
-    expect(ceilingLowLabel()).toMatch(/spread/i);
-    expect(ceilingHighLabel()).toMatch(/miss/i);
-    expect(adaptationLowLabel()).toBe("Slow");
-    expect(adaptationHighLabel()).toBe("Fast");
-    expect(guardrailsRangeBlurb()).toMatch(/not 0–100%/i);
+    expect(floorValueLabel(5)).toBe("Medium");
+    expect(ceilingValueLabel(40)).toBe("Medium");
+    expect(adaptationValueLabel(0.35)).toBe("Medium");
+    expect(floorValueLabel(1)).toBe("Low");
+    expect(ceilingValueLabel(75)).toBe("High");
+    expect(adaptationValueLabel(0.7)).toBe("High");
+    expect(guardrailsRangeBlurb()).not.toMatch(/%/);
+    expect(guardrailsPageBlurb()).toMatch(/Low, Medium, or High/);
   });
 
-  it("wires endpoint labels, the range blurb, and drops α from Config", () => {
-    const src = fs.readFileSync(PANEL, "utf8");
+  it("wires Low/Medium/High pickers and hides percentages from Guardrails and Analytics", () => {
+    const src = fs.readFileSync(GUARDRAILS, "utf8");
     const dash = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx"),
       "utf8"
@@ -101,21 +117,30 @@ describe("Guardrail sliders use a usable band, not 0–100", () => {
     expect(src).toContain("floorSliderTitle()");
     expect(src).toContain("ceilingSliderTitle()");
     expect(src).toContain("adaptationSliderTitle()");
-    expect(src).toContain('data-config-guardrail-ends="floor"');
-    expect(src).toContain('data-config-guardrail-ends="ceiling"');
-    expect(src).toContain('data-config-guardrail-ends="adaptation"');
+    expect(src).toContain("data-config-guardrail-levels={name}");
+    expect(src).toContain('name="floor"');
+    expect(src).toContain('name="ceiling"');
+    expect(src).toContain('name="adaptation"');
     expect(src).toContain("data-config-guardrail-range-blurb");
+    expect(src).not.toContain("type=\"range\"");
+    expect(src).not.toContain("%");
     expect(src).not.toContain("Adaptation Rate");
     expect(src).not.toContain("(α)");
     expect(dash).not.toContain("α=");
+    expect(dash).not.toContain("dynamic_floor_pct}%");
+    expect(dash).toContain("floorValueLabel");
+    expect(dash).toContain("ceilingValueLabel");
     expect(dash).toContain("adaptationValueLabel");
   });
 });
 
-describe("Config uses the full grammar graph", () => {
-  it("says the full grammar graph is always in rotation", () => {
-    expect(configPageBlurb()).toMatch(/full grammar graph/i);
-    expect(configPageBlurb()).toMatch(/adapts/i);
+describe("Grammar uses the full grammar graph", () => {
+  it("says Practice only uses what you enable", () => {
+    expect(configPageBlurb()).toMatch(/clause forms, tenses, frames/i);
+    expect(configPageBlurb()).toMatch(/enable/i);
+    expect(configGuardrailsHandoff()).toMatch(/guardrails/i);
+    expect(guardrailsPageBlurb()).toMatch(/already know|miss/i);
+    expect(guardrailsGrammarHandoff()).toMatch(/grammar/i);
   });
 
   it("removes Core Compound, Full Grammar, and Static Mode from Config", () => {
@@ -156,7 +181,7 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(CONFIG_NODE_CATEGORIES).not.toContain("verb");
     expect(CONFIG_NODE_CATEGORIES).not.toContain("determiner");
     expect(configLexiconHandoff()).toMatch(/verbs, determiners/i);
-    expect(lexiconPageBlurb()).toMatch(/clause forms and tenses are on Config/i);
+    expect(lexiconPageBlurb()).toMatch(/clause forms and tenses are on Grammar/i);
   });
 
   it("drops the duplicate tabs from each page", () => {
@@ -173,12 +198,49 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(lexicon).not.toContain('id: "tense_mood"');
     expect(lexicon).toContain("lexiconPageBlurb()");
     expect(lexicon).toContain('href="/config"');
+    expect(lexicon).toContain("Open Grammar");
+    expect(lexicon).not.toContain("Open Config");
     expect(lexicon).not.toContain("Grammar &amp; Lexicon Manager");
+    expect(config).toContain('href="/guardrails"');
+    expect(config).toContain("Open Guardrails");
   });
 
-  it("lists je, elle, and on as Config subjects", () => {
+  it("lists je, elle, and on as Grammar subjects", () => {
     const src = fs.readFileSync(PANEL, "utf8");
+    const subjects = GRAMMAR_CATEGORY_OPTIONS.find((c) => c.key === "subject");
     expect(src).toContain("sortConfigSubjectNodes");
-    expect(src).toMatch(/je, tu, il, elle, on/);
+    expect(subjects?.purpose).toMatch(/je, tu, il, elle, on/);
+  });
+
+  it("shows a one-line purpose for each grammar option", () => {
+    const src = fs.readFileSync(PANEL, "utf8");
+    expect(GRAMMAR_CATEGORY_OPTIONS.map((c) => c.key)).toEqual([
+      "clause_form",
+      "tense_mood",
+      "syntactic_frame",
+      "subject",
+      "mechanic",
+    ]);
+    expect(src).toContain("data-grammar-category={cat.key}");
+    expect(src).toContain("data-grammar-category-purpose={cat.key}");
+    for (const option of GRAMMAR_CATEGORY_OPTIONS) {
+      expect(option.purpose.length).toBeGreaterThan(24);
+      expect(option.purpose).not.toMatch(/\n/);
+    }
+    const tenses = GRAMMAR_CATEGORY_OPTIONS.find((c) => c.key === "tense_mood");
+    expect(tenses?.purpose).toMatch(/présent de l'indicatif/i);
+    expect(tenses?.purpose).toMatch(/futur proche/i);
+  });
+
+  it("puts Guardrails in the hamburger as its own item, and relabels Config to Grammar", () => {
+    const nav = fs.readFileSync(NAV, "utf8");
+    expect(nav).toContain('href: "/config"');
+    expect(nav).toContain('label: "Grammar"');
+    expect(nav).toContain('href: "/guardrails"');
+    expect(nav).toContain('label: "Guardrails"');
+    expect(nav).not.toContain('label: "Config"');
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/app/guardrails/page.tsx"))).toBe(
+      true
+    );
   });
 });

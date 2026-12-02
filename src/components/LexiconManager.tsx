@@ -268,7 +268,7 @@ export function LexiconManager() {
             data-lexicon-config-handoff
             className="text-zinc-200 underline underline-offset-2 hover:text-white"
           >
-            Open Config
+            Open Grammar
           </Link>
         </p>
       </div>

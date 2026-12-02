@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BookOpen,
+  Layers,
   Menu,
   SlidersHorizontal,
   Terminal,
@@ -15,7 +16,8 @@ import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal },
-  { href: "/config", label: "Config", hint: "Grammar mix", icon: SlidersHorizontal },
+  { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers },
+  { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal },
   { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen },
   { href: "/dashboard", label: "Analytics", hint: "Progress", icon: Activity },
 ] as const;
