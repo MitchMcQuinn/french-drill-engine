@@ -146,7 +146,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
 
             <Link href="/" className="flex flex-col justify-center gap-0.5 shrink-0 group">
               <AppWordmark className="text-[1.45rem] sm:text-[1.7rem]" />
-              <span className="text-[11px] text-zinc-500 hidden sm:block leading-none">
+              <span className="text-[11px] text-zinc-500 hidden sm:block leading-none whitespace-nowrap">
                 {APP_TAGLINE}
               </span>
             </Link>

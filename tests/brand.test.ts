@@ -19,7 +19,7 @@ const SILKSCREEN = path.resolve(process.cwd(), "src/fonts/Silkscreen-Bold.ttf");
 describe("Encore branding and hamburger nav", () => {
   it("uses Encore instead of engine-speak", () => {
     expect(APP_NAME).toBe("Encore");
-    expect(APP_TAGLINE).toMatch(/one sentence/i);
+    expect(APP_TAGLINE).toBe("Custom French conjugation, grammar, and syntax exercises");
     expect(APP_DESCRIPTION).not.toMatch(/engine|trainer|clitic/i);
     expect(APP_DOCUMENT_TITLE).toContain(APP_NAME);
     expect(APP_DOCUMENT_TITLE).toContain(APP_TAGLINE);
