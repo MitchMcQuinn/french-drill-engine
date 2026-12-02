@@ -175,12 +175,10 @@ export function AddVocabularyPanel() {
     }
   };
 
-  if (!allowed) {
-    return <PageLoading label="Checking access" />;
-  }
-
   return (
-    <div className="space-y-6 app-content-fade">
+    <PageLoading loading={!allowed} label="Checking access">
+    {allowed ? (
+    <div className="space-y-6">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Add Custom Vocabulary
@@ -632,5 +630,7 @@ export function AddVocabularyPanel() {
         )}
       </div>
     </div>
+    ) : null}
+    </PageLoading>
   );
 }

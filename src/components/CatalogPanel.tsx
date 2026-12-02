@@ -71,12 +71,10 @@ export function CatalogPanel() {
     setOpenKey(null);
   }
 
-  if (allowed !== true || !items) {
-    return <PageLoading label="Loading catalog" />;
-  }
-
   return (
-    <div className="space-y-6 app-content-fade" data-catalog>
+    <PageLoading loading={allowed !== true || !items} label="Loading catalog">
+    {allowed === true && items ? (
+    <div className="space-y-6" data-catalog>
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Catalog</h1>
         <p className="text-sm text-zinc-400 mt-0.5">{catalogPageBlurb()}</p>
@@ -182,6 +180,8 @@ export function CatalogPanel() {
         )}
       </div>
     </div>
+    ) : null}
+    </PageLoading>
   );
 }
 

@@ -166,9 +166,8 @@ export function AdminAccessPanel() {
             People who signed in with Google and asked to be added.
           </p>
         </div>
-        {loading ? (
-          <PageLoading label="Loading requests" className="py-8" size="sm" />
-        ) : openRequests.length === 0 ? (
+        <PageLoading loading={loading} label="Loading requests" className="py-8" size="sm">
+        {openRequests.length === 0 ? (
           <p className="p-4 text-sm text-zinc-500">No pending requests.</p>
         ) : (
           <ul className="divide-y divide-zinc-800">
@@ -196,12 +195,11 @@ export function AdminAccessPanel() {
             ))}
           </ul>
         )}
+        </PageLoading>
       </div>
 
       <div className="rounded-xl border border-zinc-800 overflow-hidden">
-        {loading ? (
-          <PageLoading label="Loading allow list" className="py-8" size="sm" />
-        ) : (
+        <PageLoading loading={loading} label="Loading allow list" className="py-8" size="sm">
           <ul className="divide-y divide-zinc-800">
             {users.map((user) => {
               const locked = user.email === BOOTSTRAP_SUPER_ADMIN_EMAIL;
@@ -241,7 +239,7 @@ export function AdminAccessPanel() {
               );
             })}
           </ul>
-        )}
+        </PageLoading>
       </div>
     </div>
   );

@@ -105,7 +105,7 @@ export function LexiconManager() {
   }, [nodes, currentTab, search]);
 
   return (
-    <div className="space-y-6 app-content-fade">
+    <div className="space-y-6">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Lexicon
@@ -157,9 +157,8 @@ export function LexiconManager() {
           </span>
         </div>
 
-        {loading ? (
-          <PageLoading label="Loading lexicon" className="py-16" size="sm" />
-        ) : (
+        <PageLoading loading={loading} label="Loading lexicon" className="py-16" size="sm">
+        {loading ? null : (
           <div className="divide-y divide-zinc-900">
             {filteredNodes.length === 0 ? (
               <div className="p-8 text-center text-sm text-zinc-500">
@@ -303,6 +302,7 @@ export function LexiconManager() {
             )}
           </div>
         )}
+        </PageLoading>
       </div>
     </div>
   );

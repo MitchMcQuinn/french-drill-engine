@@ -43,12 +43,10 @@ export function PracticeLogPanel() {
       .catch(() => setAttempts([]));
   }, []);
 
-  if (!attempts) {
-    return <PageLoading label="Loading practice log" />;
-  }
-
   return (
-    <div className="space-y-6 app-content-fade">
+    <PageLoading loading={!attempts} label="Loading practice log">
+    {attempts ? (
+    <div className="space-y-6">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Practice Log
@@ -87,6 +85,8 @@ export function PracticeLogPanel() {
         />
       ) : null}
     </div>
+    ) : null}
+    </PageLoading>
   );
 }
 

@@ -22,6 +22,7 @@ import { APP_TAGLINE } from "@/lib/brand";
 import type { AppRole } from "@/lib/access";
 import { roleAtLeast } from "@/lib/access";
 import { AppWordmark } from "@/components/AppWordmark";
+import { useViewTransitionClicks, ViewStage } from "@/components/ViewStage";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal, minRole: "user", group: "main" },
@@ -74,6 +75,7 @@ interface AuthMe {
 
 export function NavShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  useViewTransitionClicks();
   const [menuOpen, setMenuOpen] = useState(false);
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const menuId = useId();
@@ -116,9 +118,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen flex flex-col bg-black text-white">
         <main className="relative z-0 flex-1">
-          <div key={pathname} data-app-view={pathname} className="app-view-transition">
-            {children}
-          </div>
+          <ViewStage pathname={pathname}>{children}</ViewStage>
         </main>
       </div>
     );
@@ -133,7 +133,10 @@ export function NavShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-black text-white">
-      <header className="sticky top-0 z-50 border-b border-zinc-800 bg-black/95 backdrop-blur">
+      <header
+        data-app-chrome
+        className="sticky top-0 z-50 border-b border-zinc-800 bg-black/95 backdrop-blur"
+      >
         <div className="relative mx-auto max-w-5xl px-4 sm:px-6">
           <div className="h-14 sm:h-16 flex items-center justify-start gap-2 sm:gap-3">
             <button
@@ -221,9 +224,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
       )}
 
       <main className="relative z-0 flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8">
-        <div key={pathname} data-app-view={pathname} className="app-view-transition">
-          {children}
-        </div>
+        <ViewStage pathname={pathname}>{children}</ViewStage>
       </main>
     </div>
   );

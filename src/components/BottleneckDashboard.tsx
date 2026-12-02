@@ -28,13 +28,9 @@ export function BottleneckDashboard() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading || !timeline) {
-    return <PageLoading label="Loading analytics" />;
-  }
-
   return (
-    <div className="app-content-fade">
-      <DynamicWeightTimeline timeline={timeline} longestStreak={longestStreak} />
-    </div>
+    <PageLoading loading={loading || !timeline} label="Loading analytics">
+      {timeline ? <DynamicWeightTimeline timeline={timeline} longestStreak={longestStreak} /> : null}
+    </PageLoading>
   );
 }

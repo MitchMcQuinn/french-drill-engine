@@ -115,12 +115,10 @@ export function GuardrailsPanel() {
     void patchConfig(next, "Guardrails saved");
   };
 
-  if (loading || !config) {
-    return <PageLoading label="Loading guardrails" />;
-  }
-
   return (
-    <div className="space-y-6 app-content-fade">
+    <PageLoading loading={loading || !config} label="Loading guardrails">
+    {config ? (
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
@@ -232,5 +230,7 @@ export function GuardrailsPanel() {
         </p>
       </div>
     </div>
+    ) : null}
+    </PageLoading>
   );
 }

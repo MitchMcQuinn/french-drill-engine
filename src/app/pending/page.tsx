@@ -71,9 +71,8 @@ export default function PendingAccessPage() {
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="mx-auto max-w-md w-full space-y-5 py-10 text-center">
         <AppWordmark className="text-4xl sm:text-5xl" />
-        {loading ? (
-          <PageLoading label="Checking your access" className="py-8" size="sm" />
-        ) : alreadyAllowed ? (
+        <PageLoading loading={loading} label="Checking your access" className="py-8" size="sm">
+        {loading ? null : alreadyAllowed ? (
           <p className="text-sm text-zinc-300">You already have access.</p>
         ) : request?.status === "pending" ? (
           <>
@@ -113,6 +112,7 @@ export default function PendingAccessPage() {
             />
           </>
         )}
+        </PageLoading>
         <a href="/api/auth/logout" className="inline-block text-sm text-zinc-400 underline underline-offset-2">
           Use a different account
         </a>

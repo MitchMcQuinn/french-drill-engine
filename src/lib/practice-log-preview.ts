@@ -72,6 +72,7 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
     frame: roll.syntactic_frame?.lemma ?? "—",
     clause_form: roll.clause_form?.lemma ?? "—",
     tense_instruction: practiceInputInstruction(getTenseCode(roll.tense_mood)),
+    tense_code: getTenseCode(roll.tense_mood),
     line1_prompt: prompt.line1_prompt,
     line2_instruction: prompt.line2_instruction,
     gender_caption: practicePromptGenderCaption(prompt, roll),

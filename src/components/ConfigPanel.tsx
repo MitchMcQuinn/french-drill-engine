@@ -113,12 +113,10 @@ export function ConfigPanel() {
     return map;
   }, [categoryNodes, config]);
 
-  if (loading || !config) {
-    return <PageLoading label="Loading grammar" />;
-  }
-
   return (
-    <div className="space-y-6 app-content-fade">
+    <PageLoading loading={loading || !config} label="Loading grammar">
+    {config ? (
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Grammar</h1>
@@ -238,5 +236,7 @@ export function ConfigPanel() {
         </div>
       </div>
     </div>
+    ) : null}
+    </PageLoading>
   );
 }

@@ -50,6 +50,7 @@ export interface PracticeLogPreviewDto {
   frame: string;
   clause_form: string;
   tense_instruction: string;
+  tense_code: string;
   line1_prompt: string;
   line2_instruction: string;
   gender_caption: string | null;
@@ -187,24 +188,28 @@ export function practiceSubmitEnabled(
   return line2.trim().length > 0;
 }
 
-const TENSE_RESPONSE_PHRASE: Record<string, string> = {
-  passe_compose: "dans le passé composé",
-  plus_que_parfait: "dans le plus-que-parfait",
-  infinitif_passe: "à l'infinitif passé",
-  indicatif_present: "à l'indicatif présent",
-  imparfait: "à l'imparfait",
-  imperatif_present: "à l'impératif présent",
-  futur_proche: "au futur proche",
+const TENSE_RESPONSE_PARTS: Record<string, { lead: string; tense: string }> = {
+  passe_compose: { lead: "Écrivez la réponse dans le ", tense: "passé composé" },
+  plus_que_parfait: { lead: "Écrivez la réponse dans le ", tense: "plus-que-parfait" },
+  infinitif_passe: { lead: "Écrivez la réponse à l'", tense: "infinitif passé" },
+  indicatif_present: { lead: "Écrivez la réponse à l'", tense: "indicatif présent" },
+  imparfait: { lead: "Écrivez la réponse à l'", tense: "imparfait" },
+  imperatif_present: { lead: "Écrivez la réponse à l'", tense: "impératif présent" },
+  futur_proche: { lead: "Écrivez la réponse au ", tense: "futur proche" },
 };
 
 /** Shared Line 1 tense cue and Line 2 rewrite copy: body paragraph, not a heading. */
 export const PRACTICE_INPUT_INSTRUCTION_CLASS =
   "text-base font-normal leading-relaxed text-zinc-300" as const;
 
+export function practiceInputInstructionParts(tenseCode: string): { lead: string; tense: string } {
+  return TENSE_RESPONSE_PARTS[tenseCode] ?? TENSE_RESPONSE_PARTS.passe_compose;
+}
+
 /** Brief French cue above the Line 1 cloze. */
 export function practiceInputInstruction(tenseCode: string): string {
-  const phrase = TENSE_RESPONSE_PHRASE[tenseCode] ?? "dans le passé composé";
-  return `Écrivez la réponse ${phrase}.`;
+  const { lead, tense } = practiceInputInstructionParts(tenseCode);
+  return `${lead}${tense}.`;
 }
 
 /** Static Line 1 hint — not this drill’s cloze, which can look like the answer. */

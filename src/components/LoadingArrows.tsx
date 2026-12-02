@@ -1,3 +1,40 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { LOADING_FADE_MS, LOADING_REVEAL_DELAY_MS } from "@/lib/loading-ux";
+import { VIEW_FADE_IN_MS } from "@/lib/view-ux";
+
+function useDelayedSpinner(loading: boolean): { mounted: boolean; visible: boolean } {
+  const [mounted, setMounted] = useState(false);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (loading) {
+      setMounted(false);
+      setVisible(false);
+      const show = window.setTimeout(() => setMounted(true), LOADING_REVEAL_DELAY_MS);
+      return () => window.clearTimeout(show);
+    }
+    setVisible(false);
+    const hide = window.setTimeout(() => setMounted(false), LOADING_FADE_MS);
+    return () => window.clearTimeout(hide);
+  }, [loading]);
+
+  useEffect(() => {
+    if (!mounted || !loading) return;
+    let inner = 0;
+    const outer = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => setVisible(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(outer);
+      window.cancelAnimationFrame(inner);
+    };
+  }, [mounted, loading]);
+
+  return { mounted, visible };
+}
+
 /** Two chasing circular arrows: ENCORE yellow on top, white below. */
 export function LoadingArrows({ className = "" }: { className?: string }) {
   return (
@@ -40,22 +77,51 @@ export function LoadingArrows({ className = "" }: { className?: string }) {
 
 export function PageLoading({
   label,
+  loading = true,
+  children,
   className = "min-h-[calc(100vh-8rem)]",
   size = "lg",
 }: {
   label: string;
+  loading?: boolean;
+  children?: ReactNode;
   className?: string;
   size?: "sm" | "lg";
 }) {
+  const { mounted, visible } = useDelayedSpinner(loading);
+
   return (
-    <div
-      data-app-loading
-      role="status"
-      aria-label={label}
-      className={`flex items-center justify-center ${className}`.trim()}
-    >
-      <LoadingArrows className={size === "lg" ? "h-16 w-16" : "h-8 w-8"} />
-      <span className="sr-only">{label}</span>
+    <div className="relative" aria-busy={loading || undefined}>
+      {loading ? (
+        <div
+          className={className}
+          aria-hidden={mounted ? true : undefined}
+          data-app-loading-wait={mounted ? undefined : "true"}
+        />
+      ) : (
+        <div
+          className="app-content-fade"
+          data-app-content-fade
+          style={{ animationDuration: `${VIEW_FADE_IN_MS}ms` }}
+        >
+          {children}
+        </div>
+      )}
+      {mounted ? (
+        <div
+          data-app-loading
+          data-app-loading-visible={visible ? "true" : "false"}
+          role="status"
+          aria-label={label}
+          className={`encore-loading-fade absolute inset-0 flex items-center justify-center ${
+            loading ? "" : "pointer-events-none"
+          } ${visible ? "encore-loading-fade-in" : ""}`.trim()}
+          style={{ transitionDuration: `${LOADING_FADE_MS}ms` }}
+        >
+          <LoadingArrows className={size === "lg" ? "h-16 w-16" : "h-8 w-8"} />
+          <span className="sr-only">{label}</span>
+        </div>
+      ) : null}
     </div>
   );
 }

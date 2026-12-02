@@ -21,6 +21,7 @@ import {
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
   practiceInputInstruction,
+  practiceInputInstructionParts,
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
@@ -363,6 +364,21 @@ describe("Practice both lines at once", () => {
     );
     expect(practiceInputInstruction("futur_proche")).toBe("Écrivez la réponse au futur proche.");
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
+    expect(practiceInputInstructionParts("imperatif_present")).toEqual({
+      lead: "Écrivez la réponse à l'",
+      tense: "impératif présent",
+    });
+    expect(practiceInputInstructionParts("futur_proche")).toEqual({
+      lead: "Écrivez la réponse au ",
+      tense: "futur proche",
+    });
+    const instruction = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeInputInstruction.tsx"),
+      "utf8"
+    );
+    expect(instruction).toContain("data-practice-tense-mood");
+    expect(instruction).toContain("PRACTICE_CLOZE_ACCENT_CLASS");
+    expect(instruction).toContain('data-practice-chrome": "input-instruction"');
   });
 
   it("paints cloze blanks and ne/pas in the logo yellow", () => {
@@ -410,13 +426,13 @@ describe("Practice both lines at once", () => {
   it("wires both lines, the French instruction, static placeholders, and hidden weight chips", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeLine2");
-    expect(src).toContain("practiceInputInstruction");
+    expect(src).toContain("PracticeInputInstruction");
+    expect(src).toContain("line1TenseCode");
     expect(src).toContain("practiceLine1Placeholder");
     expect(src).toContain("practiceLine2Placeholder");
     expect(src).toContain("shouldShowPracticeWeightChips");
     expect(src).toContain('data-practice-chrome="line2-task"');
     expect(src).toContain('data-practice-chrome="line2-input"');
-    expect(src).toContain('data-practice-chrome="input-instruction"');
     expect(src).toContain("PRACTICE_INPUT_INSTRUCTION_CLASS");
     expect(src).toContain('data-practice-chrome="line2-instruction"');
     expect(src).toContain('data-practice-chrome="hint-link"');
@@ -449,7 +465,7 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="line1-card"');
     expect(src).toContain('data-practice-chrome="line1-input"');
     const line1Card = src.indexOf('data-practice-chrome="line1-card"');
-    const inputInstruction = src.indexOf('data-practice-chrome="input-instruction"');
+    const inputInstruction = src.indexOf("<PracticeInputInstruction");
     const cloze = src.indexOf("data-practice-cloze");
     const line1Input = src.indexOf('data-practice-chrome="line1-input"');
     const line2Task = src.indexOf('data-practice-chrome="line2-task"');
@@ -565,7 +581,7 @@ describe("Next Exercise transition", () => {
     expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bp-\d/);
     expect(PRACTICE_EXERCISE_FADE_CLASS).toBe("practice-exercise-fade");
     const css = fs.readFileSync(GLOBALS, "utf8");
-    expect(css).toContain("@keyframes practiceFadeIn");
+    expect(css).toContain("@keyframes appViewIn");
     expect(css).toContain(".practice-exercise-fade");
     expect(css).toContain("prefers-reduced-motion");
   });
@@ -579,12 +595,12 @@ describe("Next Exercise transition", () => {
     expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");
     expect(src).toContain("PageLoading");
     expect(src).not.toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
+    expect(src).toContain('loading={exerciseSurface === "skeleton"}');
     const skeletonBlock = src.slice(
       src.indexOf('data-practice-exercise-surface="skeleton"'),
       src.indexOf('data-practice-exercise-surface="drill"')
     );
     expect(skeletonBlock).toContain("PRACTICE_EXERCISE_FADE_CLASS");
-    expect(skeletonBlock).toContain("PageLoading");
     expect(skeletonBlock).not.toContain("animate-pulse");
     expect(src).toContain("setFocusedField(null)");
     expect(src).not.toContain("loadingExercise && !drill");

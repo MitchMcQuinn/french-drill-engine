@@ -20,6 +20,7 @@ import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/e
 import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { PageLoading } from "@/components/LoadingArrows";
+import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
@@ -52,7 +53,6 @@ import {
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
   practiceExerciseSurface,
-  practiceInputInstruction,
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
@@ -424,11 +424,9 @@ export function DrillWorkspace() {
   const showLine2 = drill
     ? shouldShowPracticeLine2(getFrameCode(drill.roll.syntactic_frame))
     : true;
-  const inputInstruction = drill
-    ? practiceInputInstruction(getTenseCode(drill.roll.tense_mood))
-    : "";
   const line1Placeholder = practiceLine1Placeholder();
   const line2Placeholder = practiceLine2Placeholder();
+  const line1TenseCode = drill ? getTenseCode(drill.roll.tense_mood) : "";
   const exerciseSurface = practiceExerciseSurface(
     loadingExercise || !sessionReady,
     Boolean(drill)
@@ -466,15 +464,19 @@ export function DrillWorkspace() {
       )}
 
       {/* Main Exercise Card */}
-      {showExerciseChrome && (exerciseSurface === "skeleton" ? (
+      {showExerciseChrome && (
+        <PageLoading
+          loading={exerciseSurface === "skeleton"}
+          label="Generating your next exercise"
+          className={`${PRACTICE_EXERCISE_CARD_CLASS} min-h-[40vh]`}
+        >
+      {exerciseSurface === "skeleton" ? (
         <div
           key="practice-skeleton"
           data-practice-generating
           data-practice-exercise-surface="skeleton"
           className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
-        >
-          <PageLoading label="Generating your next exercise" className="min-h-[40vh]" />
-        </div>
+        />
       ) : drill ? (
         <div
           key={drill.roll.roll_id}
@@ -530,12 +532,7 @@ export function DrillWorkspace() {
                       </span>
                     </div>
                   </div>
-                  <p
-                    data-practice-chrome="input-instruction"
-                    className={PRACTICE_INPUT_INSTRUCTION_CLASS}
-                  >
-                    {inputInstruction}
-                  </p>
+                  <PracticeInputInstruction tenseCode={line1TenseCode} chrome />
                   <ClozePrompt
                     text={drill.prompt.line1_prompt}
                     className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
@@ -737,7 +734,9 @@ export function DrillWorkspace() {
               </div>
             </form>
         </div>
-      ) : null)}
+      ) : null}
+        </PageLoading>
+      )}
 
       {/* Instant Breakdown & Diff Panel */}
       {result && (
