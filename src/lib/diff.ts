@@ -24,6 +24,8 @@ export interface DiffOptions {
 }
 
 const SUBJECT_PLACEHOLDER = "__SUBJ__";
+const PUNCTUATION_TOKEN = /^[.!?,;:]+$/;
+const ATTACHED_PUNCTUATION = /^(.*[^\s.!?,;:])([.!?,;:]+)$/;
 
 function aliasFromOptions(options?: DiffOptions): SubjectAlias | null {
   if (!options?.subjectLemma || !options.subjectPronoun) return null;
@@ -64,6 +66,48 @@ const MOVEABLE_CLITICS = new Set(["y", "en"]);
 
 function stripDiffNoise(s: string): string {
   return s.toLowerCase().replace(/[’']/g, "'").replace(/[.!?,;]+$/g, "");
+}
+
+function isPunctuationToken(text: string): boolean {
+  return PUNCTUATION_TOKEN.test(text.trim());
+}
+
+/**
+ * "vite!" and "vite !" must LCS as the same two tokens. Whitespace-only
+ * splitting leaves the attached mark glued on, stripDiffNoise then matches
+ * vite! to vite, and the leftover canonical "!" paints as a false insert.
+ */
+function detachTrailingPunctuation(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (const token of tokens) {
+    const match = token.match(ATTACHED_PUNCTUATION);
+    if (match?.[1] && match[2]) {
+      out.push(match[1]);
+      out.push(match[2]);
+    } else {
+      out.push(token);
+    }
+  }
+  return out;
+}
+
+function dropIgnoredTrailingPunctuation(tokens: DiffToken[]): DiffToken[] {
+  const out: DiffToken[] = [];
+  for (const token of tokens) {
+    if (token.status === "added" && isPunctuationToken(token.text)) {
+      const prev = out[out.length - 1];
+      if (prev?.text.endsWith(token.text)) continue;
+    }
+    out.push(token);
+  }
+  while (
+    out.length > 0 &&
+    isPunctuationToken(out[out.length - 1]?.text ?? "") &&
+    out[out.length - 1]?.status !== "equal"
+  ) {
+    out.pop();
+  }
+  return out;
 }
 
 function foldedDiffKey(token: string): string {
@@ -191,8 +235,8 @@ export function diffFrenchWords(
     options?.articleOfNegation && options.complementNoun
       ? coerceNegatedObjectArticle(canonicalText, options.complementNoun, "canonical")
       : canonicalText;
-  const rawA = tokenizeFrench(compareUser);
-  const rawB = tokenizeFrench(compareCanonical);
+  const rawA = detachTrailingPunctuation(tokenizeFrench(compareUser));
+  const rawB = detachTrailingPunctuation(tokenizeFrench(compareCanonical));
   const alias = aliasFromOptions(options);
   const collapsedA = collapseForDiff(rawA, alias);
   const collapsedB = collapseForDiff(rawB, alias);
@@ -255,5 +299,5 @@ export function diffFrenchWords(
     j++;
   }
 
-  return tokens;
+  return dropIgnoredTrailingPunctuation(tokens);
 }
