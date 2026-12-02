@@ -571,7 +571,10 @@ export function DrillWorkspace() {
                         </span>
                         <InfoTooltip text="Rewrite your Line 1 sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
                       </div>
-                      <p className="text-sm sm:text-base text-zinc-100">
+                      <p
+                        data-practice-chrome="line2-instruction"
+                        className={PRACTICE_INPUT_INSTRUCTION_CLASS}
+                      >
                         {drill.prompt.line2_instruction}
                       </p>
                     </div>
