@@ -5,6 +5,7 @@ import {
   drillsInRange,
   familyForCategory,
   formatPlayheadDrill,
+  formatPlayheadStep,
   sequenceAxisLabels,
   sequenceEnd,
   seriesValueAt,
@@ -21,6 +22,7 @@ function node(
   return {
     family: familyForCategory(partial.category),
     current_weight: 50,
+    enabled: true,
     ...partial,
   };
 }
@@ -29,9 +31,10 @@ function event(
   id: number,
   node_id: string,
   created_at: string,
-  dynamic_weight: number
+  dynamic_weight: number,
+  event_type: TimelineEvent["event_type"] = "mastered"
 ): TimelineEvent {
-  return { id, node_id, created_at, dynamic_weight };
+  return { id, node_id, created_at, dynamic_weight, event_type };
 }
 
 const timeline: AnalyticsTimeline = {
@@ -119,7 +122,7 @@ describe("buildDynamicWeightSeries", () => {
     expect(tenses?.points.at(-1)?.t).toBe(7);
     expect(tenses?.points.map((p) => p.t)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(tenses?.points.some((p) => p.weight === 50)).toBe(true);
-    expect(tenses?.points.some((p) => p.weight === 60)).toBe(true);
+    expect(tenses?.points.some((p) => p.weight === 70)).toBe(true);
     expect(tenses?.points.at(-1)?.weight).toBe(66);
   });
 
@@ -161,7 +164,7 @@ describe("buildDynamicWeightSeries", () => {
     ]);
   });
 
-  it("cools a clean streak instead of jumping up when a new tense appears", () => {
+  it("cools a clean streak on the enabled set without mixing in unused tenses", () => {
     const cooling: AnalyticsTimeline = {
       nodes: [
         node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
@@ -171,7 +174,6 @@ describe("buildDynamicWeightSeries", () => {
         event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
         event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36),
         event(3, "tense_present", "2026-12-02T12:00:00.000Z", 31),
-        event(4, "tense_pc", "2026-12-02T13:00:00.000Z", 42),
       ],
     };
     const series = buildDynamicWeightSeries({
@@ -183,11 +185,53 @@ describe("buildDynamicWeightSeries", () => {
     });
     const tenses = series.find((s) => s.id === "tense_mood");
     const weights = tenses?.points.map((p) => p.weight) ?? [];
-    expect(weights[0]).toBe(50);
-    expect(weights.at(-1)).toBe(36.5);
-    for (let i = 1; i < weights.length; i += 1) {
-      expect(weights[i]).toBeLessThanOrEqual(weights[i - 1]);
-    }
+    expect(weights).toEqual([50, 42, 36, 31]);
+    expect(tenses?.markers).toEqual([]);
+  });
+
+  it("marks Grammar/Lexicon menu toggles, not dice-roll topic changes", () => {
+    const toggling: AnalyticsTimeline = {
+      nodes: [
+        node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
+        node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
+      ],
+      events: [
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
+        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36),
+        event(3, "tense_pc", "2026-12-02T12:00:00.000Z", 50, "enabled"),
+        event(4, "tense_present", "2026-12-02T13:00:00.000Z", 31),
+      ],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: toggling,
+      family: "grammar",
+      category: "all",
+      startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
+    });
+    const tenses = series.find((s) => s.id === "tense_mood");
+    expect(tenses?.points.map((p) => p.weight)).toEqual([50, 42, 36, 43, 40.5]);
+    expect(tenses?.markers).toEqual([
+      expect.objectContaining({ t: 3, added: ["Passé composé"], removed: [] }),
+    ]);
+    const mixed: AnalyticsTimeline = {
+      nodes: [
+        node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
+        node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
+      ],
+      events: [
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
+        event(2, "tense_pc", "2026-12-02T11:00:00.000Z", 48),
+      ],
+    };
+    const mixedSeries = buildDynamicWeightSeries({
+      timeline: mixed,
+      family: "grammar",
+      category: "all",
+      startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
+    });
+    expect(mixedSeries.find((s) => s.id === "tense_mood")?.markers).toEqual([]);
   });
 
   it("keeps Lexicon verb filters off nouns", () => {
@@ -248,6 +292,11 @@ describe("clipSeriesToWindow and playhead", () => {
     expect(sequenceAxisLabels()).toEqual({ start: "Earlier", end: "Later" });
     expect(formatPlayheadDrill(0, 4)).toBe("Start of this range");
     expect(formatPlayheadDrill(3, 4)).toBe("Drill 3 of 4");
+    expect(
+      formatPlayheadStep(1, 1, [
+        { index: 0, tMs: 1, updates: [], toggles: [{ node_id: "tense_pc", enabled: true, weight: 50 }] },
+      ])
+    ).toBe("Grammar / Lexicon toggle");
   });
 
   it("colors y-axis ticks toward the preferred direction", () => {

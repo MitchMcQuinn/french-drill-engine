@@ -172,6 +172,8 @@ export function updateViewerNodePrefs(
   const node = getNodeById(nodeId);
   if (!node) return null;
   const current = loadViewerStatsMap(viewerId).get(nodeId);
+  const resolvedEnabled = current?.enabled == null ? node.config.enabled : Boolean(current.enabled);
+  const enabledChanged = patch.enabled !== undefined && patch.enabled !== resolvedEnabled;
   const enabled =
     patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : (current?.enabled ?? null);
   const staticWeight =
@@ -204,6 +206,22 @@ export function updateViewerNodePrefs(
       },
     })
     .run();
+
+  if (enabledChanged) {
+    const attempts = current?.attempts ?? 0;
+    const errors = current?.errors ?? 0;
+    getDb()
+      .insert(nodeWeightHistory)
+      .values({
+        viewerId,
+        nodeId,
+        dynamicWeight,
+        errorRate: attempts > 0 ? errors / attempts : 0,
+        eventType: patch.enabled ? "enabled" : "disabled",
+        createdAt: new Date().toISOString(),
+      })
+      .run();
+  }
 
   return getNodeForViewer(viewerId, nodeId);
 }
@@ -764,12 +782,14 @@ export function getAnalyticsSummary(viewerId: string) {
         lemma: n.lemma,
         family: familyForCategory(n.category),
         current_weight: Number(n.config.dynamic_weight.toFixed(1)),
+        enabled: n.config.enabled,
       })),
       events: history.map((h) => ({
         id: h.id,
         node_id: h.nodeId,
         created_at: h.createdAt,
         dynamic_weight: Number(h.dynamicWeight.toFixed(1)),
+        event_type: h.eventType,
       })),
     },
   };

@@ -9,11 +9,11 @@ import {
   buildDynamicWeightSeries,
   categoriesForFamily,
   clipSeriesToWindow,
-  drillsInRange,
-  formatPlayheadDrill,
+  formatPlayheadStep,
   sequenceAxisLabels,
   sequenceEnd,
   seriesValueAt,
+  stepsInRange,
   timeRangeBounds,
   topicsAtSequenceX,
   weightAxisTickColor,
@@ -140,6 +140,35 @@ function Chart({
               strokeLinecap="round"
               points={pts}
             />
+            {(s.markers ?? []).flatMap((marker) => {
+              const baseY = yOf(seriesValueAt(s, marker.t) ?? 50);
+              const glyphs: Array<{ glyph: string; fill: string }> = [];
+              if (marker.added.length > 0) glyphs.push({ glyph: "+", fill: "#34d399" });
+              if (marker.removed.length > 0) glyphs.push({ glyph: "−", fill: "#a1a1aa" });
+              return glyphs.map((item, gi) => {
+                const y = baseY + (gi - (glyphs.length - 1) / 2) * 16;
+                return (
+                  <g
+                    key={`${s.id}-${marker.t}-${item.glyph}`}
+                    data-analytics-topic-marker
+                    data-analytics-marker-kind={item.glyph === "+" ? "on" : "off"}
+                  >
+                    <circle cx={xOf(marker.t)} cy={y} r="7" fill="#09090b" stroke={item.fill} />
+                    <text
+                      x={xOf(marker.t)}
+                      y={y + 3.5}
+                      textAnchor="middle"
+                      fill={item.fill}
+                      fontSize="10"
+                      fontFamily="ui-monospace, monospace"
+                      fontWeight="700"
+                    >
+                      {item.glyph}
+                    </text>
+                  </g>
+                );
+              });
+            })}
           </g>
         );
       })}
@@ -294,11 +323,11 @@ export function DynamicWeightTimeline({
     [range, now, earliest]
   );
 
-  const drills = useMemo(
-    () => drillsInRange(timeline.events, bounds.startMs, bounds.endMs),
+  const steps = useMemo(
+    () => stepsInRange(timeline.events, bounds.startMs, bounds.endMs),
     [timeline.events, bounds]
   );
-  const xEnd = sequenceEnd(drills.length);
+  const xEnd = sequenceEnd(steps.length);
 
   const series = useMemo(
     () =>
@@ -308,9 +337,9 @@ export function DynamicWeightTimeline({
         category,
         startMs: bounds.startMs,
         endMs: bounds.endMs,
-        drills,
+        steps,
       }),
-    [timeline, family, category, bounds, drills]
+    [timeline, family, category, bounds, steps]
   );
 
   const viewStartX = xEnd * viewStartFrac;
@@ -335,8 +364,8 @@ export function DynamicWeightTimeline({
     }
     return ids;
   }, [timeline.nodes, family, category]);
-  const playheadTopics = topicsAtSequenceX(drills, playheadX, lemmaById, allowedNodeIds);
-  const playheadLabel = formatPlayheadDrill(playheadX, drills.length);
+  const playheadTopics = topicsAtSequenceX(steps, playheadX, lemmaById, allowedNodeIds);
+  const playheadLabel = formatPlayheadStep(playheadX, steps.length, steps);
 
   return (
     <div className="space-y-5">
@@ -447,7 +476,7 @@ export function DynamicWeightTimeline({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-sm font-semibold text-white inline-flex items-center gap-1.5">
             Adaptive priority
-            <InfoTooltip text="Priority (0–100) is the running dynamic weight of topics you’ve practiced in this group. It rises after misses and falls after clean answers. Each step across the chart is one drill in this range, so a clean streak should cool the line toward green." />
+            <InfoTooltip text="Priority (0–100) is the running dynamic weight of concepts you have switched on in Grammar and Lexicon. It rises after misses and falls after clean answers. Each step is a drill. + / − mark when you turn a concept on or off in those menus — not when the dice happens to pick a different topic." />
           </h2>
           <span className="text-[11px] font-mono text-zinc-400 min-h-[1rem]">
             {playheadLabel ?? "\u00a0"}
@@ -478,6 +507,12 @@ export function DynamicWeightTimeline({
               <span key={label}>{label}</span>
             ))}
           </div>
+        )}
+
+        {series.some((s) => (s.markers ?? []).length > 0) && (
+          <p className="text-[11px] text-zinc-600">
+            + turned on in Grammar or Lexicon · − turned off
+          </p>
         )}
 
         <Scrubber

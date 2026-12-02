@@ -328,5 +328,10 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(getAllNodesForViewer("viewer-bea").find((n) => n.node_id === nodeId)?.config.enabled).toBe(
       true
     );
+    const summary = getAnalyticsSummary("viewer-ada");
+    expect(
+      summary.timeline.events.some((event) => event.node_id === nodeId && event.event_type === "disabled")
+    ).toBe(true);
+    expect(summary.timeline.nodes.find((n) => n.node_id === nodeId)?.enabled).toBe(false);
   });
 });

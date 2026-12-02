@@ -37,13 +37,17 @@ export interface TimelineNode {
   lemma: string;
   family: AnalyticsFamily;
   current_weight: number;
+  enabled?: boolean;
 }
+
+export type TimelineEventType = "error" | "mastered" | "manual" | "enabled" | "disabled";
 
 export interface TimelineEvent {
   id?: number;
   node_id: string;
   created_at: string;
   dynamic_weight: number;
+  event_type?: TimelineEventType;
 }
 
 export interface TimelinePoint {
@@ -51,18 +55,28 @@ export interface TimelinePoint {
   weight: number;
 }
 
+export interface ToggleMarker {
+  t: number;
+  added: string[];
+  removed: string[];
+}
+
 export interface TimelineSeries {
   id: string;
   label: string;
   category: NodeCategory;
   points: TimelinePoint[];
+  markers: ToggleMarker[];
 }
 
-export interface DrillStep {
+export interface SequenceStep {
   index: number;
   tMs: number;
   updates: Array<{ node_id: string; weight: number }>;
+  toggles: Array<{ node_id: string; enabled: boolean; weight: number }>;
 }
+
+export type DrillStep = SequenceStep;
 
 export interface AnalyticsTimeline {
   nodes: TimelineNode[];
@@ -70,7 +84,11 @@ export interface AnalyticsTimeline {
 }
 
 export function analyticsPageBlurb(): string {
-  return "Each drill in this range is one step across the chart. Lines are the running priority of topics you’ve practiced — down toward green is better.";
+  return "Each drill is one step. Lines are the running priority of concepts you have switched on in Grammar and Lexicon — down toward green is better. + / − mark when you turn a concept on or off.";
+}
+
+export function isToggleEvent(event: TimelineEvent): boolean {
+  return event.event_type === "enabled" || event.event_type === "disabled";
 }
 
 export function familyForCategory(category: NodeCategory): AnalyticsFamily {
@@ -147,30 +165,49 @@ function mean(values: number[]): number {
 
 const DEFAULT_WEIGHT = 50;
 
-export function drillsInRange(
+export function stepsInRange(
   events: TimelineEvent[],
   startMs: number,
   endMs: number
-): DrillStep[] {
-  const batches: Array<{ tMs: number; updates: Array<{ node_id: string; weight: number }> }> = [];
+): SequenceStep[] {
+  const batches: Array<{
+    tMs: number;
+    updates: Array<{ node_id: string; weight: number }>;
+    toggles: Array<{ node_id: string; enabled: boolean; weight: number }>;
+  }> = [];
   for (const event of sortEvents(events)) {
     const tMs = eventTimeMs(event.created_at);
     if (tMs < startMs || tMs > endMs) continue;
     const last = batches[batches.length - 1];
-    if (last && last.tMs === tMs) {
-      last.updates.push({ node_id: event.node_id, weight: event.dynamic_weight });
-    } else {
-      batches.push({
-        tMs,
-        updates: [{ node_id: event.node_id, weight: event.dynamic_weight }],
+    const bucket =
+      last && last.tMs === tMs
+        ? last
+        : { tMs, updates: [], toggles: [] };
+    if (!last || last.tMs !== tMs) batches.push(bucket);
+    if (isToggleEvent(event)) {
+      bucket.toggles.push({
+        node_id: event.node_id,
+        enabled: event.event_type === "enabled",
+        weight: event.dynamic_weight,
       });
+    } else {
+      bucket.updates.push({ node_id: event.node_id, weight: event.dynamic_weight });
     }
   }
   return batches.map((batch, index) => ({
     index,
     tMs: batch.tMs,
     updates: batch.updates,
+    toggles: batch.toggles,
   }));
+}
+
+export function drillsInRange(
+  events: TimelineEvent[],
+  startMs: number,
+  endMs: number
+): SequenceStep[] {
+  return stepsInRange(events, startMs, endMs);
 }
 
 function lastWeightBefore(
@@ -181,7 +218,7 @@ function lastWeightBefore(
   let last: number | null = null;
   let lastT = Number.NEGATIVE_INFINITY;
   for (const event of events) {
-    if (event.node_id !== nodeId) continue;
+    if (event.node_id !== nodeId || isToggleEvent(event)) continue;
     const t = eventTimeMs(event.created_at);
     if (t < startMs && t >= lastT) {
       lastT = t;
@@ -195,51 +232,106 @@ function labelsFor(ids: string[], lemmaById: Map<string, string>): string[] {
   return [...new Set(ids.map((id) => lemmaById.get(id) ?? id))].sort((a, b) => a.localeCompare(b));
 }
 
+function enabledAtWindowStart(
+  nodes: TimelineNode[],
+  events: TimelineEvent[],
+  nodeIds: Set<string>,
+  startMs: number
+): Map<string, boolean> {
+  const enabled = new Map<string, boolean>();
+  for (const node of nodes) {
+    if (!nodeIds.has(node.node_id)) continue;
+    enabled.set(node.node_id, node.enabled !== false);
+  }
+  for (const event of [...sortEvents(events)].reverse()) {
+    if (!isToggleEvent(event) || !nodeIds.has(event.node_id)) continue;
+    const t = eventTimeMs(event.created_at);
+    if (t < startMs) break;
+    enabled.set(event.node_id, event.event_type === "disabled");
+  }
+  return enabled;
+}
+
 function seriesFromSequence(params: {
   id: string;
   label: string;
   category: NodeCategory;
   nodeIds: Set<string>;
+  nodes: TimelineNode[];
   events: TimelineEvent[];
-  drills: DrillStep[];
+  steps: SequenceStep[];
   startMs: number;
-  includeCarryOnly: boolean;
+  lemmaById: Map<string, string>;
 }): TimelineSeries | null {
-  if (params.drills.length === 0) return null;
+  if (params.steps.length === 0) return null;
+  const enabled = enabledAtWindowStart(params.nodes, params.events, params.nodeIds, params.startMs);
   const lastWeight = new Map<string, number>();
-  const appears = new Set<string>();
-  for (const drill of params.drills) {
-    for (const update of drill.updates) {
-      if (params.nodeIds.has(update.node_id)) appears.add(update.node_id);
-    }
-  }
+  const inMean = new Set<string>();
+
   for (const nodeId of params.nodeIds) {
     const carry = lastWeightBefore(params.events, nodeId, params.startMs);
-    if (appears.has(nodeId)) {
-      lastWeight.set(nodeId, carry ?? DEFAULT_WEIGHT);
-    } else if (params.includeCarryOnly && carry !== null) {
-      lastWeight.set(nodeId, carry);
-    }
+    if (carry !== null) lastWeight.set(nodeId, carry);
+    if (enabled.get(nodeId) && lastWeight.has(nodeId)) inMean.add(nodeId);
   }
-  if (lastWeight.size === 0) return null;
 
+  const meanOfActive = (): number => {
+    const values = [...inMean].map((id) => lastWeight.get(id) ?? DEFAULT_WEIGHT);
+    if (values.length === 0) return DEFAULT_WEIGHT;
+    return Number(mean(values).toFixed(1));
+  };
+
+  const startedWithMean = inMean.size > 0;
   const points: TimelinePoint[] = [];
+  const markers: ToggleMarker[] = [];
   const emit = (x: number) => {
-    points.push({ t: x, weight: Number(mean([...lastWeight.values()]).toFixed(1)) });
+    points.push({ t: x, weight: meanOfActive() });
   };
   emit(0);
-  params.drills.forEach((drill, index) => {
-    for (const update of drill.updates) {
+
+  params.steps.forEach((step, index) => {
+    const added: string[] = [];
+    const removed: string[] = [];
+    for (const toggle of step.toggles) {
+      if (!params.nodeIds.has(toggle.node_id)) continue;
+      enabled.set(toggle.node_id, toggle.enabled);
+      if (toggle.enabled) {
+        if (!lastWeight.has(toggle.node_id)) lastWeight.set(toggle.node_id, toggle.weight || DEFAULT_WEIGHT);
+        inMean.add(toggle.node_id);
+        added.push(params.lemmaById.get(toggle.node_id) ?? toggle.node_id);
+      } else {
+        inMean.delete(toggle.node_id);
+        removed.push(params.lemmaById.get(toggle.node_id) ?? toggle.node_id);
+      }
+    }
+    for (const update of step.updates) {
       if (!params.nodeIds.has(update.node_id)) continue;
       lastWeight.set(update.node_id, update.weight);
+      if (enabled.get(update.node_id)) inMean.add(update.node_id);
     }
-    emit(index + 1);
+    const x = index + 1;
+    emit(x);
+    if (added.length > 0 || removed.length > 0) {
+      markers.push({
+        t: x,
+        added: [...new Set(added)].sort((a, b) => a.localeCompare(b)),
+        removed: [...new Set(removed)].sort((a, b) => a.localeCompare(b)),
+      });
+    }
   });
+
+  const practiced = params.steps.some(
+    (step) =>
+      step.updates.some((update) => params.nodeIds.has(update.node_id)) ||
+      step.toggles.some((toggle) => params.nodeIds.has(toggle.node_id))
+  );
+  if (!startedWithMean && !practiced) return null;
+
   return {
     id: params.id,
     label: params.label,
     category: params.category,
     points,
+    markers,
   };
 }
 
@@ -251,7 +343,8 @@ export function buildDynamicWeightSeries(params: {
   category: NodeCategory | "all";
   startMs: number;
   endMs: number;
-  drills?: DrillStep[];
+  steps?: SequenceStep[];
+  drills?: SequenceStep[];
   maxSeries?: number;
 }): TimelineSeries[] {
   const nodes = params.timeline.nodes.filter((node) => {
@@ -262,8 +355,9 @@ export function buildDynamicWeightSeries(params: {
   if (nodes.length === 0) return [];
 
   const events = sortEvents(params.timeline.events);
-  const drills = params.drills ?? drillsInRange(events, params.startMs, params.endMs);
+  const steps = params.steps ?? params.drills ?? stepsInRange(events, params.startMs, params.endMs);
   const maxSeries = params.maxSeries ?? DEFAULT_MAX_SERIES;
+  const lemmaById = new Map(params.timeline.nodes.map((node) => [node.node_id, node.lemma]));
 
   if (params.category === "all") {
     return categoriesForFamily(params.family)
@@ -277,10 +371,11 @@ export function buildDynamicWeightSeries(params: {
           label: option.label,
           category: option.key,
           nodeIds,
+          nodes: params.timeline.nodes,
           events,
-          drills,
+          steps,
           startMs: params.startMs,
-          includeCarryOnly: false,
+          lemmaById,
         });
       })
       .filter((series): series is TimelineSeries => Boolean(series));
@@ -293,10 +388,11 @@ export function buildDynamicWeightSeries(params: {
         label: node.lemma,
         category: node.category,
         nodeIds: new Set([node.node_id]),
+        nodes: params.timeline.nodes,
         events,
-        drills,
+        steps,
         startMs: params.startMs,
-        includeCarryOnly: true,
+        lemmaById,
       });
       if (!series) return null;
       const weights = series.points.map((p) => p.weight);
@@ -340,6 +436,7 @@ export function clipSeriesToWindow(
         }
         kept.push(point);
       }
+      const markers = (item.markers ?? []).filter((marker) => marker.t >= startMs && marker.t <= endMs);
       if (kept.length === 0) {
         const lastBefore = [...points].reverse().find((p) => p.t <= startMs);
         if (!lastBefore) return null;
@@ -349,12 +446,13 @@ export function clipSeriesToWindow(
             { t: startMs, weight: lastBefore.weight },
             { t: endMs, weight: lastBefore.weight },
           ],
+          markers,
         };
       }
       if (kept[kept.length - 1].t < endMs) {
         kept.push({ t: endMs, weight: kept[kept.length - 1].weight });
       }
-      return { ...item, points: kept };
+      return { ...item, points: kept, markers };
     })
     .filter((item): item is TimelineSeries => Boolean(item));
 }
@@ -364,24 +462,52 @@ export function sequenceEnd(drillCount: number): number {
 }
 
 export function formatPlayheadDrill(x: number | null, drillCount: number): string | null {
-  if (x === null || drillCount <= 0) return null;
-  const step = clampIndex(Math.round(x), 0, drillCount);
+  return formatPlayheadStep(x, drillCount, []);
+}
+
+export function formatPlayheadStep(
+  x: number | null,
+  stepCount: number,
+  steps: SequenceStep[] = []
+): string | null {
+  if (x === null || stepCount <= 0) return null;
+  const step = clampIndex(Math.round(x), 0, stepCount);
   if (step === 0) return "Start of this range";
-  return `Drill ${step} of ${drillCount}`;
+  const row = steps[step - 1];
+  if (row && row.toggles.length > 0 && row.updates.length === 0) {
+    return "Grammar / Lexicon toggle";
+  }
+  const drillNumber = steps.length
+    ? steps.slice(0, step).filter((item) => item.updates.length > 0).length
+    : step;
+  const drillTotal = steps.length
+    ? steps.filter((item) => item.updates.length > 0).length
+    : stepCount;
+  if (drillNumber <= 0) return "Grammar / Lexicon toggle";
+  return `Drill ${drillNumber} of ${drillTotal}`;
 }
 
 export function topicsAtSequenceX(
-  drills: DrillStep[],
+  steps: SequenceStep[],
   x: number | null,
   lemmaById: Map<string, string>,
   allowedNodeIds?: Set<string>
 ): string[] {
-  if (x === null || drills.length === 0) return [];
-  const drillIndex = Math.round(x) - 1;
-  if (drillIndex < 0 || drillIndex >= drills.length) return [];
-  const ids = drills[drillIndex].updates
-    .map((update) => update.node_id)
-    .filter((id) => !allowedNodeIds || allowedNodeIds.has(id));
+  if (x === null || steps.length === 0) return [];
+  const stepIndex = Math.round(x) - 1;
+  if (stepIndex < 0 || stepIndex >= steps.length) return [];
+  const step = steps[stepIndex];
+  const allowed = (id: string) => !allowedNodeIds || allowedNodeIds.has(id);
+  const toggleLabels = step.toggles
+    .filter((toggle) => allowed(toggle.node_id))
+    .map((toggle) => {
+      const name = lemmaById.get(toggle.node_id) ?? toggle.node_id;
+      return toggle.enabled ? `+ ${name}` : `− ${name}`;
+    });
+  if (toggleLabels.length > 0) {
+    return [...new Set(toggleLabels)].sort((a, b) => a.localeCompare(b));
+  }
+  const ids = step.updates.map((update) => update.node_id).filter(allowed);
   return labelsFor(ids, lemmaById);
 }
 

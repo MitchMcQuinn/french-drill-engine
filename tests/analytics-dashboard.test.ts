@@ -25,10 +25,11 @@ describe("Analytics dashboard wiring", () => {
     expect(chart).toContain("data-analytics-playhead");
     expect(chart).toContain("weightAxisTickColor");
     expect(chart).toContain("sequenceAxisLabels");
-    expect(chart).toContain("drillsInRange");
-    expect(chart).not.toContain("data-analytics-topic-marker");
+    expect(chart).toContain("stepsInRange");
+    expect(chart).toContain("data-analytics-topic-marker");
     expect(chart).toContain("data-analytics-drill-topics");
     expect(chart).toContain("min-h-[2.5rem]");
+    expect(chart).toContain("turned on in Grammar or Lexicon");
     expect(chart).not.toContain("topic joined");
     expect(chart).not.toContain("formatTimelineTick");
     expect(timeline).toContain('start: "Earlier"');
