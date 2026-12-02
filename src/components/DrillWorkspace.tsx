@@ -70,6 +70,7 @@ import {
   practiceSessionSnapshot,
   practiceStickyGradeSummary,
   PRACTICE_NEW_EXERCISE_ICON_CLASS,
+  PRACTICE_STREAK_COUNT_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
   PRACTICE_VERB_LEMMA_CHIP_CLASS,
   practiceStreakAfterGradedAttempt,
@@ -451,7 +452,7 @@ export function DrillWorkspace() {
             <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
               {streak > 0 && (
                 <div className={PRACTICE_STREAK_PILL_CLASS} data-app-header-streak>
-                  STREAK {streak}
+                  STREAK <span className={PRACTICE_STREAK_COUNT_CLASS}>{streak}</span>
                 </div>
               )}
             </div>,
