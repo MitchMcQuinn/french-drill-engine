@@ -113,47 +113,50 @@ export function NavShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {menuOpen && (
-            <>
-              <button
-                type="button"
-                aria-label="Close menu"
-                className="fixed inset-x-0 bottom-0 top-14 sm:top-16 z-40 bg-black/60 cursor-pointer"
-                onClick={() => setMenuOpen(false)}
-              />
-              <nav
-                id={menuId}
-                data-app-menu
-                aria-label="App"
-                className="absolute right-4 sm:right-6 top-[calc(100%-0.35rem)] z-50 w-64 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
-              >
-                {MENU_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
-                        active
-                          ? "bg-white text-black"
-                          : "text-zinc-300 hover:text-white hover:bg-zinc-900"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="flex-1 text-sm font-medium">{item.label}</span>
-                      <span className={`text-[11px] ${active ? "text-zinc-600" : "text-zinc-500"}`}>
-                        {item.hint}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </nav>
-            </>
+            <nav
+              id={menuId}
+              data-app-menu
+              aria-label="App"
+              className="absolute right-4 sm:right-6 top-[calc(100%-0.35rem)] z-50 w-64 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
+            >
+              {MENU_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
+                      active
+                        ? "bg-white text-black"
+                        : "text-zinc-300 hover:text-white hover:bg-zinc-900"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="flex-1 text-sm font-medium">{item.label}</span>
+                    <span className={`text-[11px] ${active ? "text-zinc-600" : "text-zinc-500"}`}>
+                      {item.hint}
+                    </span>
+                  </Link>
+                );
+              })}
+            </nav>
           )}
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8">
+      {menuOpen && (
+        <button
+          type="button"
+          data-app-menu-overlay
+          aria-label="Close menu"
+          className="fixed inset-0 z-40 bg-black/60 cursor-pointer"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
+      <main className="relative z-0 flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8">
         {children}
       </main>
     </div>

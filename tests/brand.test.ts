@@ -37,6 +37,15 @@ describe("Encore branding and hamburger nav", () => {
     expect(src).not.toContain("French Drill Engine");
   });
 
+  it("dims the page with an overlay outside the header so outside clicks close the menu", () => {
+    const src = fs.readFileSync(NAV, "utf8");
+    const overlayAt = src.indexOf("data-app-menu-overlay");
+    const headerClose = src.indexOf("</header>");
+    expect(overlayAt).toBeGreaterThan(headerClose);
+    expect(src).toContain("fixed inset-0 z-40 bg-black/60");
+    expect(src).toContain('onClick={() => setMenuOpen(false)}');
+  });
+
   it("titles the document from brand constants", () => {
     const layout = fs.readFileSync(LAYOUT, "utf8");
     expect(layout).toContain("APP_NAME");
