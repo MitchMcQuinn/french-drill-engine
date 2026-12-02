@@ -20,7 +20,10 @@ export function clampFloorPct(n: number): number {
   return Math.round(clamp(n, GUARDRAIL_RANGES.floorPct.min, GUARDRAIL_RANGES.floorPct.max));
 }
 
-export function clampCeilingPct(ceiling: number, floor = GUARDRAIL_RANGES.floorPct.default): number {
+export function clampCeilingPct(
+  ceiling: number,
+  floor: number = GUARDRAIL_RANGES.floorPct.default
+): number {
   const min = Math.max(GUARDRAIL_RANGES.ceilingPct.min, clampFloorPct(floor) + FLOOR_CEILING_GAP);
   return Math.round(clamp(ceiling, min, GUARDRAIL_RANGES.ceilingPct.max));
 }
