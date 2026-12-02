@@ -90,6 +90,10 @@ export function guardrailsPageBlurb(): string {
   return "Set each control to Low, Medium, or High. That decides how much of each session reviews what you already know versus what you miss, and how fast that mix moves after each answer.";
 }
 
+export function practiceLogPageBlurb(): string {
+  return "Your last graded exercises, with what you wrote, the expected answer, and what went wrong.";
+}
+
 export function guardrailsGrammarHandoff(): string {
   return "Turn grammar topics on or off on Grammar.";
 }

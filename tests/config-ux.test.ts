@@ -243,4 +243,13 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
       true
     );
   });
+
+  it("puts Practice Log in the hamburger as its own item", () => {
+    const nav = fs.readFileSync(NAV, "utf8");
+    expect(nav).toContain('href: "/practice-log"');
+    expect(nav).toContain('label: "Practice Log"');
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/app/practice-log/page.tsx"))).toBe(
+      true
+    );
+  });
 });

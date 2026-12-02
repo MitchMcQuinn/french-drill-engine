@@ -3,8 +3,6 @@
 import React, { useEffect, useState } from "react";
 import {
   Activity,
-  AlertCircle,
-  CheckCircle2,
   Flame,
   Loader2,
   Sparkles,
@@ -43,23 +41,6 @@ interface BottleneckItem {
   history: WeightPoint[];
 }
 
-interface RecentAttempt {
-  id: string;
-  verb: string;
-  tense: string;
-  frame: string;
-  clause_form: string;
-  user_line1: string;
-  user_line2: string;
-  is_correct: boolean;
-  canonical_correction: string;
-  feedback_summary: string;
-  error_nodes: string[];
-  mastered_nodes: string[];
-  mode_used: string;
-  created_at: string;
-}
-
 interface AnalyticsPayload {
   config: {
     mode: "static" | "dynamic";
@@ -76,7 +57,6 @@ interface AnalyticsPayload {
   };
   bottlenecks: BottleneckItem[];
   mechanics: BottleneckItem[];
-  recent_attempts: RecentAttempt[];
   progress: AnalyticsProgress;
   ai_summary: CoachSummary;
   ai_summary_source: "heuristic" | "gemini";
@@ -302,72 +282,6 @@ export function BottleneckDashboard() {
             );
           })}
         </div>
-      </div>
-
-      {/* Recent Exercise Log */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-zinc-800 flex items-center gap-1.5">
-          <h2 className="text-base font-semibold text-white">Recent Practice Log</h2>
-          <InfoTooltip text="Shows your last 15 graded exercises, comparing your submission against the canonical answer and listing any rules that received a weight bump." />
-        </div>
-
-        {data.recent_attempts.length === 0 ? (
-          <div className="p-10 text-center text-sm text-zinc-500">
-            No exercises graded yet. Complete an exercise in Practice to start tracking bottlenecks.
-          </div>
-        ) : (
-          <div className="divide-y divide-zinc-900">
-            {data.recent_attempts.map((att) => (
-              <div key={att.id} className="px-5 sm:px-6 py-4 bg-black space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {att.is_correct ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                    ) : (
-                      <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
-                    )}
-                    <span className="font-semibold text-sm text-white">{att.verb}</span>
-                    <span className="text-xs text-zinc-400">
-                      {att.tense} • {att.frame} • {att.clause_form}
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-mono text-zinc-500">
-                    {new Date(att.created_at).toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="grid sm:grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
-                    <span className="font-mono text-zinc-500 uppercase mr-1.5">Yours:</span>
-                    <span className="text-zinc-200">
-                      {att.user_line1 || "—"} → {att.user_line2 || "—"}
-                    </span>
-                  </div>
-                  <div className="rounded-lg bg-zinc-950 p-3 border border-zinc-800">
-                    <span className="font-mono text-zinc-500 uppercase mr-1.5">Canonical:</span>
-                    <span className="text-white">{att.canonical_correction}</span>
-                  </div>
-                </div>
-
-                {att.error_nodes.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-mono text-rose-400 uppercase">
-                      Penalized:
-                    </span>
-                    {att.error_nodes.map((id) => (
-                      <span
-                        key={id}
-                        className="px-2 py-0.5 rounded bg-rose-950/40 text-rose-300 border border-rose-500/40 font-mono text-[11px]"
-                      >
-                        {id}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

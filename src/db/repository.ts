@@ -13,6 +13,7 @@ import {
   clampCeilingPct,
   clampFloorPct,
 } from "@/lib/config-ux";
+import { practiceErrorLabel } from "@/lib/error-labels";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
   EngineConfigRecord,
@@ -367,8 +368,10 @@ export function getAnalyticsSummary(viewerId: string) {
       return b.errors - a.errors;
     });
 
-  const recentAttempts = attempts.slice(0, 15).map((a) => {
+  const nodeById = new Map(allNodes.map((n) => [n.node_id, n]));
+  const recentAttempts = attempts.slice(0, 40).map((a) => {
     const roll = JSON.parse(a.rollJson) as RollResult;
+    const errorNodes = JSON.parse(a.errorNodesJson) as string[];
     return {
       id: a.id,
       verb: roll.verb?.lemma ?? "—",
@@ -383,7 +386,11 @@ export function getAnalyticsSummary(viewerId: string) {
         promptJson: a.promptJson,
       }),
       feedback_summary: a.feedbackSummary,
-      error_nodes: JSON.parse(a.errorNodesJson) as string[],
+      error_nodes: errorNodes,
+      error_tags: errorNodes.map((id) => ({
+        id,
+        label: practiceErrorLabel(id, nodeById.get(id)),
+      })),
       mastered_nodes: JSON.parse(a.masteredNodesJson) as string[],
       mode_used: a.modeUsed,
       created_at: a.createdAt,

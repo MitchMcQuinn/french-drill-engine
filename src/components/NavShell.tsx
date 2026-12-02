@@ -8,6 +8,7 @@ import {
   BookOpen,
   Layers,
   Menu,
+  ScrollText,
   SlidersHorizontal,
   Terminal,
   X,
@@ -16,6 +17,7 @@ import { APP_NAME, APP_TAGLINE } from "@/lib/brand";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal },
+  { href: "/practice-log", label: "Practice Log", hint: "Recent drills", icon: ScrollText },
   { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers },
   { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal },
   { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen },

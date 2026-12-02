@@ -181,6 +181,13 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(row).toBeDefined();
     expect(row!.canonical_correction).toBe(formatCanonicalSentences(line1, line2));
     expect(row!.canonical_correction).not.toMatch(/should have/);
+    expect(row!.error_tags).toEqual([
+      {
+        id: "direct_object_agreement",
+        label: "Past participle didn't agree with the object",
+      },
+    ]);
+    expect(row!.error_tags[0].label).not.toMatch(/_/);
 
     expect(
       getAnalyticsSummary("other-viewer").recent_attempts.find(
