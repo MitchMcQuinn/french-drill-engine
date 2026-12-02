@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  FOCUS_AXIS_TICKS,
   buildDynamicWeightSeries,
   clipSeriesToWindow,
   drillsInRange,
   familyForCategory,
   formatPlayheadDrill,
   formatPlayheadStep,
+  remapChanceToFocusAxis,
+  selectionChancesPct,
   sequenceAxisLabels,
   sequenceEnd,
   seriesValueAt,
@@ -37,22 +40,52 @@ function event(
   return { id, node_id, created_at, dynamic_weight, event_type };
 }
 
-const timeline: AnalyticsTimeline = {
-  nodes: [
+function focusAt(weights: number[], index = 0, floor = 5, ceiling = 40): number {
+  const chances = selectionChancesPct(weights, floor, ceiling);
+  return remapChanceToFocusAxis(chances[index] ?? 0, floor, ceiling);
+}
+
+function extraNodes(
+  category: TimelineNode["category"],
+  prefix: string,
+  count: number
+): TimelineNode[] {
+  return Array.from({ length: count }, (_, i) =>
+    node({ node_id: `${prefix}_${i}`, category, lemma: `${prefix}-${i}` })
+  );
+}
+
+function tenseSet(): TimelineNode[] {
+  return [
     node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
     node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
+    ...extraNodes("tense_mood", "tense_extra", 4),
+  ];
+}
+
+const timeline: AnalyticsTimeline = {
+  floorPct: 5,
+  ceilingPct: 40,
+  nodes: [
+    ...tenseSet(),
     node({ node_id: "clause_neg", category: "clause_form", lemma: "Negative" }),
+    node({ node_id: "clause_decl", category: "clause_form", lemma: "Declarative" }),
+    ...extraNodes("clause_form", "clause_extra", 2),
     node({ node_id: "verb_sortir", category: "verb", lemma: "sortir" }),
+    node({ node_id: "verb_aller", category: "verb", lemma: "aller" }),
+    ...extraNodes("verb", "verb_extra", 4),
     node({ node_id: "noun_cave", category: "noun", lemma: "cave" }),
+    node({ node_id: "noun_ville", category: "noun", lemma: "ville" }),
+    ...extraNodes("noun", "noun_extra", 2),
   ],
   events: [
-    event(1, "tense_present", "2026-11-20T10:00:00.000Z", 50),
-    event(2, "tense_present", "2026-11-20T11:00:00.000Z", 70),
-    event(3, "clause_neg", "2026-11-21T09:00:00.000Z", 40),
-    event(4, "verb_sortir", "2026-11-21T12:00:00.000Z", 80),
-    event(5, "noun_cave", "2026-11-22T08:00:00.000Z", 55),
-    event(6, "tense_pc", "2026-12-02T15:00:00.000Z", 62),
-    event(7, "verb_sortir", "2026-12-02T16:00:00.000Z", 45),
+    event(1, "tense_present", "2026-11-20T10:00:00.000Z", 50, "mastered"),
+    event(2, "tense_present", "2026-11-20T11:00:00.000Z", 70, "error"),
+    event(3, "clause_neg", "2026-11-21T09:00:00.000Z", 40, "mastered"),
+    event(4, "verb_sortir", "2026-11-21T12:00:00.000Z", 80, "error"),
+    event(5, "noun_cave", "2026-11-22T08:00:00.000Z", 55, "mastered"),
+    event(6, "tense_pc", "2026-12-02T15:00:00.000Z", 62, "mastered"),
+    event(7, "verb_sortir", "2026-12-02T16:00:00.000Z", 45, "mastered"),
   ],
 };
 
@@ -87,7 +120,15 @@ describe("timeRangeBounds", () => {
 });
 
 describe("buildDynamicWeightSeries", () => {
-  it("spaces drills equally and carries yesterday's tense across today's sequence", () => {
+  it("maps chance onto the Focus on weak topics axis between floor and ceiling", () => {
+    expect(FOCUS_AXIS_TICKS.map((tick) => tick.label)).toEqual(["Low", "Medium", "High"]);
+    expect(remapChanceToFocusAxis(5, 5, 40)).toBe(0);
+    expect(remapChanceToFocusAxis(40, 5, 40)).toBe(100);
+    expect(remapChanceToFocusAxis(22.5, 5, 40)).toBe(50);
+    expect(focusAt([100, 50, 50, 50, 50, 50])).toBeGreaterThan(focusAt([5, 50, 50, 50, 50, 50]));
+  });
+
+  it("carries yesterday's elevated chance across today's sequence until it is practiced again", () => {
     const startMs = new Date("2026-12-02T00:00:00.000Z").getTime();
     const endMs = new Date("2026-12-02T18:00:00.000Z").getTime();
     const drills = drillsInRange(timeline.events, startMs, endMs);
@@ -101,8 +142,8 @@ describe("buildDynamicWeightSeries", () => {
     });
     expect(series.map((s) => s.id).sort()).toEqual(["tense_pc", "tense_present"]);
     const present = series.find((s) => s.id === "tense_present");
-    expect(present?.points[0]).toMatchObject({ t: 0, weight: 70 });
-    expect(present?.points.at(-1)).toMatchObject({ t: drills.length, weight: 70 });
+    expect(present?.points[0]?.weight).toBe(focusAt([70, 50, 50, 50, 50, 50]));
+    expect(present?.points.at(-1)?.weight).toBe(focusAt([70, 62, 50, 50, 50, 50]));
     expect(sequenceEnd(drills.length)).toBe(drills.length);
   });
 
@@ -118,20 +159,21 @@ describe("buildDynamicWeightSeries", () => {
     });
     expect(series.map((s) => s.label).sort()).toEqual(["Clause Forms", "Tenses & Moods"]);
     const tenses = series.find((s) => s.id === "tense_mood");
-    expect(tenses?.points[0]?.t).toBe(0);
-    expect(tenses?.points.at(-1)?.t).toBe(7);
     expect(tenses?.points.map((p) => p.t)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(tenses?.points.some((p) => p.weight === 50)).toBe(true);
-    expect(tenses?.points.some((p) => p.weight === 70)).toBe(true);
-    expect(tenses?.points.at(-1)?.weight).toBe(66);
+    const afterError = tenses?.points[2]?.weight ?? 0;
+    const afterMasteredPc = tenses?.points[6]?.weight ?? 0;
+    expect(afterError).toBeGreaterThan(tenses?.points[1]?.weight ?? 0);
+    expect(afterMasteredPc).toBeLessThan(afterError);
   });
 
   it("spaces drills equally even when wall-clock gaps are huge", () => {
     const gapped: AnalyticsTimeline = {
-      nodes: [node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" })],
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: tenseSet(),
       events: [
-        event(1, "tense_present", "2026-12-02T00:01:00.000Z", 48),
-        event(2, "tense_present", "2026-12-02T23:59:00.000Z", 40),
+        event(1, "tense_present", "2026-12-02T00:01:00.000Z", 48, "mastered"),
+        event(2, "tense_present", "2026-12-02T23:59:00.000Z", 40, "mastered"),
       ],
     };
     const series = buildDynamicWeightSeries({
@@ -142,13 +184,17 @@ describe("buildDynamicWeightSeries", () => {
       endMs: new Date("2026-12-02T23:59:59.000Z").getTime(),
     });
     expect(series[0].points.map((p) => p.t)).toEqual([0, 1, 2]);
-    expect(series[0].points.map((p) => p.weight)).toEqual([50, 48, 40]);
+    const weights = series[0].points.map((p) => p.weight);
+    expect(weights[2]).toBeLessThan(weights[1]);
+    expect(weights[1]).toBeLessThan(weights[0]);
   });
 
   it("still spans the full sequence when the range has a single drill", () => {
     const one: AnalyticsTimeline = {
-      nodes: [node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" })],
-      events: [event(1, "tense_present", "2026-12-02T18:35:00.000Z", 42)],
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: tenseSet(),
+      events: [event(1, "tense_present", "2026-12-02T18:35:00.000Z", 42, "mastered")],
     };
     const series = buildDynamicWeightSeries({
       timeline: one,
@@ -158,22 +204,19 @@ describe("buildDynamicWeightSeries", () => {
       endMs: new Date("2026-12-02T23:59:59.000Z").getTime(),
     });
     expect(sequenceEnd(1)).toBe(1);
-    expect(series[0].points).toEqual([
-      { t: 0, weight: 50 },
-      { t: 1, weight: 42 },
-    ]);
+    expect(series[0].points.map((p) => p.t)).toEqual([0, 1]);
+    expect(series[0].points[1]?.weight).toBeLessThan(series[0].points[0]?.weight ?? 0);
   });
 
-  it("cools a clean streak on the enabled set without mixing in unused tenses", () => {
+  it("pulls a clean streak toward Low even when engine weights are still mid-range", () => {
     const cooling: AnalyticsTimeline = {
-      nodes: [
-        node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
-        node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
-      ],
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: tenseSet(),
       events: [
-        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
-        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36),
-        event(3, "tense_present", "2026-12-02T12:00:00.000Z", 31),
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42, "mastered"),
+        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36, "mastered"),
+        event(3, "tense_present", "2026-12-02T12:00:00.000Z", 31, "mastered"),
       ],
     };
     const series = buildDynamicWeightSeries({
@@ -185,21 +228,47 @@ describe("buildDynamicWeightSeries", () => {
     });
     const tenses = series.find((s) => s.id === "tense_mood");
     const weights = tenses?.points.map((p) => p.weight) ?? [];
-    expect(weights).toEqual([50, 42, 36, 31]);
+    expect(weights).toHaveLength(4);
+    expect(weights[1]).toBeLessThan(weights[0]);
+    expect(weights[2]).toBeLessThan(weights[1]);
+    expect(weights[3]).toBeLessThan(weights[2]);
     expect(tenses?.markers).toEqual([]);
   });
 
-  it("marks Grammar/Lexicon menu toggles, not dice-roll topic changes", () => {
-    const toggling: AnalyticsTimeline = {
-      nodes: [
-        node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
-        node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
-      ],
+  it("raises focus toward High on a miss and eases it back after a correct answer", () => {
+    const miss: AnalyticsTimeline = {
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: tenseSet(),
       events: [
-        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
-        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36),
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42, "mastered"),
+        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 88, "error"),
+        event(3, "tense_present", "2026-12-02T12:00:00.000Z", 60, "mastered"),
+      ],
+    };
+    const series = buildDynamicWeightSeries({
+      timeline: miss,
+      family: "grammar",
+      category: "tense_mood",
+      startMs: new Date("2026-12-02T09:00:00.000Z").getTime(),
+      endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
+    });
+    const weights = series[0].points.map((p) => p.weight);
+    expect(weights[2]).toBeGreaterThan(weights[1]);
+    expect(weights[3]).toBeLessThan(weights[2]);
+    expect(weights[2]).toBe(focusAt([88, 50, 50, 50, 50, 50]));
+  });
+
+  it("does not treat a Grammar toggle as a miss", () => {
+    const toggling: AnalyticsTimeline = {
+      floorPct: 5,
+      ceilingPct: 40,
+      nodes: [...tenseSet(), node({ node_id: "tense_imp", category: "tense_mood", lemma: "Imparfait" })],
+      events: [
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42, "mastered"),
+        event(2, "tense_present", "2026-12-02T11:00:00.000Z", 36, "mastered"),
         event(3, "tense_pc", "2026-12-02T12:00:00.000Z", 50, "enabled"),
-        event(4, "tense_present", "2026-12-02T13:00:00.000Z", 31),
+        event(4, "tense_present", "2026-12-02T13:00:00.000Z", 31, "mastered"),
       ],
     };
     const series = buildDynamicWeightSeries({
@@ -210,18 +279,22 @@ describe("buildDynamicWeightSeries", () => {
       endMs: new Date("2026-12-02T18:00:00.000Z").getTime(),
     });
     const tenses = series.find((s) => s.id === "tense_mood");
-    expect(tenses?.points.map((p) => p.weight)).toEqual([50, 42, 36, 43, 40.5]);
+    const weights = tenses?.points.map((p) => p.weight) ?? [];
+    expect(weights[2]).toBeLessThan(weights[1]);
+    expect(weights[4]).toBeLessThan(weights[2]);
     expect(tenses?.markers).toEqual([
       expect.objectContaining({ t: 3, added: ["Passé composé"], removed: [] }),
     ]);
     const mixed: AnalyticsTimeline = {
+      floorPct: 5,
+      ceilingPct: 40,
       nodes: [
         node({ node_id: "tense_present", category: "tense_mood", lemma: "Présent" }),
         node({ node_id: "tense_pc", category: "tense_mood", lemma: "Passé composé" }),
       ],
       events: [
-        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42),
-        event(2, "tense_pc", "2026-12-02T11:00:00.000Z", 48),
+        event(1, "tense_present", "2026-12-02T10:00:00.000Z", 42, "mastered"),
+        event(2, "tense_pc", "2026-12-02T11:00:00.000Z", 48, "mastered"),
       ],
     };
     const mixedSeries = buildDynamicWeightSeries({
@@ -244,12 +317,15 @@ describe("buildDynamicWeightSeries", () => {
     });
     expect(series).toHaveLength(1);
     expect(series[0].id).toBe("verb_sortir");
-    expect(series[0].points.some((p) => p.weight === 80)).toBe(true);
-    expect(series[0].points.at(-1)?.weight).toBe(45);
+    const atError = series[0].points.find((p) => p.t === 4)?.weight ?? 0;
+    const atEnd = series[0].points.at(-1)?.weight ?? 0;
+    expect(atError).toBeGreaterThan(atEnd);
   });
 
   it("caps busy subcategories to the topics with the most movement", () => {
     const busy: AnalyticsTimeline = {
+      floorPct: 5,
+      ceilingPct: 40,
       nodes: Array.from({ length: 10 }, (_, i) =>
         node({
           node_id: `verb_${i}`,
@@ -258,7 +334,13 @@ describe("buildDynamicWeightSeries", () => {
         })
       ),
       events: Array.from({ length: 10 }, (_, i) =>
-        event(i + 1, `verb_${i}`, `2026-12-01T0${i}:00:00.000Z`, 50 + i * 4)
+        event(
+          i + 1,
+          `verb_${i}`,
+          `2026-12-01T0${i}:00:00.000Z`,
+          i >= 7 ? 90 : 40,
+          i >= 7 ? "error" : "mastered"
+        )
       ),
     };
     const series = buildDynamicWeightSeries({
@@ -270,7 +352,7 @@ describe("buildDynamicWeightSeries", () => {
       maxSeries: 3,
     });
     expect(series).toHaveLength(3);
-    expect(series.map((s) => s.id)).toEqual(["verb_9", "verb_8", "verb_7"]);
+    expect(series.map((s) => s.id).sort()).toEqual(["verb_7", "verb_8", "verb_9"]);
   });
 });
 
@@ -285,7 +367,7 @@ describe("clipSeriesToWindow and playhead", () => {
     });
     const clipped = clipSeriesToWindow(series, 5, 7);
     expect(clipped[0].points[0].t).toBe(5);
-    expect(seriesValueAt(clipped[0], 7)).toBe(45);
+    expect(seriesValueAt(clipped[0], 7)).toBe(series[0].points.at(-1)?.weight);
   });
 
   it("labels the sequence, not clock time", () => {

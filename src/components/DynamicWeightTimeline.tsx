@@ -10,6 +10,7 @@ import {
   categoriesForFamily,
   clipSeriesToWindow,
   formatPlayheadStep,
+  FOCUS_AXIS_TICKS,
   sequenceAxisLabels,
   sequenceEnd,
   seriesValueAt,
@@ -57,7 +58,7 @@ function Chart({
 }) {
   const width = 720;
   const height = 280;
-  const pad = { top: 16, right: 16, bottom: 28, left: 40 };
+  const pad = { top: 16, right: 16, bottom: 28, left: 58 };
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
   const span = Math.max(1, endX - startX);
@@ -68,7 +69,7 @@ function Chart({
 
   const xOf = (t: number) => pad.left + ((t - startX) / span) * innerW;
   const yOf = (v: number) => pad.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
-  const yTicks = [0, 50, 100];
+  const yTicks = FOCUS_AXIS_TICKS;
 
   const fromClientX = (clientX: number, target: SVGSVGElement) => {
     const box = target.getBoundingClientRect();
@@ -83,7 +84,7 @@ function Chart({
       preserveAspectRatio="none"
       className="w-full h-[220px] sm:h-[280px] touch-none"
       role="img"
-      aria-label="Adaptive priority over time"
+      aria-label="Focus on weak topics over time"
       data-analytics-chart
       onPointerLeave={() => onPlayhead(null)}
       onPointerDown={(e) => {
@@ -99,9 +100,9 @@ function Chart({
       }}
     >
       {yTicks.map((tick) => {
-        const y = yOf(tick);
+        const y = yOf(tick.value);
         return (
-          <g key={`y-${tick}`}>
+          <g key={`y-${tick.label}`}>
             <line
               x1={pad.left}
               x2={pad.left + innerW}
@@ -114,12 +115,12 @@ function Chart({
               x={pad.left - 8}
               y={y + 3}
               textAnchor="end"
-              fill={weightAxisTickColor(tick)}
+              fill={weightAxisTickColor(tick.value)}
               fontSize="10"
               fontFamily="ui-monospace, monospace"
               fontWeight="600"
             >
-              {tick}
+              {tick.label}
             </text>
           </g>
         );
@@ -475,8 +476,8 @@ export function DynamicWeightTimeline({
       <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-sm font-semibold text-white inline-flex items-center gap-1.5">
-            Adaptive priority
-            <InfoTooltip text="Priority (0–100) is the running dynamic weight of concepts you have switched on in Grammar and Lexicon. It rises after misses and falls after clean answers. Each step is a drill. + / − mark when you turn a concept on or off in those menus — not when the dice happens to pick a different topic." />
+            Focus on weak topics
+            <InfoTooltip text="Each line is how likely that concept is to appear, mapped onto the Focus on weak topics guardrail: Low is a known topic near the floor, High is a weak topic near the ceiling. A miss pushes the line up; a clean streak pulls it down. + / − mark Grammar and Lexicon toggles, not dice-roll topic changes." />
           </h2>
           <span className="text-[11px] font-mono text-zinc-400 min-h-[1rem]">
             {playheadLabel ?? "\u00a0"}
@@ -485,7 +486,7 @@ export function DynamicWeightTimeline({
 
         {visibleSeries.length === 0 ? (
           <div className="h-[220px] sm:h-[280px] flex items-center justify-center text-sm text-zinc-500 px-4 text-center">
-            No adaptive-priority history in this range. Grade a few drills and the lines will appear as topics heat up or cool down.
+            No drills in this range yet. Grade a few — misses raise a concept toward High; clean answers ease it toward Low.
           </div>
         ) : (
           <Chart

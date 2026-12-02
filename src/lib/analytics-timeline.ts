@@ -2,8 +2,10 @@ import type { NodeCategory } from "@/lib/types";
 import {
   CONFIG_NODE_CATEGORIES,
   GRAMMAR_CATEGORY_OPTIONS,
+  GUARDRAIL_RANGES,
   LEXICON_NODE_CATEGORIES,
 } from "@/lib/config-ux";
+import { projectProbabilitiesWithGuardrails } from "@/lib/engine/weighting";
 
 export const ANALYTICS_TIME_RANGES = [
   { id: "today", label: "Today" },
@@ -69,10 +71,16 @@ export interface TimelineSeries {
   markers: ToggleMarker[];
 }
 
+export interface SequenceUpdate {
+  node_id: string;
+  weight: number;
+  event_type?: TimelineEventType;
+}
+
 export interface SequenceStep {
   index: number;
   tMs: number;
-  updates: Array<{ node_id: string; weight: number }>;
+  updates: Array<SequenceUpdate>;
   toggles: Array<{ node_id: string; enabled: boolean; weight: number }>;
 }
 
@@ -81,10 +89,12 @@ export type DrillStep = SequenceStep;
 export interface AnalyticsTimeline {
   nodes: TimelineNode[];
   events: TimelineEvent[];
+  floorPct?: number;
+  ceilingPct?: number;
 }
 
 export function analyticsPageBlurb(): string {
-  return "Each drill is one step. Lines are the running priority of concepts you have switched on in Grammar and Lexicon — down toward green is better. + / − mark when you turn a concept on or off.";
+  return "Each drill is one step. Lines are how likely a concept is to appear, from Low (known topics) to High (focus on weak topics). A miss pushes a line up; a clean streak pulls it down. + / − mark Grammar and Lexicon toggles.";
 }
 
 export function isToggleEvent(event: TimelineEvent): boolean {
@@ -101,17 +111,49 @@ export function categoriesForFamily(
   return family === "grammar" ? GRAMMAR_CATEGORY_OPTIONS : LEXICON_CATEGORY_OPTIONS;
 }
 
-/** Lower adaptive priority is the preferred direction: 0 green, 50 yellow, 100 red. */
+/** Low / Medium / High on the Focus on weak topics scale: 0 green, 50 yellow, 100 red. */
 export const WEIGHT_AXIS_TICK_COLORS = {
   low: "#34d399",
   mid: "#fbbf24",
   high: "#f87171",
 } as const;
 
+export const FOCUS_AXIS_TICKS = [
+  { value: 0, label: "Low" },
+  { value: 50, label: "Medium" },
+  { value: 100, label: "High" },
+] as const;
+
 export function weightAxisTickColor(tick: number): string {
   if (tick <= 0) return WEIGHT_AXIS_TICK_COLORS.low;
   if (tick >= 100) return WEIGHT_AXIS_TICK_COLORS.high;
   return WEIGHT_AXIS_TICK_COLORS.mid;
+}
+
+const DEFAULT_WEIGHT = 50;
+
+export function selectionChancesPct(
+  weights: number[],
+  floorPct: number,
+  ceilingPct: number
+): number[] {
+  if (weights.length === 0) return [];
+  return projectProbabilitiesWithGuardrails(
+    weights.map((weight) => Math.max(1, weight)),
+    floorPct,
+    ceilingPct
+  ).map((p) => Number((p * 100).toFixed(1)));
+}
+
+/** Map a concept's chance% onto 0–100 between the known-topic floor and the weak-topic ceiling. */
+export function remapChanceToFocusAxis(
+  chancePct: number,
+  floorPct: number,
+  ceilingPct: number
+): number {
+  const span = Math.max(1, ceilingPct - floorPct);
+  const t = (chancePct - floorPct) / span;
+  return Number((Math.max(0, Math.min(100, t * 100))).toFixed(1));
 }
 
 export function categoryLabel(category: NodeCategory): string {
@@ -163,8 +205,6 @@ function mean(values: number[]): number {
   return values.reduce((sum, n) => sum + n, 0) / values.length;
 }
 
-const DEFAULT_WEIGHT = 50;
-
 export function stepsInRange(
   events: TimelineEvent[],
   startMs: number,
@@ -191,7 +231,11 @@ export function stepsInRange(
         weight: event.dynamic_weight,
       });
     } else {
-      bucket.updates.push({ node_id: event.node_id, weight: event.dynamic_weight });
+      bucket.updates.push({
+        node_id: event.node_id,
+        weight: event.dynamic_weight,
+        event_type: event.event_type,
+      });
     }
   }
   return batches.map((batch, index) => ({
@@ -262,29 +306,49 @@ function seriesFromSequence(params: {
   steps: SequenceStep[];
   startMs: number;
   lemmaById: Map<string, string>;
+  floorPct: number;
+  ceilingPct: number;
 }): TimelineSeries | null {
   if (params.steps.length === 0) return null;
-  const enabled = enabledAtWindowStart(params.nodes, params.events, params.nodeIds, params.startMs);
+  const peers = params.nodes.filter((node) => node.category === params.category);
+  const peerIds = new Set(peers.map((node) => node.node_id));
+  const enabled = enabledAtWindowStart(params.nodes, params.events, peerIds, params.startMs);
   const lastWeight = new Map<string, number>();
-  const inMean = new Set<string>();
+  const practiced = new Set<string>();
 
-  for (const nodeId of params.nodeIds) {
-    const carry = lastWeightBefore(params.events, nodeId, params.startMs);
-    if (carry !== null) lastWeight.set(nodeId, carry);
-    if (enabled.get(nodeId) && lastWeight.has(nodeId)) inMean.add(nodeId);
+  for (const node of peers) {
+    const carry = lastWeightBefore(params.events, node.node_id, params.startMs);
+    lastWeight.set(node.node_id, carry ?? DEFAULT_WEIGHT);
+    if (carry !== null && params.nodeIds.has(node.node_id) && enabled.get(node.node_id)) {
+      practiced.add(node.node_id);
+    }
   }
 
-  const meanOfActive = (): number => {
-    const values = [...inMean].map((id) => lastWeight.get(id) ?? DEFAULT_WEIGHT);
-    if (values.length === 0) return DEFAULT_WEIGHT;
+  const focusOf = (): number => {
+    const enabledPeers = peers.filter((node) => enabled.get(node.node_id) !== false);
+    if (enabledPeers.length === 0) return 0;
+    const chances = selectionChancesPct(
+      enabledPeers.map((node) => lastWeight.get(node.node_id) ?? DEFAULT_WEIGHT),
+      params.floorPct,
+      params.ceilingPct
+    );
+    const chanceById = new Map(enabledPeers.map((node, index) => [node.node_id, chances[index] ?? 0]));
+    const plotted = [...practiced].filter((id) => enabled.get(id) !== false);
+    const ids = plotted.length > 0 ? plotted : enabledPeers.map((node) => node.node_id);
+    const values = ids
+      .filter((id) => params.nodeIds.has(id) || plotted.length === 0)
+      .map((id) =>
+        remapChanceToFocusAxis(chanceById.get(id) ?? 0, params.floorPct, params.ceilingPct)
+      );
+    if (values.length === 0) return 0;
     return Number(mean(values).toFixed(1));
   };
 
-  const startedWithMean = inMean.size > 0;
+  const startedWithPractice = practiced.size > 0;
   const points: TimelinePoint[] = [];
   const markers: ToggleMarker[] = [];
   const emit = (x: number) => {
-    points.push({ t: x, weight: meanOfActive() });
+    points.push({ t: x, weight: focusOf() });
   };
   emit(0);
 
@@ -292,21 +356,22 @@ function seriesFromSequence(params: {
     const added: string[] = [];
     const removed: string[] = [];
     for (const toggle of step.toggles) {
-      if (!params.nodeIds.has(toggle.node_id)) continue;
+      if (!peerIds.has(toggle.node_id)) continue;
       enabled.set(toggle.node_id, toggle.enabled);
       if (toggle.enabled) {
         if (!lastWeight.has(toggle.node_id)) lastWeight.set(toggle.node_id, toggle.weight || DEFAULT_WEIGHT);
-        inMean.add(toggle.node_id);
         added.push(params.lemmaById.get(toggle.node_id) ?? toggle.node_id);
       } else {
-        inMean.delete(toggle.node_id);
+        practiced.delete(toggle.node_id);
         removed.push(params.lemmaById.get(toggle.node_id) ?? toggle.node_id);
       }
     }
     for (const update of step.updates) {
-      if (!params.nodeIds.has(update.node_id)) continue;
+      if (!peerIds.has(update.node_id)) continue;
       lastWeight.set(update.node_id, update.weight);
-      if (enabled.get(update.node_id)) inMean.add(update.node_id);
+      if (params.nodeIds.has(update.node_id) && enabled.get(update.node_id) !== false) {
+        practiced.add(update.node_id);
+      }
     }
     const x = index + 1;
     emit(x);
@@ -319,12 +384,12 @@ function seriesFromSequence(params: {
     }
   });
 
-  const practiced = params.steps.some(
+  const hadActivity = params.steps.some(
     (step) =>
       step.updates.some((update) => params.nodeIds.has(update.node_id)) ||
       step.toggles.some((toggle) => params.nodeIds.has(toggle.node_id))
   );
-  if (!startedWithMean && !practiced) return null;
+  if (!startedWithPractice && !hadActivity) return null;
 
   return {
     id: params.id,
@@ -358,6 +423,8 @@ export function buildDynamicWeightSeries(params: {
   const steps = params.steps ?? params.drills ?? stepsInRange(events, params.startMs, params.endMs);
   const maxSeries = params.maxSeries ?? DEFAULT_MAX_SERIES;
   const lemmaById = new Map(params.timeline.nodes.map((node) => [node.node_id, node.lemma]));
+  const floorPct = params.timeline.floorPct ?? GUARDRAIL_RANGES.floorPct.default;
+  const ceilingPct = params.timeline.ceilingPct ?? GUARDRAIL_RANGES.ceilingPct.default;
 
   if (params.category === "all") {
     return categoriesForFamily(params.family)
@@ -376,6 +443,8 @@ export function buildDynamicWeightSeries(params: {
           steps,
           startMs: params.startMs,
           lemmaById,
+          floorPct,
+          ceilingPct,
         });
       })
       .filter((series): series is TimelineSeries => Boolean(series));
@@ -393,6 +462,8 @@ export function buildDynamicWeightSeries(params: {
         steps,
         startMs: params.startMs,
         lemmaById,
+        floorPct,
+        ceilingPct,
       });
       if (!series) return null;
       const weights = series.points.map((p) => p.weight);

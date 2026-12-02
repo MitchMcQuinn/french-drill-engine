@@ -34,6 +34,11 @@ describe("Analytics dashboard wiring", () => {
     expect(chart).not.toContain("formatTimelineTick");
     expect(timeline).toContain('start: "Earlier"');
     expect(timeline).toContain('end: "Later"');
+    expect(timeline).toContain("remapChanceToFocusAxis");
+    expect(timeline).toContain("selectionChancesPct");
+    expect(timeline).toContain('label: "Low"');
+    expect(chart).toContain("Focus on weak topics");
+    expect(chart).toContain("FOCUS_AXIS_TICKS");
     expect(chart).toContain("ANALYTICS_TIME_RANGES");
     expect(chart).toContain("ANALYTICS_FAMILIES");
     expect(chart).toContain("categoriesForFamily");

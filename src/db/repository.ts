@@ -662,6 +662,7 @@ export function getAnalyticsSummary(viewerId: string) {
         .all()
     : [];
 
+  const guardrails = getEngineConfigForViewer(viewerId);
   const totalAttempts = attempts.length;
   const totalCorrect = attempts.filter((a) => a.isCorrect).length;
   const accuracy = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
@@ -791,6 +792,8 @@ export function getAnalyticsSummary(viewerId: string) {
         dynamic_weight: Number(h.dynamicWeight.toFixed(1)),
         event_type: h.eventType,
       })),
+      floorPct: guardrails.dynamic_floor_pct,
+      ceilingPct: guardrails.dynamic_ceiling_pct,
     },
   };
 }
