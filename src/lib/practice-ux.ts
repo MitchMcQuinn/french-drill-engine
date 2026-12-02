@@ -372,6 +372,10 @@ export const PRACTICE_STREAK_PILL_CLASS =
 export const PRACTICE_VERB_LEMMA_CHIP_CLASS =
   "text-xs font-mono text-yellow-400 border border-yellow-400/40 bg-zinc-900 px-2 py-0.5 rounded" as const;
 
+/** Admin skip-without-grading control: icon only, sits left of the infinitive chip. */
+export const PRACTICE_NEW_EXERCISE_ICON_CLASS =
+  "inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer" as const;
+
 /**
  * After Check Answer, park Next + PASS/FIX in a mobile-only sticky footer so
  * they are not trapped above a long diff. Desktop keeps the inline Next.

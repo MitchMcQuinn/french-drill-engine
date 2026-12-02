@@ -56,6 +56,7 @@ import {
   serializePracticeSession,
   shouldRestorePracticeDrill,
   shouldShowPracticeAccentBar,
+  PRACTICE_NEW_EXERCISE_ICON_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
   PRACTICE_VERB_LEMMA_CHIP_CLASS,
   shouldShowPracticeExerciseChrome,
@@ -105,12 +106,20 @@ describe("Practice UX chrome", () => {
     expect(PRACTICE_STREAK_PILL_CLASS).toContain("text-purple-300");
     expect(PRACTICE_STREAK_PILL_CLASS).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
     expect(PRACTICE_VERB_LEMMA_CHIP_CLASS).toContain("text-yellow-400");
+    expect(PRACTICE_NEW_EXERCISE_ICON_CLASS).toContain("h-6 w-6");
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("[data-app-header-end]");
     expect(src).toContain("createPortal");
     expect(src).toContain("PRACTICE_STREAK_PILL_CLASS");
     expect(src).toContain("PRACTICE_VERB_LEMMA_CHIP_CLASS");
+    expect(src).toContain("PRACTICE_NEW_EXERCISE_ICON_CLASS");
     expect(src).toContain("shouldShowPracticeNewExercise");
+    expect(src).toContain('aria-label="New Exercise"');
+    expect(src).toContain('inline-flex items-center gap-1.5 shrink-0');
+    expect(src.lastIndexOf("className={PRACTICE_NEW_EXERCISE_ICON_CLASS}")).toBeLessThan(
+      src.lastIndexOf("className={PRACTICE_VERB_LEMMA_CHIP_CLASS}")
+    );
+    expect(src).not.toContain(">New Exercise<");
     expect(src).not.toContain("text-emerald-300 font-mono text-xs");
   });
 

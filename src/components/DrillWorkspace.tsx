@@ -69,6 +69,7 @@ import {
   practiceLinePredictiveTextProps,
   practiceSessionSnapshot,
   practiceStickyGradeSummary,
+  PRACTICE_NEW_EXERCISE_ICON_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
   PRACTICE_VERB_LEMMA_CHIP_CLASS,
   practiceStreakAfterGradedAttempt,
@@ -458,27 +459,6 @@ export function DrillWorkspace() {
           )
         : null}
 
-      {showExerciseChrome && showNewExercise && (
-        <div
-          data-practice-chrome="practice-header"
-          className="flex flex-wrap items-center justify-end gap-2.5"
-        >
-          <button
-            type="button"
-            onClick={loadNextExercise}
-            disabled={loadingExercise}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {loadingExercise ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            New Exercise
-          </button>
-        </div>
-      )}
-
       {error && (
         <div className="rounded-lg border border-rose-500/50 bg-rose-950/30 p-4 text-sm text-rose-200 flex items-start gap-2.5">
           <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-rose-400" />
@@ -546,8 +526,27 @@ export function DrillWorkspace() {
                           {practicePromptGenderChip(drill.prompt, drill.roll)}
                         </span>
                       )}
-                      <span className={PRACTICE_VERB_LEMMA_CHIP_CLASS}>
-                        {drill.roll.verb.lemma}
+                      <span className="inline-flex items-center gap-1.5 shrink-0">
+                        {showNewExercise && (
+                          <button
+                            type="button"
+                            data-practice-chrome="practice-header"
+                            aria-label="New Exercise"
+                            title="New Exercise"
+                            onClick={loadNextExercise}
+                            disabled={loadingExercise}
+                            className={PRACTICE_NEW_EXERCISE_ICON_CLASS}
+                          >
+                            {loadingExercise ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <span className={PRACTICE_VERB_LEMMA_CHIP_CLASS}>
+                          {drill.roll.verb.lemma}
+                        </span>
                       </span>
                     </div>
                   </div>
