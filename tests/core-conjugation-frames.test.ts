@@ -323,6 +323,6 @@ describe("Line-1-only grade copy", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "src/lib/llm/grader.ts"), "utf8");
     expect(src).toContain("line2_required");
     expect(src).toMatch(/this drill has only Line 1/);
-    expect(src).toMatch(/one-word conjugated fill/);
+    expect(src).toMatch(/conjugated fill is a complete Line 1/);
   });
 });

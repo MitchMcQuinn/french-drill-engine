@@ -203,12 +203,21 @@ function emptyLineMatch(): LineMatch {
   };
 }
 
-function indexFolded(arr: string[], token: string): number {
-  return arr.findIndex((t) => sameFrenchToken(t, token));
+function indexFolded(arr: string[], token: string, skipIndex = -1): number {
+  let folded = -1;
+  for (let i = 0; i < arr.length; i++) {
+    if (i === skipIndex) continue;
+    const current = arr[i] ?? "";
+    if (normToken(current) === normToken(token)) return i;
+    if (folded < 0 && sameFrenchToken(current, token)) folded = i;
+  }
+  return folded;
 }
 
 export function isAuxiliaryToken(token: string): boolean {
   const n = normToken(token);
+  // à (preposition) folds to a (avoir 3sg). Never treat the preposition as an auxiliary.
+  if (n === "à") return false;
   return AUXILIARIES.has(n) || AUXILIARIES_FOLDED.has(foldAccents(n));
 }
 
@@ -583,7 +592,7 @@ function reversedAdjacentPair(user: string[], canonical: string[]): boolean {
     const right = canonical[i + 1] ?? "";
     if (sameFrenchToken(left, right)) continue;
     const ui = indexFolded(user, left);
-    const uj = indexFolded(user, right);
+    const uj = indexFolded(user, right, ui);
     if (ui >= 0 && uj >= 0 && uj < ui) return true;
   }
   return false;
@@ -776,10 +785,19 @@ function isValidLine1Partial(
     );
     if (!includesHead) return false;
     // Compound / futur proche blanks are multi-word; a lone auxiliary is not enough.
-    if (heads.length >= 2 && user.length < 2) return false;
-    const headsNeedAux = heads.some((head) => isAuxiliaryToken(head) || isAllerPresentToken(head));
-    if (headsNeedAux && !user.some((token) => isAuxiliaryToken(token) || isAllerPresentToken(token))) {
-      return false;
+    if (heads.length >= 2) {
+      const hasAux = user.some(
+        (token) => isAuxiliaryToken(token) || isAllerPresentToken(token)
+      );
+      const hasNonAuxHead = user.some((token) =>
+        heads.some(
+          (head) =>
+            !isAuxiliaryToken(head) &&
+            !isAllerPresentToken(head) &&
+            tokenMatchesVerbHead(token, head)
+        )
+      );
+      if (!hasAux || !hasNonAuxHead) return false;
     }
     return true;
   }
@@ -884,9 +902,11 @@ export function analyzeLineMatch(
   const accentInfo = collectLexicalAccentMisses(u, c, pastParticiple);
   const equivalentExact = tokensEqual(u, c);
   const bagEqual = sameMultiset(u, c);
-  const advPp = adverbParticipleOrderMismatch(u, c);
-  const orderMismatch = (!equivalentExact && bagEqual) || advPp;
   const partialOk = Boolean(opts?.allowPartial) && isValidLine1Partial(u, c, opts?.roll);
+  // A contiguous verb-head fill already matches canonical order. Do not let
+  // à (preposition) folding onto a (auxiliary) invent an adverb/pp reversal.
+  const advPp = !partialOk && adverbParticipleOrderMismatch(u, c);
+  const orderMismatch = (!equivalentExact && bagEqual) || advPp;
   const equivalent =
     (equivalentExact || (partialOk && !orderMismatch)) && !accentInfo.participleAccentMismatch;
 

@@ -5,6 +5,7 @@ import {
   analyzeDrillSubmission,
   analyzeLineMatch,
   applyMechanicalGuards,
+  isAuxiliaryToken,
   subjectAliasFromLemma,
 } from "@/lib/grade-match";
 import { gradeDrillResponse } from "@/lib/llm/grader";
@@ -12,6 +13,7 @@ import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
 
 const CLAIRE_SOPHIE = subjectAliasFromLemma("Claire et Sophie", "elles");
 const ETUDIANTS = subjectAliasFromLemma("Les étudiants", "ils");
+const MARIE = subjectAliasFromLemma("Marie", "elle");
 
 const SCREENSHOT = {
   canonicalLine1: "Claire et Sophie ont immédiatement monté les cartons.",
@@ -313,6 +315,30 @@ function coreEtreHotelRoll(): RollResult {
   };
 }
 
+function coreEtreGarePasseComposeRoll(): RollResult {
+  return {
+    roll_id: "test-a-ete-blank-fill",
+    mode_used: "dynamic",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_passe_compose"),
+    syntactic_frame: node("frame_core_etre"),
+    verb: node("verb_etre"),
+    locked_auxiliary: "avoir",
+    locked_preposition: "à",
+    complement_noun: node("noun_gare"),
+    determiner_mode: "definite",
+    determiner_surface: "la",
+    complement_phrase: "à la gare",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_marie"),
+    active_mechanics: [],
+    stage_audits: [],
+  };
+}
+
 function venirGareRoll(): RollResult {
   return {
     roll_id: "test-viennent-blank-fill",
@@ -379,6 +405,38 @@ describe("Line 1 conjugated blank fills", () => {
     expect(match.equivalent).toBe(false);
   });
 
+  it("does not treat the preposition à as the auxiliary a", () => {
+    expect(isAuxiliaryToken("a")).toBe(true);
+    expect(isAuxiliaryToken("à")).toBe(false);
+  });
+
+  it("accepts the screenshot a été fill without repeating à la gare", () => {
+    const canonical = "Marie a été à la gare.";
+    const roll = coreEtreGarePasseComposeRoll();
+    for (const fill of ["a été", "Marie a été", "Marie a été à la gare."]) {
+      const match = analyzeLineMatch(fill, canonical, MARIE, {
+        allowPartial: true,
+        roll,
+      });
+      expect(match.equivalent, fill).toBe(true);
+      expect(match.orderMismatch, fill).toBe(false);
+    }
+  });
+
+  it("does not accept a participle-only or complement-only fill on that drill", () => {
+    const canonical = "Marie a été à la gare.";
+    const roll = coreEtreGarePasseComposeRoll();
+    expect(
+      analyzeLineMatch("été", canonical, MARIE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
+    expect(
+      analyzeLineMatch("a", canonical, MARIE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
+    expect(
+      analyzeLineMatch("à la gare", canonical, MARIE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
+  });
+
   it("overrides Gemini when it demands a full sentence for a correct blank fill", () => {
     const roll = coreEtreHotelRoll();
     const canonical = "Claire et Sophie sont à l'hôtel.";
@@ -417,6 +475,48 @@ describe("Line 1 conjugated blank fills", () => {
     expect(guarded.line1_correct).toBe(true);
     expect(guarded.is_correct).toBe(true);
     expect(guarded.feedback_summary).not.toMatch(/full sentence required|only provided the verb/i);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+
+  it("overrides Gemini when it demands à la gare after a correct a été fill", () => {
+    const roll = coreEtreGarePasseComposeRoll();
+    const canonical = "Marie a été à la gare.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "Marie a été",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line1.orderMismatch).toBe(false);
+
+    const geminiFail: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "Please include the full complement 'à la gare' to complete the sentence.",
+      error_nodes: [roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiFail,
+      analysis,
+      [...geminiFail.mastered_nodes, roll.verb.node_id],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.feedback_summary).not.toMatch(/full complement|à la gare/i);
     expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
   });
 });
