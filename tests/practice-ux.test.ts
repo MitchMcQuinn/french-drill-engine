@@ -16,12 +16,15 @@ import {
   gradeActionsScrollIntoViewOptions,
   practiceExerciseSurface,
   practiceClozePlaceholder,
+  practiceConjugationCardTitle,
   practiceInputInstruction,
+  practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
   practiceLineFieldName,
   practiceLinePredictiveTextProps,
   practicePassFixLabel,
+  practiceResponseFieldLabel,
   practiceStickyGradeSummary,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
@@ -224,6 +227,15 @@ describe("Practice both lines at once", () => {
     expect(shouldShowPracticeLine2("core_aux_avoir")).toBe(false);
   });
 
+  it("omits the Line 1 prefix on one-line drills", () => {
+    expect(practiceConjugationCardTitle(false)).toBe("Conjugation & Auxiliary");
+    expect(practiceResponseFieldLabel(false)).toBe("Response");
+    expect(practiceLine1DiffTitle(false)).toBe("Diff");
+    expect(practiceConjugationCardTitle(true)).toBe("Line 1 — Conjugation & Auxiliary");
+    expect(practiceResponseFieldLabel(true)).toBe("Line 1 Response");
+    expect(practiceLine1DiffTitle(true)).toBe("Line 1 Diff");
+  });
+
   it("enables Check only when both lines have a response", () => {
     expect(practiceSubmitEnabled("", "")).toBe(false);
     expect(practiceSubmitEnabled("Les voyageuses sont descendues.", "")).toBe(false);
@@ -281,6 +293,10 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="line2-input"');
     expect(src).toContain('data-practice-chrome="input-instruction"');
     expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2, showLine2)");
+    expect(src).toContain("practiceConjugationCardTitle(showLine2)");
+    expect(src).toContain("practiceResponseFieldLabel(showLine2)");
+    expect(src).toContain("practiceLine1DiffTitle(showLine2)");
+    expect(src).not.toContain("Line 1 — Conjugation");
     expect(src).toContain('data-practice-chrome="line1-card"');
     expect(src).toContain('data-practice-chrome="line1-input"');
     const line1Card = src.indexOf('data-practice-chrome="line1-card"');

@@ -46,10 +46,13 @@ import {
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
+  practiceConjugationCardTitle,
   practiceExerciseSurface,
   practiceInputInstruction,
+  practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
+  practiceResponseFieldLabel,
   practiceLinePredictiveTextProps,
   practiceStickyGradeSummary,
   practiceStreakAfterGradedAttempt,
@@ -445,7 +448,7 @@ export function DrillWorkspace() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                        Line 1 — Conjugation &amp; Auxiliary
+                        {practiceConjugationCardTitle(showLine2)}
                       </span>
                       <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                     </div>
@@ -482,7 +485,7 @@ export function DrillWorkspace() {
                       htmlFor="line1-input"
                       className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
                     >
-                      <span>Line 1 Response</span>
+                      <span>{practiceResponseFieldLabel(showLine2)}</span>
                       <InfoTooltip text="Enter either the complete French sentence or just the conjugated verb phrase that fills the blank. Valid surface variations are accepted." />
                     </label>
                     <input
@@ -735,7 +738,7 @@ export function DrillWorkspace() {
           <div className={`grid gap-3 ${showLine2 ? "md:grid-cols-2" : ""}`}>
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                <span>Line 1 Diff</span>
+                <span>{practiceLine1DiffTitle(showLine2)}</span>
                 <InfoTooltip text="Red strikethrough marks words that differed from the reference, including missing accents (cle vs clé, a vs à). Green is the expected form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents still PASS the line with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">

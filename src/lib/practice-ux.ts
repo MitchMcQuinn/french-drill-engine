@@ -60,6 +60,19 @@ export function shouldShowPracticeLine2(frameCode?: string): boolean {
   return frameRequiresLine2(frameCode);
 }
 
+/** One-line drills omit the Line 1 prefix; two-line drills keep it. */
+export function practiceConjugationCardTitle(showLine2: boolean): string {
+  return showLine2 ? "Line 1 — Conjugation & Auxiliary" : "Conjugation & Auxiliary";
+}
+
+export function practiceResponseFieldLabel(showLine2: boolean): string {
+  return showLine2 ? "Line 1 Response" : "Response";
+}
+
+export function practiceLine1DiffTitle(showLine2: boolean): string {
+  return showLine2 ? "Line 1 Diff" : "Diff";
+}
+
 export function practiceSubmitEnabled(
   line1: string,
   line2: string,
