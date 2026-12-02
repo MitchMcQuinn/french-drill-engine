@@ -2,16 +2,20 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { NavShell } from "@/components/NavShell";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import {
+  APP_DESCRIPTION,
+  APP_DOCUMENT_TITLE,
+  APP_NAME,
+} from "@/lib/brand";
 
 export const metadata: Metadata = {
-  applicationName: "French Drill Engine",
-  title: "French Drill Engine — Adaptive Syntax & Conjugation Trainer",
-  description:
-    "Adaptive French syntax and conjugation trainer for auxiliary selection, past participle agreement, clitic pronoun clustering, and clause transformations.",
+  applicationName: APP_NAME,
+  title: APP_DOCUMENT_TITLE,
+  description: APP_DESCRIPTION,
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "French Drill",
+    title: APP_NAME,
   },
   icons: {
     icon: [

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
+import { APP_NAME } from "@/lib/brand";
 import { PRACTICE_ACCENT_BAR_VISIBILITY_CLASS } from "@/lib/practice-ux";
 
 const ROOT = path.resolve(process.cwd());
@@ -25,8 +26,9 @@ describe("Chromium PWA installability", () => {
   const webManifest = manifest();
 
   it("exposes name, start_url, and standalone display", () => {
-    expect(webManifest.name).toBe("French Drill Engine");
-    expect(webManifest.short_name).toBe("French Drill");
+    expect(webManifest.name).toBe(APP_NAME);
+    expect(webManifest.short_name).toBe(APP_NAME);
+    expect(APP_NAME).toBe("Encore");
     expect(webManifest.start_url).toBe("/");
     expect(webManifest.scope).toBe("/");
     expect(webManifest.display).toBe("standalone");

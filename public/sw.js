@@ -20,7 +20,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(request).catch(
       () =>
-        new Response("French Drill Engine is offline.", {
+        new Response("Encore is offline.", {
           status: 503,
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         })

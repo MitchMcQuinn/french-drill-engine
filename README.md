@@ -1,6 +1,6 @@
-# French Drill Engine
+# Encore
 
-A Next.js app that rolls constrained French grammar drills from weighted seed nodes, then grades the learner on the mechanical bottlenecks those rolls imply.
+A Next.js app that rolls constrained French grammar drills from weighted seed nodes, then grades the learner on the mechanical bottlenecks those rolls imply. The product name is Encore; the repo and Fly app stay `french-drill-engine`.
 
 ## Dice-roll dependency tree
 

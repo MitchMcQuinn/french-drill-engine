@@ -1,13 +1,11 @@
 import type { MetadataRoute } from "next";
-
-const DESCRIPTION =
-  "Adaptive French syntax and conjugation trainer for auxiliary selection, past participle agreement, clitic pronoun clustering, and clause transformations.";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "French Drill Engine",
-    short_name: "French Drill",
-    description: DESCRIPTION,
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: APP_DESCRIPTION,
     start_url: "/",
     scope: "/",
     display: "standalone",
