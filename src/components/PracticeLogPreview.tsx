@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Flag, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Flag, RotateCcw, X } from "lucide-react";
 import { ClozePrompt } from "@/components/ClozePrompt";
+import { PageLoading } from "@/components/LoadingArrows";
 import { diffFrenchWords, type DiffToken } from "@/lib/diff";
 import {
   PRACTICE_INPUT_INSTRUCTION_CLASS,
@@ -284,10 +285,7 @@ export function PracticeLogPreview({
             <div className="px-4 sm:px-6 py-5 space-y-5">
               {loadError ? <p className="text-sm text-rose-400">{loadError}</p> : null}
               {!preview && !loadError ? (
-                <div className="flex items-center justify-center py-16 text-zinc-400 gap-2">
-                  <Loader2 className="h-5 w-5 animate-spin text-white" />
-                  <span>Loading preview...</span>
-                </div>
+                <PageLoading label="Loading preview" className="py-16" size="sm" />
               ) : null}
 
               {preview ? (

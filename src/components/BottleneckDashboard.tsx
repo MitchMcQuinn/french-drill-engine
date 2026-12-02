@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { DynamicWeightTimeline } from "@/components/DynamicWeightTimeline";
+import { PageLoading } from "@/components/LoadingArrows";
 import type { AnalyticsTimeline } from "@/lib/analytics-timeline";
 
 export function BottleneckDashboard() {
@@ -29,13 +29,12 @@ export function BottleneckDashboard() {
   }, []);
 
   if (loading || !timeline) {
-    return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading analytics...</span>
-      </div>
-    );
+    return <PageLoading label="Loading analytics" />;
   }
 
-  return <DynamicWeightTimeline timeline={timeline} longestStreak={longestStreak} />;
+  return (
+    <div className="app-content-fade">
+      <DynamicWeightTimeline timeline={timeline} longestStreak={longestStreak} />
+    </div>
+  );
 }

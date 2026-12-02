@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { AppWordmark } from "@/components/AppWordmark";
+import { PageLoading } from "@/components/LoadingArrows";
 
 type RequestStatus = "pending" | "approved" | "denied";
 
@@ -71,7 +72,7 @@ export default function PendingAccessPage() {
       <div className="mx-auto max-w-md w-full space-y-5 py-10 text-center">
         <AppWordmark className="text-4xl sm:text-5xl" />
         {loading ? (
-          <p className="text-sm text-zinc-400">Checking your access…</p>
+          <PageLoading label="Checking your access" className="py-8" size="sm" />
         ) : alreadyAllowed ? (
           <p className="text-sm text-zinc-300">You already have access.</p>
         ) : request?.status === "pending" ? (

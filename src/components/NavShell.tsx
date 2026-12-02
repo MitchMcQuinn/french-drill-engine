@@ -115,7 +115,11 @@ export function NavShell({ children }: { children: React.ReactNode }) {
   if (hideChrome) {
     return (
       <div className="min-h-screen flex flex-col bg-black text-white">
-        <main className="relative z-0 flex-1">{children}</main>
+        <main className="relative z-0 flex-1">
+          <div key={pathname} data-app-view={pathname} className="app-view-transition">
+            {children}
+          </div>
+        </main>
       </div>
     );
   }
@@ -217,7 +221,9 @@ export function NavShell({ children }: { children: React.ReactNode }) {
       )}
 
       <main className="relative z-0 flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8">
-        {children}
+        <div key={pathname} data-app-view={pathname} className="app-view-transition">
+          {children}
+        </div>
       </main>
     </div>
   );

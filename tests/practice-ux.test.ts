@@ -7,7 +7,6 @@ import {
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
-  PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   PRACTICE_INPUT_AUTOCAPITALIZE,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
@@ -565,7 +564,6 @@ describe("Next Exercise transition", () => {
     expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bborder\b/);
     expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bp-\d/);
     expect(PRACTICE_EXERCISE_FADE_CLASS).toBe("practice-exercise-fade");
-    expect(PRACTICE_EXERCISE_SKELETON_PULSE_CLASS).toContain("animate-pulse");
     const css = fs.readFileSync(GLOBALS, "utf8");
     expect(css).toContain("@keyframes practiceFadeIn");
     expect(css).toContain(".practice-exercise-fade");
@@ -579,12 +577,15 @@ describe("Next Exercise transition", () => {
     expect(src).toContain('data-practice-exercise-surface="skeleton"');
     expect(src).toContain('data-practice-exercise-surface="drill"');
     expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");
-    expect(src).toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
+    expect(src).toContain("PageLoading");
+    expect(src).not.toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
     const skeletonBlock = src.slice(
       src.indexOf('data-practice-exercise-surface="skeleton"'),
       src.indexOf('data-practice-exercise-surface="drill"')
     );
-    expect(skeletonBlock).not.toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(skeletonBlock).toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(skeletonBlock).toContain("PageLoading");
+    expect(skeletonBlock).not.toContain("animate-pulse");
     expect(src).toContain("setFocusedField(null)");
     expect(src).not.toContain("loadingExercise && !drill");
     expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");

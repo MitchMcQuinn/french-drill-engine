@@ -106,9 +106,6 @@ export const PRACTICE_EXERCISE_CARD_CLASS = "scroll-mt-20" as const;
 
 export const PRACTICE_EXERCISE_FADE_CLASS = "practice-exercise-fade" as const;
 
-export const PRACTICE_EXERCISE_SKELETON_PULSE_CLASS =
-  "rounded bg-zinc-800 animate-pulse" as const;
-
 /** Streak counts graded attempts only. A correct grade increments; a wrong grade resets. */
 export function practiceStreakAfterGradedAttempt(prev: number, isCorrect: boolean): number {
   return isCorrect ? prev + 1 : 0;

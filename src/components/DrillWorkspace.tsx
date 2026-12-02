@@ -19,6 +19,7 @@ import { diffFrenchWords } from "@/lib/diff";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { PageLoading } from "@/components/LoadingArrows";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
@@ -47,7 +48,6 @@ import {
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
-  PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   parsePracticeSession,
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
@@ -471,20 +471,9 @@ export function DrillWorkspace() {
           key="practice-skeleton"
           data-practice-generating
           data-practice-exercise-surface="skeleton"
-          className={PRACTICE_EXERCISE_CARD_CLASS}
+          className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
         >
-          <div className="space-y-6">
-            <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-3">
-              <div className={`h-3 w-40 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-              <div className={`h-8 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-              <div className={`h-8 w-3/4 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-            </div>
-            <div className="flex flex-col items-center justify-center gap-2 text-zinc-400 py-2">
-              <Loader2 className="h-5 w-5 animate-spin text-white" />
-              <p className="text-sm">Generating your next exercise...</p>
-            </div>
-            <div className={`h-12 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-          </div>
+          <PageLoading label="Generating your next exercise" className="min-h-[40vh]" />
         </div>
       ) : drill ? (
         <div

@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, ChevronRight, Flag, Loader2, RotateCcw } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight, Flag, RotateCcw } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { PageLoading } from "@/components/LoadingArrows";
 import { PracticeLogPreview } from "@/components/PracticeLogPreview";
 import { practiceLogPageBlurb } from "@/lib/config-ux";
 import { practiceLogResponseTeaser, practiceReplayHref } from "@/lib/practice-ux";
@@ -43,16 +44,11 @@ export function PracticeLogPanel() {
   }, []);
 
   if (!attempts) {
-    return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading practice log...</span>
-      </div>
-    );
+    return <PageLoading label="Loading practice log" />;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 app-content-fade">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Practice Log

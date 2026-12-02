@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { PageLoading } from "@/components/LoadingArrows";
 import type { AppRole } from "@/lib/access";
 import { BOOTSTRAP_SUPER_ADMIN_EMAIL } from "@/lib/access";
 
@@ -166,7 +167,7 @@ export function AdminAccessPanel() {
           </p>
         </div>
         {loading ? (
-          <p className="p-4 text-sm text-zinc-400">Loading requests…</p>
+          <PageLoading label="Loading requests" className="py-8" size="sm" />
         ) : openRequests.length === 0 ? (
           <p className="p-4 text-sm text-zinc-500">No pending requests.</p>
         ) : (
@@ -199,7 +200,7 @@ export function AdminAccessPanel() {
 
       <div className="rounded-xl border border-zinc-800 overflow-hidden">
         {loading ? (
-          <p className="p-4 text-sm text-zinc-400">Loading allow list…</p>
+          <PageLoading label="Loading allow list" className="py-8" size="sm" />
         ) : (
           <ul className="divide-y divide-zinc-800">
             {users.map((user) => {

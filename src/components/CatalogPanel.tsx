@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Loader2, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { PageLoading } from "@/components/LoadingArrows";
 import { roleAtLeast, type AppRole } from "@/lib/access";
 import {
   catalogPageBlurb,
@@ -71,16 +72,11 @@ export function CatalogPanel() {
   }
 
   if (allowed !== true || !items) {
-    return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading catalog...</span>
-      </div>
-    );
+    return <PageLoading label="Loading catalog" />;
   }
 
   return (
-    <div className="space-y-6" data-catalog>
+    <div className="space-y-6 app-content-fade" data-catalog>
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">Catalog</h1>
         <p className="text-sm text-zinc-400 mt-0.5">{catalogPageBlurb()}</p>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { PageLoading } from "@/components/LoadingArrows";
 import type { EngineConfigRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import {
@@ -116,16 +116,11 @@ export function GuardrailsPanel() {
   };
 
   if (loading || !config) {
-    return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading guardrails...</span>
-      </div>
-    );
+    return <PageLoading label="Loading guardrails" />;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 app-content-fade">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">

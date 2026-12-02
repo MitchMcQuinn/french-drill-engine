@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, Loader2, Plus, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { PageLoading } from "@/components/LoadingArrows";
 import type { AutoTagOutput } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { addVocabularyPageBlurb } from "@/lib/config-ux";
@@ -175,15 +176,11 @@ export function AddVocabularyPanel() {
   };
 
   if (!allowed) {
-    return (
-      <div className="p-10 flex items-center justify-center text-zinc-400 gap-2 text-sm">
-        <Loader2 className="h-4 w-4 animate-spin text-white" /> Checking access...
-      </div>
-    );
+    return <PageLoading label="Checking access" />;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 app-content-fade">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Add Custom Vocabulary

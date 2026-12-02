@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Search, Trash2 } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import type { NodeCategory, NodeRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { PageLoading } from "@/components/LoadingArrows";
 import { lexiconPageBlurb } from "@/lib/config-ux";
 import { getSemanticTagTitle } from "@/lib/semantic-tags";
 
@@ -104,7 +105,7 @@ export function LexiconManager() {
   }, [nodes, currentTab, search]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 app-content-fade">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
           Lexicon
@@ -157,9 +158,7 @@ export function LexiconManager() {
         </div>
 
         {loading ? (
-          <div className="p-10 flex items-center justify-center text-zinc-400 gap-2 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin text-white" /> Loading lexicon...
-          </div>
+          <PageLoading label="Loading lexicon" className="py-16" size="sm" />
         ) : (
           <div className="divide-y divide-zinc-900">
             {filteredNodes.length === 0 ? (
