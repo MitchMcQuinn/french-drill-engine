@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { NODE_CATEGORIES } from "@/lib/types";
 import {
   adaptationAlphaToSlider,
   adaptationHighLabel,
@@ -16,6 +17,8 @@ import {
   clampAdaptationAlpha,
   clampCeilingPct,
   clampFloorPct,
+  CONFIG_NODE_CATEGORIES,
+  configLexiconHandoff,
   configPageBlurb,
   floorBaselineIncreaseHint,
   floorHighLabel,
@@ -24,6 +27,8 @@ import {
   floorValueLabel,
   GUARDRAIL_RANGES,
   guardrailsRangeBlurb,
+  LEXICON_NODE_CATEGORIES,
+  lexiconPageBlurb,
   sliderToAdaptationAlpha,
 } from "@/lib/config-ux";
 
@@ -130,5 +135,44 @@ describe("Config uses the full grammar graph", () => {
     expect(route).not.toContain("applyPhasePreset");
     expect(nav).not.toContain("Static");
     expect(nav).not.toContain("Dynamic");
+  });
+});
+
+describe("Config and Lexicon split grammar vs vocabulary", () => {
+  it("gives every node category exactly one home", () => {
+    const overlap = CONFIG_NODE_CATEGORIES.filter((c) =>
+      LEXICON_NODE_CATEGORIES.includes(c)
+    );
+    expect(overlap).toEqual([]);
+    expect([...CONFIG_NODE_CATEGORIES, ...LEXICON_NODE_CATEGORIES].sort()).toEqual(
+      [...NODE_CATEGORIES].sort()
+    );
+  });
+
+  it("keeps verbs and determiners on Lexicon, not Config", () => {
+    expect(LEXICON_NODE_CATEGORIES).toEqual(
+      expect.arrayContaining(["verb", "determiner", "noun"])
+    );
+    expect(CONFIG_NODE_CATEGORIES).not.toContain("verb");
+    expect(CONFIG_NODE_CATEGORIES).not.toContain("determiner");
+    expect(configLexiconHandoff()).toMatch(/verbs, determiners/i);
+    expect(lexiconPageBlurb()).toMatch(/clause forms and tenses are on Config/i);
+  });
+
+  it("drops the duplicate tabs from each page", () => {
+    const config = fs.readFileSync(PANEL, "utf8");
+    const lexicon = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/LexiconManager.tsx"),
+      "utf8"
+    );
+    expect(config).not.toMatch(/key:\s*"verb"/);
+    expect(config).not.toMatch(/key:\s*"determiner"/);
+    expect(config).toContain("configLexiconHandoff()");
+    expect(config).toContain('href="/lexicon"');
+    expect(lexicon).not.toContain('id: "clause_form"');
+    expect(lexicon).not.toContain('id: "tense_mood"');
+    expect(lexicon).toContain("lexiconPageBlurb()");
+    expect(lexicon).toContain('href="/config"');
+    expect(lexicon).not.toContain("Grammar &amp; Lexicon Manager");
   });
 });

@@ -1,5 +1,35 @@
+import type { NodeCategory } from "@/lib/types";
+
+/** Grammar systems whose rotation is edited on Config. */
+export const CONFIG_NODE_CATEGORIES: readonly NodeCategory[] = [
+  "clause_form",
+  "tense_mood",
+  "syntactic_frame",
+  "subject",
+  "mechanic",
+];
+
+/** Vocabulary whose inventory is edited on Lexicon. */
+export const LEXICON_NODE_CATEGORIES: readonly NodeCategory[] = [
+  "verb",
+  "noun",
+  "adjective",
+  "adverb",
+  "determiner",
+  "pronoun",
+  "preposition",
+];
+
 export function configPageBlurb(): string {
-  return "The full grammar graph is in rotation. Practice adapts to what you miss. Turn items on or off below.";
+  return "The full grammar graph is in rotation. Practice adapts to what you miss. Turn clause forms, tenses, frames, subjects, and mechanics on or off below.";
+}
+
+export function configLexiconHandoff(): string {
+  return "Verbs, determiners, and other words live on the Lexicon page.";
+}
+
+export function lexiconPageBlurb(): string {
+  return "Add custom words and turn vocabulary on or off. Clause forms and tenses are on Config.";
 }
 
 /** Usable band for each guardrail — not 0–100, so the mix stays mixed. */

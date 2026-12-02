@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Loader2, RotateCcw, Save } from "lucide-react";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
@@ -19,6 +20,7 @@ import {
   ceilingValueLabel,
   clampCeilingPct,
   clampFloorPct,
+  configLexiconHandoff,
   configPageBlurb,
   floorBaselineIncreaseHint,
   floorHighLabel,
@@ -45,16 +47,6 @@ const CONFIG_CATEGORIES: Array<{ key: NodeCategory; label: string; tip: string }
     key: "syntactic_frame",
     label: "Syntactic Frames",
     tip: "Grammatical patterns: core être/avoir conjugation (no pronoun rewrite), labile verbs switching between être and avoir, or reflexive verbs paired with prepositions.",
-  },
-  {
-    key: "verb",
-    label: "Verbs",
-    tip: "Enable, disable, or weight specific verbs in your active practice rotation.",
-  },
-  {
-    key: "determiner",
-    label: "Determiners",
-    tip: "Balances definite articles (le/la/les → past participle agreement) against en-triggering articles. Countable objects get un/une (descendre un dictionnaire); mass/food may get partitive du/de la (acheter du fromage).",
   },
   {
     key: "subject",
@@ -185,7 +177,16 @@ export function ConfigPanel() {
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
             Configuration &amp; Weights
           </h1>
-          <p className="text-sm text-zinc-400 mt-0.5">{configPageBlurb()}</p>
+          <p className="text-sm text-zinc-400 mt-0.5">
+            {configPageBlurb()} {configLexiconHandoff()}{" "}
+            <Link
+              href="/lexicon"
+              data-config-lexicon-handoff
+              className="text-zinc-200 underline underline-offset-2 hover:text-white"
+            >
+              Open Lexicon
+            </Link>
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
