@@ -49,12 +49,17 @@ import {
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   parsePracticeSession,
   practiceConjugationCardTitle,
+  practiceConjugationGradeChip,
   practiceExerciseSurface,
   practiceInputInstruction,
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
   practiceResponseFieldLabel,
+  practiceTransformationCardTitle,
+  practiceTransformationDiffTitle,
+  practiceTransformationFieldLabel,
+  practiceTransformationGradeChip,
   practiceLinePredictiveTextProps,
   practiceSessionSnapshot,
   practiceStickyGradeSummary,
@@ -487,7 +492,7 @@ export function DrillWorkspace() {
             className="space-y-6"
           >
               <div className="grid gap-4">
-                {/* Line 1 Prompt + Response */}
+                {/* Conjugation prompt + response */}
                 <div
                   data-practice-chrome="line1-card"
                   className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5"
@@ -495,7 +500,7 @@ export function DrillWorkspace() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                        {practiceConjugationCardTitle(showLine2)}
+                        {practiceConjugationCardTitle()}
                       </span>
                       <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                     </div>
@@ -538,7 +543,7 @@ export function DrillWorkspace() {
                       htmlFor="line1-input"
                       className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
                     >
-                      <span>{practiceResponseFieldLabel(showLine2)}</span>
+                      <span>{practiceResponseFieldLabel()}</span>
                       <InfoTooltip text="Enter either the complete French sentence or just the conjugated verb phrase that fills the blank. Valid surface variations are accepted." />
                     </label>
                     <input
@@ -557,7 +562,7 @@ export function DrillWorkspace() {
                   </div>
                 </div>
 
-                {/* Line 2 Cue + Response */}
+                {/* Transformation cue + response */}
                 {showLine2 && (
                 <div
                   data-practice-chrome="line2-task"
@@ -567,9 +572,9 @@ export function DrillWorkspace() {
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                          Line 2 — Pronoun / Clause Transformation
+                          {practiceTransformationCardTitle()}
                         </span>
-                        <InfoTooltip text="Rewrite your Line 1 sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
+                        <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
                       </div>
                       <p
                         data-practice-chrome="line2-instruction"
@@ -593,7 +598,7 @@ export function DrillWorkspace() {
                       htmlFor="line2-input"
                       className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
                     >
-                      <span>Line 2 Transformation</span>
+                      <span>{practiceTransformationFieldLabel()}</span>
                       <InfoTooltip text="Write the transformed sentence using pronouns. Both Est-ce que and inversion are accepted for questions." />
                     </label>
                     <input
@@ -768,7 +773,7 @@ export function DrillWorkspace() {
                     : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                 }`}
               >
-                L1: {result.grade.line1_correct ? "PASS" : "FIX"}
+                {practiceConjugationGradeChip()}: {result.grade.line1_correct ? "PASS" : "FIX"}
               </span>
               {showLine2 && (
               <span
@@ -778,7 +783,7 @@ export function DrillWorkspace() {
                     : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                 }`}
               >
-                L2: {result.grade.line2_correct ? "PASS" : "FIX"}
+                {practiceTransformationGradeChip()}: {result.grade.line2_correct ? "PASS" : "FIX"}
               </span>
               )}
             </div>
@@ -788,7 +793,7 @@ export function DrillWorkspace() {
           <div className={`grid gap-3 ${showLine2 ? "md:grid-cols-2" : ""}`}>
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                <span>{practiceLine1DiffTitle(showLine2)}</span>
+                <span>{practiceLine1DiffTitle()}</span>
                 <InfoTooltip text="Red strikethrough marks words that differed from the reference, including missing accents (cle vs clé, a vs à). Green is the expected form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents still PASS the line with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
@@ -821,7 +826,7 @@ export function DrillWorkspace() {
             {showLine2 && (
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                <span>Line 2 Diff</span>
+                <span>{practiceTransformationDiffTitle()}</span>
                 <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference. A clitic (y / en) that changed position is shown as removed from the old slot and inserted in the expected slot. Missing accents are painted the same way; they still PASS with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
@@ -1072,7 +1077,7 @@ export function DrillWorkspace() {
                       : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                   }`}
                 >
-                  L1: {stickyGrade.line1}
+                  {practiceConjugationGradeChip()}: {stickyGrade.line1}
                 </span>
                 {showLine2 && (
                 <span
@@ -1082,7 +1087,7 @@ export function DrillWorkspace() {
                       : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                   }`}
                 >
-                  L2: {stickyGrade.line2}
+                  {practiceTransformationGradeChip()}: {stickyGrade.line2}
                 </span>
                 )}
               </div>
@@ -1120,7 +1125,9 @@ export function DrillWorkspace() {
             <div className="mx-auto max-w-5xl flex items-center gap-2">
               <div className="hidden sm:inline-flex items-center gap-1.5 shrink-0 pr-2 border-r border-zinc-800">
                 <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-white uppercase">
-                  {focusedField === "line1" ? "L1" : "L2"}
+                  {focusedField === "line1"
+                    ? practiceResponseFieldLabel()
+                    : practiceTransformationFieldLabel()}
                 </span>
                 <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                   Accents

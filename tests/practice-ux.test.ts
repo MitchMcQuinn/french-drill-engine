@@ -19,6 +19,7 @@ import {
   PRACTICE_LINE1_PLACEHOLDER,
   PRACTICE_LINE2_PLACEHOLDER,
   practiceConjugationCardTitle,
+  practiceConjugationGradeChip,
   practiceInputInstruction,
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
@@ -27,6 +28,10 @@ import {
   practiceLinePredictiveTextProps,
   practicePassFixLabel,
   practiceResponseFieldLabel,
+  practiceTransformationCardTitle,
+  practiceTransformationDiffTitle,
+  practiceTransformationFieldLabel,
+  practiceTransformationGradeChip,
   practiceStickyGradeSummary,
   PRACTICE_SESSION_STORAGE_KEY,
   PRACTICE_SESSION_VERSION,
@@ -248,13 +253,19 @@ describe("Practice both lines at once", () => {
     expect(shouldShowPracticeLine2("core_aux_avoir")).toBe(false);
   });
 
-  it("omits the Line 1 prefix on one-line drills", () => {
-    expect(practiceConjugationCardTitle(false)).toBe("Conjugation & Auxiliary");
-    expect(practiceResponseFieldLabel(false)).toBe("Response");
-    expect(practiceLine1DiffTitle(false)).toBe("Diff");
-    expect(practiceConjugationCardTitle(true)).toBe("Line 1 — Conjugation & Auxiliary");
-    expect(practiceResponseFieldLabel(true)).toBe("Line 1 Response");
-    expect(practiceLine1DiffTitle(true)).toBe("Line 1 Diff");
+  it("omits Line 1 / Line 2 from card titles, fields, diffs, and grade chips", () => {
+    expect(practiceConjugationCardTitle()).toBe("Conjugation & Auxiliary");
+    expect(practiceResponseFieldLabel()).toBe("Response");
+    expect(practiceLine1DiffTitle()).toBe("Diff");
+    expect(practiceTransformationCardTitle()).toBe("Pronoun / Clause Transformation");
+    expect(practiceTransformationFieldLabel()).toBe("Transformation");
+    expect(practiceTransformationDiffTitle()).toBe("Transformation Diff");
+    expect(practiceConjugationGradeChip()).toBe("CONJ");
+    expect(practiceTransformationGradeChip()).toBe("TRANS");
+    expect(practiceConjugationCardTitle()).not.toMatch(/line\s*1/i);
+    expect(practiceTransformationCardTitle()).not.toMatch(/line\s*2/i);
+    expect(practiceResponseFieldLabel()).not.toMatch(/line\s*1/i);
+    expect(practiceTransformationFieldLabel()).not.toMatch(/line\s*2/i);
   });
 
   it("enables Check only when both lines have a response", () => {
@@ -320,10 +331,22 @@ describe("Practice both lines at once", () => {
     expect(line2Instruction).toBeGreaterThan(src.indexOf('data-practice-chrome="line2-task"'));
     expect(src).not.toContain("text-sm sm:text-base text-zinc-100");
     expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2, showLine2)");
-    expect(src).toContain("practiceConjugationCardTitle(showLine2)");
-    expect(src).toContain("practiceResponseFieldLabel(showLine2)");
-    expect(src).toContain("practiceLine1DiffTitle(showLine2)");
+    expect(src).toContain("practiceConjugationCardTitle()");
+    expect(src).toContain("practiceResponseFieldLabel()");
+    expect(src).toContain("practiceLine1DiffTitle()");
+    expect(src).toContain("practiceTransformationCardTitle()");
+    expect(src).toContain("practiceTransformationFieldLabel()");
+    expect(src).toContain("practiceTransformationDiffTitle()");
+    expect(src).toContain("practiceConjugationGradeChip()");
+    expect(src).toContain("practiceTransformationGradeChip()");
     expect(src).not.toContain("Line 1 — Conjugation");
+    expect(src).not.toContain("Line 2 — Pronoun");
+    expect(src).not.toContain("Line 1 Response");
+    expect(src).not.toContain("Line 2 Transformation");
+    expect(src).not.toContain("Line 2 Diff");
+    expect(src).not.toContain("L1:");
+    expect(src).not.toContain("L2:");
+    expect(src).not.toMatch(/\? "L1" : "L2"/);
     expect(src).toContain('data-practice-chrome="line1-card"');
     expect(src).toContain('data-practice-chrome="line1-input"');
     const line1Card = src.indexOf('data-practice-chrome="line1-card"');
@@ -343,6 +366,7 @@ describe("Practice both lines at once", () => {
     expect(src).not.toContain("practiceCheckGradesAnswer");
     expect(src).not.toContain("setTaskStep");
     expect(src).not.toContain("Fill Line 1 first");
+    expect(src).toContain("formatGradeFeedback");
     expect(src).not.toContain("Marie a descendu les valises");
     expect(src).not.toContain("Elle les a descendues");
     expect(src).toContain("shouldShowPracticeWeightChips()");

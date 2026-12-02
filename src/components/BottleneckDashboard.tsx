@@ -163,7 +163,7 @@ export function BottleneckDashboard() {
           <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider text-zinc-400">
             <span className="inline-flex items-center gap-1">
               Accuracy
-              <InfoTooltip text="Percentage of graded exercises where both Line 1 conjugation and Line 2 pronoun transformation passed." />
+              <InfoTooltip text="Percentage of graded exercises where both conjugation and pronoun transformation passed." />
             </span>
             <Target className="h-4 w-4 text-zinc-500" />
           </div>

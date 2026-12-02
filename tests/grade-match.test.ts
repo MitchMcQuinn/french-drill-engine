@@ -5,7 +5,9 @@ import {
   analyzeDrillSubmission,
   analyzeLineMatch,
   applyMechanicalGuards,
+  formatGradeFeedback,
   isAuxiliaryToken,
+  rewriteLineNumberLabels,
   subjectAliasFromLemma,
 } from "@/lib/grade-match";
 import { gradeDrillResponse } from "@/lib/llm/grader";
@@ -518,5 +520,28 @@ describe("Line 1 conjugated blank fills", () => {
     expect(guarded.is_correct).toBe(true);
     expect(guarded.feedback_summary).not.toMatch(/full complement|à la gare/i);
     expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+});
+
+describe("Learner-facing copy drops Line 1 / Line 2", () => {
+  it("rewrites Line 1 and Line 2 in Gemini feedback", () => {
+    const rewritten = rewriteLineNumberLabels(
+      "Line 1 still needs the expected conjugation, auxiliary, or complement. Line 2 still needs the expected clitic transformation and agreement."
+    );
+    expect(rewritten).toBe(
+      "The conjugated answer still needs the expected conjugation, auxiliary, or complement. The transformation still needs the expected clitic transformation and agreement."
+    );
+    expect(rewritten).not.toMatch(/\bLine 1\b/i);
+    expect(rewritten).not.toMatch(/\bLine 2\b/i);
+  });
+
+  it("formatGradeFeedback strips Line 1 / Line 2 even without a roll", () => {
+    const shown = formatGradeFeedback(
+      "Line 1 failed because the auxiliary is wrong. Line 2 failed because the clitic is missing."
+    );
+    expect(shown).toMatch(/The conjugated answer failed/);
+    expect(shown).toMatch(/The transformation failed/);
+    expect(shown).not.toMatch(/\bLine 1\b/i);
+    expect(shown).not.toMatch(/\bLine 2\b/i);
   });
 });

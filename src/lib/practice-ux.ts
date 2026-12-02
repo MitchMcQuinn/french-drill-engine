@@ -52,7 +52,7 @@ export function practiceExerciseSurface(
   return "drill";
 }
 
-/** Prompt surface: no outer card padding or border — Line 1 / Line 2 cards carry their own chrome. */
+/** Prompt surface: no outer card padding or border — the two exercise cards carry their own chrome. */
 export const PRACTICE_EXERCISE_CARD_CLASS = "scroll-mt-20" as const;
 
 export const PRACTICE_EXERCISE_FADE_CLASS = "practice-exercise-fade" as const;
@@ -71,25 +71,45 @@ export function practiceStreakAfterSkippedOrRegenerated(prev: number): number {
 }
 
 /**
- * Pronoun-rewrite frames show Line 2 from the start.
- * Core être/avoir conjugation frames are Line 1 only.
+ * Pronoun-rewrite frames show the transformation card from the start.
+ * Core être/avoir conjugation frames are conjugation-only.
  */
 export function shouldShowPracticeLine2(frameCode?: string): boolean {
   if (!frameCode) return true;
   return frameRequiresLine2(frameCode);
 }
 
-/** One-line drills omit the Line 1 prefix; two-line drills keep it. */
-export function practiceConjugationCardTitle(showLine2: boolean): string {
-  return showLine2 ? "Line 1 — Conjugation & Auxiliary" : "Conjugation & Auxiliary";
+/** Learner-facing chrome never says Line 1 / Line 2 — the rewrite sentence names the first input. */
+export function practiceConjugationCardTitle(): string {
+  return "Conjugation & Auxiliary";
 }
 
-export function practiceResponseFieldLabel(showLine2: boolean): string {
-  return showLine2 ? "Line 1 Response" : "Response";
+export function practiceResponseFieldLabel(): string {
+  return "Response";
 }
 
-export function practiceLine1DiffTitle(showLine2: boolean): string {
-  return showLine2 ? "Line 1 Diff" : "Diff";
+export function practiceLine1DiffTitle(): string {
+  return "Diff";
+}
+
+export function practiceTransformationCardTitle(): string {
+  return "Pronoun / Clause Transformation";
+}
+
+export function practiceTransformationFieldLabel(): string {
+  return "Transformation";
+}
+
+export function practiceTransformationDiffTitle(): string {
+  return "Transformation Diff";
+}
+
+export function practiceConjugationGradeChip(): string {
+  return "CONJ";
+}
+
+export function practiceTransformationGradeChip(): string {
+  return "TRANS";
 }
 
 export function practiceSubmitEnabled(
@@ -168,7 +188,7 @@ export function practicePassFixLabel(correct: boolean): PracticePassFixLabel {
   return correct ? "PASS" : "FIX";
 }
 
-/** One-line L1/L2 PASS/FIX for the mobile sticky grade footer. */
+/** One-line CONJ/TRANS PASS/FIX for the mobile sticky grade footer. */
 export function practiceStickyGradeSummary(grade: {
   line1_correct: boolean;
   line2_correct: boolean;

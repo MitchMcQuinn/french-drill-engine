@@ -469,6 +469,24 @@ export function rewriteLine1OnlyFeedback(summary: string, roll: RollResult): str
   return tidyFeedback(out);
 }
 
+/** Learner-facing copy never says Line 1 / Line 2. */
+export function rewriteLineNumberLabels(summary: string): string {
+  let out = summary
+    .replace(/\b(?:both )?Line 1 and Line 2\b/gi, "both answers")
+    .replace(/\blines 1 and 2\b/gi, "both answers")
+    .replace(/\bLine 1\b/gi, "the conjugated answer")
+    .replace(/\bLine 2\b/gi, "the transformation");
+  out = out.replace(
+    /(^|[.!?]\s+)the conjugated answer\b/g,
+    (_m, lead: string) => `${lead}The conjugated answer`
+  );
+  out = out.replace(
+    /(^|[.!?]\s+)the transformation\b/g,
+    (_m, lead: string) => `${lead}The transformation`
+  );
+  return tidyFeedback(out);
+}
+
 export function formatGradeFeedback(
   summary: string,
   lockedAuxiliary?: string | null,
@@ -478,8 +496,10 @@ export function formatGradeFeedback(
   const afterElision = lockedAuxiliary
     ? stripWrongAuxiliaryElisionAdvice(plain, lockedAuxiliary)
     : plain;
-  if (!roll) return afterElision;
-  return rewriteLine1OnlyFeedback(rewriteIndefiniteCodFeedback(afterElision, roll), roll);
+  const labeled = roll
+    ? rewriteLine1OnlyFeedback(rewriteIndefiniteCodFeedback(afterElision, roll), roll)
+    : afterElision;
+  return rewriteLineNumberLabels(labeled);
 }
 
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
@@ -1011,23 +1031,29 @@ export function buildMechanicalFeedback(
 
   const orderLines: string[] = [];
   if (!line1Correct && (line1.orderMismatch || line1.adverbParticipleOrderMismatch)) {
-    orderLines.push("Line 1");
+    orderLines.push("Conjugation");
   } else if (!line1Correct && line1.participleAccentMismatch) {
-    parts.push("Line 1 still needs the expected past participle (é vs e changes the conjugation).");
+    parts.push(
+      "The conjugated answer still needs the expected past participle (é vs e changes the conjugation)."
+    );
   } else if (!line1Correct) {
-    parts.push("Line 1 still needs the expected conjugation, auxiliary, or complement.");
+    parts.push(
+      "The conjugated answer still needs the expected conjugation, auxiliary, or complement."
+    );
   }
 
   if (!line1Only && !line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
-    orderLines.push("Line 2");
+    orderLines.push("Transformation");
   } else if (!line1Only && !line2Correct && line2.participleAccentMismatch) {
-    parts.push("Line 2 still needs the expected past participle (é vs e changes the conjugation).");
+    parts.push(
+      "The transformation still needs the expected past participle (é vs e changes the conjugation)."
+    );
   } else if (!line1Only && !line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
     parts.push(
-      `Line 2 still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
+      `The transformation still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
     );
   } else if (!line1Only && !line2Correct) {
-    parts.push("Line 2 still needs the expected clitic transformation and agreement.");
+    parts.push("The transformation still needs the expected clitic transformation and agreement.");
   }
 
   if (orderLines.length === 2) {

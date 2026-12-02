@@ -11,6 +11,7 @@ import {
   fixRewriteSpelling,
   line2InstructionLanguage,
   line2InstructionLeaksAnswer,
+  line2InstructionReferencesFirstInput,
   rolledSubjectIsNamedNp,
 } from "@/lib/llm/line2-instruction";
 import { applyMechanicalNaturalness } from "@/lib/llm/naturalness-filter";
@@ -125,8 +126,10 @@ function assertInstructionMatchesGrade(instruction: string, roll: RollResult) {
   expect(instruction).toContain(REWRITE_VERB);
   expect(instruction).not.toMatch(/\bRewite\b/);
   expect(instruction).not.toMatch(/\bRewrite\b/);
+  expect(instruction).not.toMatch(/\bline\s*[12]\b/i);
   expect(line2InstructionLanguage(instruction)).toBe("french");
   expect(line2InstructionLeaksAnswer(instruction, roll)).toBe(false);
+  expect(line2InstructionReferencesFirstInput(instruction)).toBe(true);
 }
 
 describe("fixRewriteSpelling (novice-test-2 drill 6)", () => {
@@ -182,6 +185,32 @@ describe("Line 2 instruction matches grading", () => {
       "Réécrivez l'impératif en remplaçant « ces lettres » par le pronom qui convient."
     );
     expect(line2InstructionLanguage(instruction)).toBe("french");
+    expect(line2InstructionReferencesFirstInput(instruction)).toBe(true);
+  });
+
+  it("always names the first sentence, never Line 1 or Line 2", () => {
+    expect(
+      line2InstructionReferencesFirstInput(
+        "Réécrivez l'impératif en remplaçant « l'ordinateur » par le pronom qui convient."
+      )
+    ).toBe(true);
+    expect(
+      line2InstructionReferencesFirstInput(
+        "Réécrivez la phrase en remplaçant « une clé » par le pronom qui convient."
+      )
+    ).toBe(true);
+    expect(
+      line2InstructionReferencesFirstInput(
+        "Rewite Line 1 by replacing the prepositional phrase with the correct pronoun."
+      )
+    ).toBe(false);
+
+    const declarative = buildGradedLine2Instruction(
+      { expected_line2_canonical: "Elle en est immédiatement descendue." },
+      drill6Roll()
+    );
+    expect(line2InstructionReferencesFirstInput(declarative)).toBe(true);
+    expect(declarative).not.toMatch(/\bline\s*[12]\b/i);
   });
 
   it("repairs the screenshot Rewite copy: French Réécrivez, subject swap, no Hint leak", () => {

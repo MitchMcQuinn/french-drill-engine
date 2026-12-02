@@ -174,6 +174,12 @@ export function line2InstructionLeaksAnswer(text: string, roll: RollResult): boo
   return false;
 }
 
+/** True when rewrite copy points at the first answer (mood or “la phrase”), not “Line 1”. */
+export function line2InstructionReferencesFirstInput(text: string): boolean {
+  if (/\bline\s*[12]\b/i.test(text)) return false;
+  return /\bréécrivez\s+(l'impératif|la phrase)\b/i.test(text);
+}
+
 /** French Line 2 instruction that names every transformation the grader scores. */
 export function buildGradedLine2Instruction(
   prompt: Pick<PromptRenderOutput, "expected_line2_canonical">,
