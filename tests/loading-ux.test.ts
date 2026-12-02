@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { LOADING_FADE_MS, LOADING_REVEAL_DELAY_MS } from "../src/lib/loading-ux";
-import { VIEW_FADE_IN_MS, VIEW_FADE_OUT_MS } from "../src/lib/view-ux";
+import { VIEW_FADE_IN_MS, VIEW_FADE_OUT_MS, VIEW_TRANSITION_MS } from "../src/lib/view-ux";
 
 const ROOT = process.cwd();
 const ARROWS = path.resolve(ROOT, "src/components/LoadingArrows.tsx");
@@ -41,8 +41,9 @@ describe("view transitions and loading arrows", () => {
   });
 
   it("eases the previous view out and the next view in", () => {
-    expect(VIEW_FADE_OUT_MS).toBe(400);
-    expect(VIEW_FADE_IN_MS).toBe(400);
+    expect(VIEW_FADE_OUT_MS).toBe(220);
+    expect(VIEW_FADE_IN_MS).toBe(360);
+    expect(VIEW_TRANSITION_MS).toBe(580);
     const nav = fs.readFileSync(NAV, "utf8");
     const stage = fs.readFileSync(STAGE, "utf8");
     const css = fs.readFileSync(GLOBALS, "utf8");
@@ -60,7 +61,11 @@ describe("view transitions and loading arrows", () => {
     expect(css).toContain("::view-transition-old(encore-view)");
     expect(css).toContain("::view-transition-new(encore-view)");
     expect(css).toContain("::view-transition-group(encore-view)");
-    expect(css).toContain("cubic-bezier(0.4, 0, 0.6, 1)");
+    expect(css).toContain("appViewOut 220ms");
+    expect(css).toContain("@keyframes appViewInAfterOut");
+    expect(css).toContain("appViewInAfterOut 580ms linear both");
+    expect(css).toContain("animation-duration: 580ms");
+    expect(css).toContain("cubic-bezier(0.4, 0, 1, 1)");
     expect(css).toContain("cubic-bezier(0.16, 1, 0.3, 1)");
     expect(css).toContain("@keyframes encoreSpin");
     expect(css).toContain(".encore-loading-arrows");
