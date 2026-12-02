@@ -58,7 +58,7 @@ When rolled_constraints.line2_required is false (core être / avoir conjugation)
 
 Fuzzy Multi-Answer Validation Rules:
 - ACCEPT all grammatically valid surface forms that satisfy the rolled constraints:
-  * User may write ONLY the blank verb phrase for Line 1 OR the full sentence — accept either if grammatically correct AND word order matches the canonical.
+  * User may write ONLY the blank verb phrase for Line 1 OR the full sentence — accept either if grammatically correct AND word order matches the canonical. A one-word conjugated fill (sont, est, viennent, ai) is a complete Line 1 when it matches the blank. Do NOT fail Line 1 for omitting the rest of the sentence, and never write that a full sentence is required.
   * Accept both "Est-ce que..." and subject-verb inversion for interrogative clauses.
   * Accept a valid subject pronoun (il / elle / ils / elles / on / nous / vous / tu) that correctly replaces a named NP subject (e.g. "Elles" for "Claire et Sophie", "Ils" for "Les étudiants"). This is NOT an extra/wrong word.
   * After negation (ne … pas / plus / jamais), indefinite and partitive des / du / de la / de l' MUST become de / d' (n'a pas sorti de cartons, NOT des cartons). If the learner used de/d' and the canonical still has des/du/de la, the learner is correct. Do NOT fail the line and do NOT put the complement noun (e.g. noun_cartons) in error_nodes for that.
@@ -93,6 +93,7 @@ Adjust the grade when needed:
 - Indefinite un/une is a COD. Never call une clé a prepositional object. Line 2 wants en; "Tu en as descendu une" is complete and correct. Using la is a mapping miss — say "indefinite un/une → en".
 - Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS the affected line(s) for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
 - If this drill has only Line 1 (rolled_constraints.line2_required is false, or line2_instruction says conjugation only), do not mention Line 2 or "both lines". Talk about the one sentence.
+- Line 1 may be only the conjugated blank (sont, viennent). That is not incomplete. Do not require the full sentence.
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
 - Write French elisions with a plain apostrophe (n'a, l'a, d'escalier). Never backslash-escape apostrophes in feedback_summary or canonical sentences.
