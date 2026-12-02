@@ -2,16 +2,21 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { NavShell } from "@/components/NavShell";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import {
+  APP_DESCRIPTION,
+  APP_DOCUMENT_TITLE,
+  APP_NAME,
+} from "@/lib/brand";
+import { silkscreen } from "@/lib/fonts";
 
 export const metadata: Metadata = {
-  applicationName: "French Drill Engine",
-  title: "French Drill Engine — Adaptive Syntax & Conjugation Trainer",
-  description:
-    "Adaptive French syntax and conjugation trainer for auxiliary selection, past participle agreement, clitic pronoun clustering, and clause transformations.",
+  applicationName: APP_NAME,
+  title: APP_DOCUMENT_TITLE,
+  description: APP_DESCRIPTION,
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "French Drill",
+    title: APP_NAME,
   },
   icons: {
     icon: [
@@ -35,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" className="dark">
+    <html lang="fr" className={`dark ${silkscreen.variable}`}>
       <body className="min-h-screen antialiased bg-black text-white selection:bg-white selection:text-black">
         <ServiceWorkerRegister />
         <NavShell>{children}</NavShell>

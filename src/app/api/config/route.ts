@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  applyPhasePreset,
   getEngineConfig,
   resetSeedWeights,
   updateEngineConfig,
@@ -12,18 +11,27 @@ import {
   readJsonBody,
   requireApiCaller,
 } from "@/lib/api-guard";
+import { GUARDRAIL_RANGES } from "@/lib/config-ux";
 import { getGeminiModelName, isGeminiConfigured } from "@/lib/llm/client";
-import { WEIGHTING_MODES } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const PatchConfigSchema = z.object({
-  mode: z.enum(WEIGHTING_MODES).optional(),
-  dynamic_floor_pct: z.number().min(1).max(25).optional(),
-  dynamic_ceiling_pct: z.number().min(20).max(80).optional(),
-  decay_alpha: z.number().min(0.05).max(0.8).optional(),
-  active_phase: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-  apply_phase_preset: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  dynamic_floor_pct: z
+    .number()
+    .min(GUARDRAIL_RANGES.floorPct.min)
+    .max(GUARDRAIL_RANGES.floorPct.max)
+    .optional(),
+  dynamic_ceiling_pct: z
+    .number()
+    .min(GUARDRAIL_RANGES.ceilingPct.min)
+    .max(GUARDRAIL_RANGES.ceilingPct.max)
+    .optional(),
+  decay_alpha: z
+    .number()
+    .min(GUARDRAIL_RANGES.adaptationPct.min / 100)
+    .max(GUARDRAIL_RANGES.adaptationPct.max / 100)
+    .optional(),
   reset_weights: z.boolean().optional(),
 });
 
@@ -63,12 +71,7 @@ export async function PATCH(request: Request) {
       resetSeedWeights();
     }
 
-    let config = getEngineConfig();
-    if (parsed.data.apply_phase_preset) {
-      config = applyPhasePreset(parsed.data.apply_phase_preset);
-    } else {
-      config = updateEngineConfig(parsed.data);
-    }
+    const config = updateEngineConfig(parsed.data);
 
     return jsonPrivate({
       config,

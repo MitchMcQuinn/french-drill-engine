@@ -1,4 +1,13 @@
-import { getNounMeta, getSubjectMeta, getVerbMeta } from "@/lib/engine/constraints";
+import {
+  frameRequiresLine2,
+  getFrameCode,
+  getNounMeta,
+  getSubjectMeta,
+  getTenseCode,
+  getVerbMeta,
+  isCompoundTense,
+  isFuturProche,
+} from "@/lib/engine/constraints";
 import {
   coerceNegatedObjectArticle,
   learnerUsedArticleOfNegation,
@@ -10,6 +19,7 @@ import {
   indefiniteCodNumeral,
   isTransitiveIndefiniteCod,
 } from "@/lib/llm/indefinite-cod-cue";
+import { stripImperativePersonCues } from "@/lib/llm/visible-imperative-person";
 import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { GradeOutput, RollResult } from "@/lib/types";
 
@@ -87,7 +97,7 @@ const AVOIR_AUX_SET = new Set<string>(AVOIR_AUX);
 const ETRE_AUX_SET = new Set<string>(ETRE_AUX);
 
 export function tokenizeFrench(text: string): string[] {
-  return stripSubjectGenderTags(text)
+  return stripImperativePersonCues(stripSubjectGenderTags(text))
     .replace(/[’']/g, "'")
     .split(/\s+/)
     .map((t) => t.replace(/^[«»""]+|[«»""]+$/g, ""))
@@ -194,12 +204,21 @@ function emptyLineMatch(): LineMatch {
   };
 }
 
-function indexFolded(arr: string[], token: string): number {
-  return arr.findIndex((t) => sameFrenchToken(t, token));
+function indexFolded(arr: string[], token: string, skipIndex = -1): number {
+  let folded = -1;
+  for (let i = 0; i < arr.length; i++) {
+    if (i === skipIndex) continue;
+    const current = arr[i] ?? "";
+    if (normToken(current) === normToken(token)) return i;
+    if (folded < 0 && sameFrenchToken(current, token)) folded = i;
+  }
+  return folded;
 }
 
 export function isAuxiliaryToken(token: string): boolean {
   const n = normToken(token);
+  // à (preposition) folds to a (avoir 3sg). Never treat the preposition as an auxiliary.
+  if (n === "à") return false;
   return AUXILIARIES.has(n) || AUXILIARIES_FOLDED.has(foldAccents(n));
 }
 
@@ -435,6 +454,40 @@ export function stripWrongAuxiliaryElisionAdvice(
   return tidyFeedback(out);
 }
 
+/**
+ * Core être/avoir drills grade one sentence. Gemini still says "both lines".
+ */
+export function rewriteLine1OnlyFeedback(summary: string, roll: RollResult): string {
+  if (frameRequiresLine2(getFrameCode(roll.syntactic_frame))) return summary;
+  let out = summary
+    .replace(/\bboth (?:of )?(?:your |the )?(?:two )?lines\b/gi, "the sentence")
+    .replace(/\bthe two lines\b/gi, "the sentence")
+    .replace(/\b(?:both )?Line 1 and Line 2\b/gi, "the sentence")
+    .replace(/\blines 1 and 2\b/gi, "the sentence")
+    .replace(/\beach line\b/gi, "the sentence")
+    .replace(/\bthe sentence are\b/gi, "the sentence is");
+  out = out.replace(/(^|[.!?]\s+)the sentence\b/g, (_m, lead: string) => `${lead}The sentence`);
+  return tidyFeedback(out);
+}
+
+/** Learner-facing copy never says Line 1 / Line 2. */
+export function rewriteLineNumberLabels(summary: string): string {
+  let out = summary
+    .replace(/\b(?:both )?Line 1 and Line 2\b/gi, "both answers")
+    .replace(/\blines 1 and 2\b/gi, "both answers")
+    .replace(/\bLine 1\b/gi, "the conjugated answer")
+    .replace(/\bLine 2\b/gi, "the transformation");
+  out = out.replace(
+    /(^|[.!?]\s+)the conjugated answer\b/g,
+    (_m, lead: string) => `${lead}The conjugated answer`
+  );
+  out = out.replace(
+    /(^|[.!?]\s+)the transformation\b/g,
+    (_m, lead: string) => `${lead}The transformation`
+  );
+  return tidyFeedback(out);
+}
+
 export function formatGradeFeedback(
   summary: string,
   lockedAuxiliary?: string | null,
@@ -444,8 +497,10 @@ export function formatGradeFeedback(
   const afterElision = lockedAuxiliary
     ? stripWrongAuxiliaryElisionAdvice(plain, lockedAuxiliary)
     : plain;
-  if (!roll) return afterElision;
-  return rewriteIndefiniteCodFeedback(afterElision, roll);
+  const labeled = roll
+    ? rewriteLine1OnlyFeedback(rewriteIndefiniteCodFeedback(afterElision, roll), roll)
+    : afterElision;
+  return rewriteLineNumberLabels(labeled);
 }
 
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
@@ -558,7 +613,7 @@ function reversedAdjacentPair(user: string[], canonical: string[]): boolean {
     const right = canonical[i + 1] ?? "";
     if (sameFrenchToken(left, right)) continue;
     const ui = indexFolded(user, left);
-    const uj = indexFolded(user, right);
+    const uj = indexFolded(user, right, ui);
     if (ui >= 0 && uj >= 0 && uj < ui) return true;
   }
   return false;
@@ -587,9 +642,188 @@ function adverbParticipleOrderMismatch(user: string[], canonical: string[]): boo
   return reversedAdjacentPair(user, canonical);
 }
 
-function isValidLine1Partial(user: string[], canonical: string[]): boolean {
+const CLOSED_CLASS_TOKENS = new Set([
+  "le",
+  "la",
+  "les",
+  "un",
+  "une",
+  "des",
+  "du",
+  "de",
+  "d'",
+  "l'",
+  "au",
+  "aux",
+  "à",
+  "en",
+  "y",
+  "ne",
+  "n'",
+  "pas",
+  "plus",
+  "jamais",
+  "et",
+  "ou",
+  "que",
+  "qui",
+  "dont",
+  "où",
+  "dans",
+  "sur",
+  "sous",
+  "avec",
+  "pour",
+  "par",
+  "chez",
+  "vers",
+  "entre",
+  "je",
+  "tu",
+  "il",
+  "elle",
+  "on",
+  "nous",
+  "vous",
+  "ils",
+  "elles",
+  "ce",
+  "cet",
+  "cette",
+  "ces",
+  "mon",
+  "ma",
+  "mes",
+  "ton",
+  "ta",
+  "tes",
+  "son",
+  "sa",
+  "ses",
+  "notre",
+  "nos",
+  "votre",
+  "vos",
+  "leur",
+  "leurs",
+]);
+
+const ALLER_PRESENT_TOKENS = new Set(["vais", "vas", "va", "allons", "allez", "vont"]);
+
+function isClosedClassToken(token: string): boolean {
+  const n = normToken(token);
+  if (CLOSED_CLASS_TOKENS.has(n) || CLOSED_CLASS_TOKENS.has(foldAccents(n))) return true;
+  if (/^(?:l'|d'|n'|j'|m'|t'|s'|c')/i.test(n)) {
+    const rest = n.slice(2);
+    if (CLOSED_CLASS_TOKENS.has(rest) || CLOSED_CLASS_TOKENS.has(foldAccents(rest))) return true;
+  }
+  return false;
+}
+
+function bareNounToken(token: string): string {
+  return normToken(token).replace(/^(?:l'|d')/i, "");
+}
+
+function isComplementNounToken(token: string, roll?: RollResult | null): boolean {
+  const noun = roll?.complement_noun;
+  if (!noun) return false;
+  const lemma = noun.lemma;
+  const plural = getNounMeta(noun).plural_form;
+  const bare = bareNounToken(token);
+  return (
+    sameFrenchToken(token, lemma) ||
+    sameFrenchToken(bare, lemma) ||
+    Boolean(
+      plural && (sameFrenchToken(token, plural) || sameFrenchToken(bare, plural))
+    )
+  );
+}
+
+function isAllerPresentToken(token: string): boolean {
+  const n = foldAccents(normToken(token));
+  return ALLER_PRESENT_TOKENS.has(n);
+}
+
+function tokenMatchesVerbHead(user: string, head: string): boolean {
+  if (sameFrenchToken(user, head)) return true;
+  const h = normToken(head);
+  const u = normToken(user);
+  if (h.startsWith("n'") && sameFrenchToken(u, h.slice(2))) return true;
+  if (u.startsWith("n'") && sameFrenchToken(h, u.slice(2))) return true;
+  return false;
+}
+
+function isElidedAuxPartial(user: string[], canonical: string[]): boolean {
+  if (user.length !== 1) return false;
+  const form = normToken(user[0] ?? "");
+  if (!isAuxiliaryToken(form)) return false;
+  return canonical.some((token) => tokenMatchesVerbHead(form, token));
+}
+
+/**
+ * Tokens the Line 1 blank is actually testing: conjugated verb, or
+ * auxiliary + participle / aller + infinitive.
+ */
+function verbHeadTokens(canonical: string[], roll?: RollResult | null): string[] {
+  if (!roll) return [];
+  const tense = getTenseCode(roll.tense_mood);
+  if (isCompoundTense(tense)) {
+    const pp = getVerbMeta(roll.verb).past_participle;
+    return canonical.filter(
+      (t) => isAuxiliaryToken(t) || (pp ? isRolledParticipleForm(t, pp) : false)
+    );
+  }
+  if (isFuturProche(tense)) {
+    const inf =
+      roll.verb.lemma.replace(/^(?:se\s+|s')/i, "").split(" ")[0] ?? roll.verb.lemma;
+    return canonical.filter(
+      (t) => isAllerPresentToken(t) || sameFrenchToken(t, inf)
+    );
+  }
+  const adverb = roll.modifier_adverb?.lemma;
+  return canonical.filter((t) => {
+    if (isClosedClassToken(t)) return false;
+    if (isComplementNounToken(t, roll)) return false;
+    if (adverb && sameFrenchToken(t, adverb)) return false;
+    return true;
+  });
+}
+
+function isValidLine1Partial(
+  user: string[],
+  canonical: string[],
+  roll?: RollResult | null
+): boolean {
+  if (user.length === 0) return false;
+  const contiguous =
+    isContiguousSubsequence(user, canonical) || isElidedAuxPartial(user, canonical);
+  if (!contiguous) return false;
+
+  const heads = verbHeadTokens(canonical, roll);
+  if (heads.length > 0) {
+    const includesHead = user.some((token) =>
+      heads.some((head) => tokenMatchesVerbHead(token, head))
+    );
+    if (!includesHead) return false;
+    // Compound / futur proche blanks are multi-word; a lone auxiliary is not enough.
+    if (heads.length >= 2) {
+      const hasAux = user.some(
+        (token) => isAuxiliaryToken(token) || isAllerPresentToken(token)
+      );
+      const hasNonAuxHead = user.some((token) =>
+        heads.some(
+          (head) =>
+            !isAuxiliaryToken(head) &&
+            !isAllerPresentToken(head) &&
+            tokenMatchesVerbHead(token, head)
+        )
+      );
+      if (!hasAux || !hasNonAuxHead) return false;
+    }
+    return true;
+  }
+
   if (user.length < 2) return false;
-  if (!isContiguousSubsequence(user, canonical)) return false;
   const canonicalHasAux = canonical.some((t) => isAuxiliaryToken(t));
   if (canonicalHasAux) return user.some((t) => isAuxiliaryToken(t));
   return true;
@@ -689,9 +923,11 @@ export function analyzeLineMatch(
   const accentInfo = collectLexicalAccentMisses(u, c, pastParticiple);
   const equivalentExact = tokensEqual(u, c);
   const bagEqual = sameMultiset(u, c);
-  const advPp = adverbParticipleOrderMismatch(u, c);
+  const partialOk = Boolean(opts?.allowPartial) && isValidLine1Partial(u, c, opts?.roll);
+  // A contiguous verb-head fill already matches canonical order. Do not let
+  // à (preposition) folding onto a (auxiliary) invent an adverb/pp reversal.
+  const advPp = !partialOk && adverbParticipleOrderMismatch(u, c);
   const orderMismatch = (!equivalentExact && bagEqual) || advPp;
-  const partialOk = Boolean(opts?.allowPartial) && isValidLine1Partial(u, c);
   const equivalent =
     (equivalentExact || (partialOk && !orderMismatch)) && !accentInfo.participleAccentMismatch;
 
@@ -725,15 +961,18 @@ export function analyzeDrillSubmission(params: {
     ...articleOpts,
     roll: params.roll,
   });
-  const line2 = analyzeLineMatch(params.userLine2, params.canonicalLine2, alias, {
-    allowPartial: false,
-    ...articleOpts,
-    roll: params.roll,
-  });
+  const line1Only = !frameRequiresLine2(getFrameCode(params.roll.syntactic_frame));
+  const line2 = line1Only
+    ? emptyLineMatch()
+    : analyzeLineMatch(params.userLine2, params.canonicalLine2, alias, {
+        allowPartial: false,
+        ...articleOpts,
+        roll: params.roll,
+      });
   const elision = analyzeAuxiliaryElision({
     lockedAuxiliary: params.roll.locked_auxiliary,
     userLine1: params.userLine1,
-    userLine2: params.userLine2,
+    userLine2: line1Only ? "" : params.userLine2,
   });
 
   return {
@@ -741,7 +980,7 @@ export function analyzeDrillSubmission(params: {
     line1,
     line2,
     line1Correct: line1.equivalent && !line1.orderMismatch,
-    line2Correct: line2.equivalent && !line2.orderMismatch,
+    line2Correct: line1Only ? true : line2.equivalent && !line2.orderMismatch,
     elision,
   };
 }
@@ -762,6 +1001,7 @@ export function buildMechanicalFeedback(
   roll?: RollResult
 ): string {
   const { alias, line1, line2, line1Correct, line2Correct, elision } = analysis;
+  const line1Only = roll ? !frameRequiresLine2(getFrameCode(roll.syntactic_frame)) : false;
   const pronounNote = line1.subjectPronounAccepted || line2.subjectPronounAccepted
     ? `« ${capitalize(alias.pronoun)} » is a valid subject pronoun for « ${alias.namedSurface} ».`
     : null;
@@ -770,6 +1010,13 @@ export function buildMechanicalFeedback(
   const accentNote = formatMissingAccentNote(allMissingAccents(analysis));
 
   if (line1Correct && line2Correct) {
+    if (line1Only) {
+      const bits = [
+        "Exact match! The conjugated form matches the subject and tense.",
+        accentNote,
+      ].filter(Boolean);
+      return bits.join(" ");
+    }
     if (accentNote) {
       const bits = [pronounNote, "Auxiliary choice, clitic ordering, and agreement are all on target.", accentNote]
         .filter(Boolean);
@@ -785,23 +1032,29 @@ export function buildMechanicalFeedback(
 
   const orderLines: string[] = [];
   if (!line1Correct && (line1.orderMismatch || line1.adverbParticipleOrderMismatch)) {
-    orderLines.push("Line 1");
+    orderLines.push("Conjugation");
   } else if (!line1Correct && line1.participleAccentMismatch) {
-    parts.push("Line 1 still needs the expected past participle (é vs e changes the conjugation).");
+    parts.push(
+      "The conjugated answer still needs the expected past participle (é vs e changes the conjugation)."
+    );
   } else if (!line1Correct) {
-    parts.push("Line 1 still needs the expected conjugation, auxiliary, or complement.");
+    parts.push(
+      "The conjugated answer still needs the expected conjugation, auxiliary, or complement."
+    );
   }
 
-  if (!line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
-    orderLines.push("Line 2");
-  } else if (!line2Correct && line2.participleAccentMismatch) {
-    parts.push("Line 2 still needs the expected past participle (é vs e changes the conjugation).");
-  } else if (!line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
+  if (!line1Only && !line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
+    orderLines.push("Transformation");
+  } else if (!line1Only && !line2Correct && line2.participleAccentMismatch) {
     parts.push(
-      `Line 2 still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
+      "The transformation still needs the expected past participle (é vs e changes the conjugation)."
     );
-  } else if (!line2Correct) {
-    parts.push("Line 2 still needs the expected clitic transformation and agreement.");
+  } else if (!line1Only && !line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
+    parts.push(
+      `The transformation still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
+    );
+  } else if (!line1Only && !line2Correct) {
+    parts.push("The transformation still needs the expected clitic transformation and agreement.");
   }
 
   if (orderLines.length === 2) {
@@ -858,6 +1111,10 @@ export function applyMechanicalGuards(
   }
   if (analysis.line1.participleAccentMismatch) line1Correct = false;
   if (analysis.line2.participleAccentMismatch) line2Correct = false;
+
+  if (!frameRequiresLine2(getFrameCode(roll.syntactic_frame))) {
+    line2Correct = true;
+  }
 
   const isCorrect = line1Correct && line2Correct;
   const errorNodes = new Set(grade.error_nodes.filter((id) => candidateNodeIds.includes(id)));
@@ -958,6 +1215,8 @@ export function applyMechanicalGuards(
   if (modelMislabelledIndefiniteCod || isTransitiveIndefiniteCod(roll)) {
     feedback = rewriteIndefiniteCodFeedback(feedback, roll);
   }
+
+  feedback = rewriteLine1OnlyFeedback(feedback, roll);
 
   return {
     ...grade,

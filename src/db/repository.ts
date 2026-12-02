@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import { drillAttempts, engineConfig, nodes, nodeWeightHistory } from "./schema";
 import { SEED_NODES } from "./seed-data";
@@ -8,6 +8,12 @@ import {
   composeCoachSummary,
 } from "@/lib/analytics-insights";
 import { analyticsCanonicalFromAttempt } from "@/lib/canonical-sentences";
+import {
+  clampAdaptationAlpha,
+  clampCeilingPct,
+  clampFloorPct,
+} from "@/lib/config-ux";
+import { practiceErrorLabel } from "@/lib/error-labels";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
   EngineConfigRecord,
@@ -16,7 +22,6 @@ import type {
   NodeRecord,
   PromptRenderOutput,
   RollResult,
-  WeightingMode,
 } from "@/lib/types";
 
 function rowToNodeRecord(row: typeof nodes.$inferSelect): NodeRecord {
@@ -144,7 +149,7 @@ export function getEngineConfig(): EngineConfigRecord {
     const now = new Date().toISOString();
     return {
       id: "default",
-      mode: "static",
+      mode: "dynamic",
       dynamic_floor_pct: 5,
       dynamic_ceiling_pct: 40,
       decay_alpha: 0.35,
@@ -154,63 +159,43 @@ export function getEngineConfig(): EngineConfigRecord {
   }
   return {
     id: row.id,
-    mode: row.mode as WeightingMode,
-    dynamic_floor_pct: row.dynamicFloorPct,
-    dynamic_ceiling_pct: row.dynamicCeilingPct,
-    decay_alpha: row.decayAlpha,
-    active_phase: row.activePhase as 1 | 2 | 3,
+    mode: "dynamic",
+    dynamic_floor_pct: clampFloorPct(row.dynamicFloorPct),
+    dynamic_ceiling_pct: clampCeilingPct(row.dynamicCeilingPct, row.dynamicFloorPct),
+    decay_alpha: clampAdaptationAlpha(row.decayAlpha),
+    active_phase: 3,
     updated_at: row.updatedAt,
   };
 }
 
 export function updateEngineConfig(patch: {
-  mode?: WeightingMode;
   dynamic_floor_pct?: number;
   dynamic_ceiling_pct?: number;
   decay_alpha?: number;
-  active_phase?: 1 | 2 | 3;
 }): EngineConfigRecord {
   const db = getDb();
   const current = getEngineConfig();
   const now = new Date().toISOString();
 
-  const nextFloor = patch.dynamic_floor_pct ?? current.dynamic_floor_pct;
-  const nextCeiling = patch.dynamic_ceiling_pct ?? current.dynamic_ceiling_pct;
+  const nextFloor = clampFloorPct(patch.dynamic_floor_pct ?? current.dynamic_floor_pct);
+  const nextCeiling = clampCeilingPct(
+    patch.dynamic_ceiling_pct ?? current.dynamic_ceiling_pct,
+    nextFloor
+  );
 
   db.update(engineConfig)
     .set({
-      mode: patch.mode ?? current.mode,
-      dynamicFloorPct: Math.max(1, Math.min(25, nextFloor)),
-      dynamicCeilingPct: Math.max(20, Math.min(80, Math.max(nextCeiling, nextFloor + 5))),
-      decayAlpha: Math.max(0.05, Math.min(0.8, patch.decay_alpha ?? current.decay_alpha)),
-      activePhase: patch.active_phase ?? current.active_phase,
+      mode: "dynamic",
+      dynamicFloorPct: nextFloor,
+      dynamicCeilingPct: nextCeiling,
+      decayAlpha: clampAdaptationAlpha(patch.decay_alpha ?? current.decay_alpha),
+      activePhase: 3,
       updatedAt: now,
     })
     .where(eq(engineConfig.id, "default"))
     .run();
 
   return getEngineConfig();
-}
-
-export function applyPhasePreset(phase: 1 | 2 | 3): EngineConfigRecord {
-  const db = getDb();
-  const all = getAllNodes();
-
-  for (const node of all) {
-    if (node.category === "clause_form" || node.category === "tense_mood") {
-      const nodePhase = Number(node.metadata.phase ?? 1);
-      const shouldEnable = nodePhase <= phase;
-      db.update(nodes)
-        .set({ enabled: shouldEnable })
-        .where(eq(nodes.nodeId, node.node_id))
-        .run();
-    }
-  }
-
-  return updateEngineConfig({
-    active_phase: phase,
-    mode: phase === 1 ? "static" : "dynamic",
-  });
 }
 
 export function resetSeedWeights(): void {
@@ -328,6 +313,58 @@ export function recordDrillAttempt(params: {
   return id;
 }
 
+export function getDrillAttemptForViewer(
+  viewerId: string,
+  attemptId: string
+): { roll: RollResult; prompt: PromptRenderOutput } | null {
+  const report = getDrillAttemptReportForViewer(viewerId, attemptId);
+  if (!report) return null;
+  return { roll: report.roll, prompt: report.prompt };
+}
+
+export interface DrillAttemptReportRecord {
+  id: string;
+  createdAt: string;
+  userLine1: string;
+  userLine2: string;
+  isCorrect: boolean;
+  canonicalCorrection: string;
+  feedbackSummary: string;
+  errorNodes: string[];
+  roll: RollResult;
+  prompt: PromptRenderOutput;
+}
+
+export function getDrillAttemptReportForViewer(
+  viewerId: string,
+  attemptId: string
+): DrillAttemptReportRecord | null {
+  if (!viewerId || !attemptId) return null;
+  const db = getDb();
+  const row = db
+    .select()
+    .from(drillAttempts)
+    .where(and(eq(drillAttempts.id, attemptId), eq(drillAttempts.viewerId, viewerId)))
+    .get();
+  if (!row) return null;
+  try {
+    return {
+      id: row.id,
+      createdAt: row.createdAt,
+      userLine1: row.userLine1,
+      userLine2: row.userLine2,
+      isCorrect: Boolean(row.isCorrect),
+      canonicalCorrection: row.canonicalCorrection,
+      feedbackSummary: row.feedbackSummary,
+      errorNodes: JSON.parse(row.errorNodesJson) as string[],
+      roll: JSON.parse(row.rollJson) as RollResult,
+      prompt: JSON.parse(row.promptJson) as PromptRenderOutput,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function getAnalyticsSummary(viewerId: string) {
   const db = getDb();
   const allNodes = getAllNodes();
@@ -383,8 +420,10 @@ export function getAnalyticsSummary(viewerId: string) {
       return b.errors - a.errors;
     });
 
-  const recentAttempts = attempts.slice(0, 15).map((a) => {
+  const nodeById = new Map(allNodes.map((n) => [n.node_id, n]));
+  const recentAttempts = attempts.slice(0, 40).map((a) => {
     const roll = JSON.parse(a.rollJson) as RollResult;
+    const errorNodes = JSON.parse(a.errorNodesJson) as string[];
     return {
       id: a.id,
       verb: roll.verb?.lemma ?? "—",
@@ -399,7 +438,11 @@ export function getAnalyticsSummary(viewerId: string) {
         promptJson: a.promptJson,
       }),
       feedback_summary: a.feedbackSummary,
-      error_nodes: JSON.parse(a.errorNodesJson) as string[],
+      error_nodes: errorNodes,
+      error_tags: errorNodes.map((id) => ({
+        id,
+        label: practiceErrorLabel(id, nodeById.get(id)),
+      })),
       mastered_nodes: JSON.parse(a.masteredNodesJson) as string[],
       mode_used: a.modeUsed,
       created_at: a.createdAt,

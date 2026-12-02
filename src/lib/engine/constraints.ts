@@ -39,6 +39,50 @@ export function getFrameCode(node: NodeRecord): SyntacticFrameMetadata["code"] {
   return (node.metadata.code as SyntacticFrameMetadata["code"]) ?? "labile_intransitive";
 }
 
+export function isCoreConjugationFrame(
+  code: SyntacticFrameMetadata["code"] | string
+): boolean {
+  return (
+    code === "core_etre" ||
+    code === "core_avoir" ||
+    code === "core_aux_etre" ||
+    code === "core_aux_avoir"
+  );
+}
+
+/** Core frames drill conjugation only — Line 2 clitic rewrite is omitted. */
+export function frameRequiresLine2(code: SyntacticFrameMetadata["code"] | string): boolean {
+  return !isCoreConjugationFrame(code);
+}
+
+export function isLocativeIntransitiveFrame(
+  code: SyntacticFrameMetadata["code"] | string
+): boolean {
+  return (
+    code === "labile_intransitive" ||
+    code === "standard_intransitive" ||
+    code === "core_etre" ||
+    code === "core_aux_etre"
+  );
+}
+
+/** Frames whose complement is a direct object NP (including Line-1-only core drills). */
+export function isDirectObjectFrame(code: SyntacticFrameMetadata["code"] | string): boolean {
+  return (
+    code === "labile_transitive" ||
+    code === "standard_transitive" ||
+    code === "core_avoir" ||
+    code === "core_aux_avoir"
+  );
+}
+
+/** Transitive frames that still grade a Line 2 object-pronoun rewrite. */
+export function isPronounRewriteDirectObjectFrame(
+  code: SyntacticFrameMetadata["code"] | string
+): boolean {
+  return code === "labile_transitive" || code === "standard_transitive";
+}
+
 export function getVerbMeta(node: NodeRecord): VerbMetadata {
   const m = node.metadata as Partial<VerbMetadata>;
   return {
@@ -145,6 +189,24 @@ export function isVerbCompatibleWithFrame(
   }
 
   switch (frameCode) {
+    case "core_etre":
+      return verb.node_id === "verb_etre" || verb.lemma === "être";
+    case "core_avoir":
+      return verb.node_id === "verb_avoir" || verb.lemma === "avoir";
+    case "core_aux_etre":
+      return (
+        hasIntransMotion &&
+        meta.aux_intransitive === "être" &&
+        verb.lemma !== "être" &&
+        verb.lemma !== "avoir"
+      );
+    case "core_aux_avoir":
+      return (
+        hasTransDirect &&
+        (meta.aux_transitive ?? "avoir") === "avoir" &&
+        verb.lemma !== "être" &&
+        verb.lemma !== "avoir"
+      );
     case "labile_intransitive":
       return hasIntransMotion && hasTransDirect && meta.aux_intransitive === "être";
     case "labile_transitive":
@@ -152,7 +214,7 @@ export function isVerbCompatibleWithFrame(
     case "reflexive_preposition":
       return hasReflexive && meta.prepositions.length > 0;
     case "standard_transitive":
-      return hasTransDirect;
+      return hasTransDirect && verb.lemma !== "avoir";
     case "standard_intransitive":
       return hasIntransMotion && meta.aux_intransitive === "être";
     default:
@@ -169,12 +231,11 @@ export function getCompatibleNouns(
   frameCode: SyntacticFrameMetadata["code"]
 ): NodeRecord[] {
   const meta = getVerbMeta(verb);
-  const requiredTags =
-    frameCode === "labile_intransitive" || frameCode === "standard_intransitive"
-      ? meta.required_location_tags && meta.required_location_tags.length > 0
-        ? meta.required_location_tags
-        : meta.required_object_tags ?? []
-      : meta.required_object_tags && meta.required_object_tags.length > 0
+  const requiredTags = isLocativeIntransitiveFrame(frameCode)
+    ? meta.required_location_tags && meta.required_location_tags.length > 0
+      ? meta.required_location_tags
+      : meta.required_object_tags ?? []
+    : meta.required_object_tags && meta.required_object_tags.length > 0
       ? meta.required_object_tags
       : meta.required_location_tags ?? [];
 
@@ -211,6 +272,12 @@ export function pruneFramesForClause(
   } else if (clauseCode === "impersonal") {
     survivors = survivors.filter((f) => getFrameCode(f) === "standard_intransitive");
     prunedReasons.push("Impersonal clause restricted syntactic frame to intransitive");
+  } else if (clauseCode === "imperative") {
+    const before = survivors.length;
+    survivors = survivors.filter((f) => !isCoreConjugationFrame(getFrameCode(f)));
+    if (survivors.length < before) {
+      prunedReasons.push("Imperative clause pruned core conjugation frames");
+    }
   }
 
   // Lookahead feasibility pruning: remove frames with 0 compatible verbs (that have >=1 compatible noun)
@@ -399,6 +466,10 @@ export function computeTargetClitics(params: {
   const { frameCode, preposition, determinerMode, noun } = params;
   const clitics: string[] = [];
 
+  if (isCoreConjugationFrame(frameCode)) {
+    return clitics;
+  }
+
   if (frameCode === "reflexive_preposition") {
     clitics.push("se");
     if (preposition === "de") clitics.push("en");
@@ -406,7 +477,7 @@ export function computeTargetClitics(params: {
     return clitics;
   }
 
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  if (isPronounRewriteDirectObjectFrame(frameCode)) {
     if (determinerMode === "indefinite_partitive" || determinerMode === "indefinite") {
       clitics.push("en");
     } else if (noun) {

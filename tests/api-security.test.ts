@@ -77,6 +77,9 @@ describe("API route wiring", () => {
       "nodes/[nodeId]/route.ts",
       "lexicon/autotag/route.ts",
       "drill/generate/route.ts",
+      "drill/replay/route.ts",
+      "drill/preview/route.ts",
+      "drill/report/route.ts",
       "drill/grade/route.ts",
       "analytics/route.ts",
       "analytics/coach/route.ts",
@@ -98,6 +101,24 @@ describe("API route wiring", () => {
     expect(src).toContain("API_MAX_LINE_CHARS");
     expect(src).toContain("viewerDataKey(caller)");
     expect(API_MAX_LINE_CHARS).toBe(400);
+  });
+
+  it("scopes drill previews to the signed-in viewer's attempt", () => {
+    const src = routeSrc("drill/preview/route.ts");
+    expect(src).toContain("getDrillAttemptReportForViewer(viewerDataKey(caller)");
+    expect(src).toContain("buildPracticeLogPreview");
+    expect(src).toContain("API_RATE_LIMITS.drillPreview");
+    expect(src).not.toContain("identity.email");
+    expect(src).not.toContain("identity.sub");
+  });
+
+  it("scopes drill reports to the signed-in viewer's attempt and caps the note", () => {
+    const src = routeSrc("drill/report/route.ts");
+    expect(src).toContain("getDrillAttemptReportForViewer(viewerDataKey(caller)");
+    expect(src).toContain("API_MAX_REPORT_MESSAGE_CHARS");
+    expect(src).toContain("API_RATE_LIMITS.drillReport");
+    expect(src).not.toContain("identity.email");
+    expect(src).not.toContain("identity.sub");
   });
 
   it("resolves the identity helper's .js import in Next webpack", () => {

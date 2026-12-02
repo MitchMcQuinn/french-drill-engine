@@ -16,12 +16,19 @@ import {
   getTenseCode,
   getVerbMeta,
   isCompoundTense,
+  isCoreConjugationFrame,
+  isDirectObjectFrame,
+  isLocativeIntransitiveFrame,
   pruneFramesForClause,
   pruneSubjectsForClause,
   pruneTensesForClause,
   pruneVerbsForFrame,
 } from "./constraints";
-import { computeCandidateProbabilities, weightedSample } from "./weighting";
+import {
+  computeCandidateProbabilities,
+  ENGINE_WEIGHTING_MODE,
+  weightedSample,
+} from "./weighting";
 import {
   nounAllowsLocativePP,
   resolveLocativePreposition,
@@ -56,7 +63,6 @@ export function executeSixStageRoll(
   options?: DiceRollOptions
 ): RollResult {
   const rng = options?.rng ?? Math.random;
-  const mode = config.mode;
   const guardrails = {
     floorPct: config.dynamic_floor_pct,
     ceilingPct: config.dynamic_ceiling_pct,
@@ -92,7 +98,7 @@ export function executeSixStageRoll(
 
   if (feasibleClauses.length === 0) {
     throw new Error(
-      "No feasible clause forms exist given the currently enabled tenses, frames, verbs, nouns, and subjects. Enable more nodes in Config."
+      "No feasible clause forms exist given the currently enabled tenses, frames, verbs, nouns, and subjects. Enable more nodes in Grammar."
     );
   }
 
@@ -105,7 +111,7 @@ export function executeSixStageRoll(
     }
     clauseForm = forced;
   } else {
-    const probs = computeCandidateProbabilities(feasibleClauses, mode, guardrails);
+    const probs = computeCandidateProbabilities(feasibleClauses, guardrails);
     const sampled = weightedSample(feasibleClauses, probs, rng);
     clauseForm = sampled.item;
     clauseProb = sampled.probability;
@@ -141,7 +147,7 @@ export function executeSixStageRoll(
     }
     tenseMood = forced;
   } else {
-    const probs = computeCandidateProbabilities(tensePrune.survivors, mode, guardrails);
+    const probs = computeCandidateProbabilities(tensePrune.survivors, guardrails);
     const sampled = weightedSample(tensePrune.survivors, probs, rng);
     tenseMood = sampled.item;
     tenseProb = sampled.probability;
@@ -174,7 +180,7 @@ export function executeSixStageRoll(
     }
     syntacticFrame = forced;
   } else {
-    const probs = computeCandidateProbabilities(framePrune.survivors, mode, guardrails);
+    const probs = computeCandidateProbabilities(framePrune.survivors, guardrails);
     const sampled = weightedSample(framePrune.survivors, probs, rng);
     syntacticFrame = sampled.item;
     frameProb = sampled.probability;
@@ -207,7 +213,7 @@ export function executeSixStageRoll(
     }
     verb = forced;
   } else {
-    const probs = computeCandidateProbabilities(verbPrune.survivors, mode, guardrails);
+    const probs = computeCandidateProbabilities(verbPrune.survivors, guardrails);
     const sampled = weightedSample(verbPrune.survivors, probs, rng);
     verb = sampled.item;
     verbProb = sampled.probability;
@@ -215,13 +221,18 @@ export function executeSixStageRoll(
 
   const frameCode = getFrameCode(syntacticFrame);
   const clauseCode = getClauseCode(clauseForm);
+  const tenseCode = getTenseCode(tenseMood);
   const verbMeta = getVerbMeta(verb);
 
   // Lock auxiliary
   let lockedAuxiliary: "être" | "avoir";
   if (clauseCode === "passive") {
     lockedAuxiliary = "être";
-  } else if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  } else if (frameCode === "core_etre") {
+    lockedAuxiliary = isCompoundTense(tenseCode) ? "avoir" : "être";
+  } else if (frameCode === "core_aux_etre") {
+    lockedAuxiliary = "être";
+  } else if (isDirectObjectFrame(frameCode)) {
     lockedAuxiliary = verbMeta.aux_transitive ?? "avoir";
   } else if (frameCode === "reflexive_preposition") {
     lockedAuxiliary = "être";
@@ -232,7 +243,7 @@ export function executeSixStageRoll(
   // Lock preposition glue. Locative PPs wait for the noun so we do not lock
   // "dans" onto marches / hôtel before Stage 4.
   let lockedPreposition: string | null = null;
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  if (isDirectObjectFrame(frameCode)) {
     lockedPreposition = null;
   } else if (frameCode === "reflexive_preposition" && verbMeta.prepositions.length > 0) {
     const prepIdx = Math.floor(rng() * verbMeta.prepositions.length);
@@ -252,8 +263,7 @@ export function executeSixStageRoll(
   // =========================================================================
   // ROLL 4: Complement, Article & Modifiers
   // =========================================================================
-  const isIntransitiveLocative =
-    frameCode === "labile_intransitive" || frameCode === "standard_intransitive";
+  const isIntransitiveLocative = isLocativeIntransitiveFrame(frameCode);
   const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode).filter((n) =>
     isIntransitiveLocative ? nounAllowsLocativePP(n) : true
   );
@@ -269,7 +279,7 @@ export function executeSixStageRoll(
     }
     complementNoun = forcedNoun;
   } else {
-    const nounProbs = computeCandidateProbabilities(nounPool, mode, guardrails);
+    const nounProbs = computeCandidateProbabilities(nounPool, guardrails);
     const sampledNoun = weightedSample(nounPool, nounProbs, rng);
     complementNoun = sampledNoun.item;
     sampledNounProbability = sampledNoun.probability;
@@ -295,15 +305,9 @@ export function executeSixStageRoll(
   const definiteDets = enabledDeterminers.filter((d) => Boolean(d.metadata.triggers_agreement));
   const partitiveDets = enabledDeterminers.filter((d) => Boolean(d.metadata.triggers_en));
 
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
-    const defWeight = definiteDets.reduce(
-      (s, d) => s + (mode === "dynamic" ? d.config.dynamic_weight : d.config.static_weight),
-      0
-    );
-    const partWeight = partitiveDets.reduce(
-      (s, d) => s + (mode === "dynamic" ? d.config.dynamic_weight : d.config.static_weight),
-      0
-    );
+  if (isDirectObjectFrame(frameCode)) {
+    const defWeight = definiteDets.reduce((s, d) => s + d.config.dynamic_weight, 0);
+    const partWeight = partitiveDets.reduce((s, d) => s + d.config.dynamic_weight, 0);
     const total = defWeight + partWeight;
     const pDefinite = total > 0 ? defWeight / total : 0.6;
     let wantEnTrigger = !(rng() < pDefinite || partitiveDets.length === 0);
@@ -330,7 +334,7 @@ export function executeSixStageRoll(
         definiteDets.length > 0
           ? weightedSample(
               definiteDets,
-              computeCandidateProbabilities(definiteDets, mode, guardrails),
+              computeCandidateProbabilities(definiteDets, guardrails),
               rng
             ).item
           : null;
@@ -358,10 +362,14 @@ export function executeSixStageRoll(
       throw new Error(`Forced adverb '${options.forceAdverbNodeId}' is not enabled.`);
     }
     modifierAdverb = forced;
-  } else if (enabledAdverbs.length > 0 && rng() < 0.4) {
+  } else if (
+    !isCoreConjugationFrame(frameCode) &&
+    enabledAdverbs.length > 0 &&
+    rng() < 0.4
+  ) {
     modifierAdverb = weightedSample(
       enabledAdverbs,
-      computeCandidateProbabilities(enabledAdverbs, mode, guardrails),
+      computeCandidateProbabilities(enabledAdverbs, guardrails),
       rng
     ).item;
   }
@@ -373,10 +381,10 @@ export function executeSixStageRoll(
     return tags.length === 0 || tags.some((t) => nounTags.includes(t));
   });
   const modifierAdjective =
-    matchingAdjs.length > 0 && rng() < 0.3
+    !isCoreConjugationFrame(frameCode) && matchingAdjs.length > 0 && rng() < 0.3
       ? weightedSample(
           matchingAdjs,
-          computeCandidateProbabilities(matchingAdjs, mode, guardrails),
+          computeCandidateProbabilities(matchingAdjs, guardrails),
           rng
         ).item
       : null;
@@ -390,7 +398,7 @@ export function executeSixStageRoll(
       const preferred =
         lockedPreposition === "de"
           ? relatives.find((r) => r.lemma === "dont")
-          : frameCode === "labile_transitive" || frameCode === "standard_transitive"
+          : isDirectObjectFrame(frameCode)
           ? relatives.find((r) => r.lemma === "que")
           : relatives.find((r) => r.lemma === "où") ?? relatives[0];
       relativeOrDemoPronoun = preferred ?? relatives[0];
@@ -441,7 +449,7 @@ export function executeSixStageRoll(
     }
     subject = forced;
   } else {
-    const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, mode, guardrails);
+    const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, guardrails);
     const sampledSubject = weightedSample(subjectPrune.survivors, subjectProbs, rng);
     subject = sampledSubject.item;
     subjectProb = sampledSubject.probability;
@@ -474,7 +482,7 @@ export function executeSixStageRoll(
 
   return {
     roll_id: `roll_${crypto.randomUUID().slice(0, 10)}`,
-    mode_used: mode,
+    mode_used: ENGINE_WEIGHTING_MODE,
     clause_form: clauseForm,
     tense_mood: tenseMood,
     syntactic_frame: syntacticFrame,
@@ -514,6 +522,14 @@ function deriveActiveMechanics(params: {
   if (params.frameCode === "labile_transitive" || params.frameCode === "labile_intransitive") {
     if (isCompound) mechanics.add("aux_eviction");
   }
+  if (
+    isCompound &&
+    (params.frameCode === "core_aux_etre" || params.frameCode === "core_aux_avoir") &&
+    verbMeta.valency.includes("intransitive_motion") &&
+    verbMeta.valency.includes("transitive_direct")
+  ) {
+    mechanics.add("aux_eviction");
+  }
 
   if (
     isCompound &&
@@ -534,26 +550,29 @@ function deriveActiveMechanics(params: {
 
   if (
     isCompound &&
-    (params.frameCode === "labile_intransitive" || params.frameCode === "standard_intransitive") &&
+    isLocativeIntransitiveFrame(params.frameCode) &&
+    params.frameCode !== "core_etre" &&
     (subjMeta.gender === "F" || subjMeta.number === "pl")
   ) {
     mechanics.add("fem_plural_agreement");
   }
 
-  if (params.frameCode === "reflexive_preposition") {
-    mechanics.add("prep_pronoun_mismatch");
-    mechanics.add("clitic_order");
-    if (isCompound) mechanics.add("reflexive_agreement");
-  } else if (params.targetClitics.includes("y") || params.targetClitics.includes("en")) {
-    mechanics.add("prep_pronoun_mismatch");
-  }
+  if (!isCoreConjugationFrame(params.frameCode)) {
+    if (params.frameCode === "reflexive_preposition") {
+      mechanics.add("prep_pronoun_mismatch");
+      mechanics.add("clitic_order");
+      if (isCompound) mechanics.add("reflexive_agreement");
+    } else if (params.targetClitics.includes("y") || params.targetClitics.includes("en")) {
+      mechanics.add("prep_pronoun_mismatch");
+    }
 
-  if (params.targetClitics.length >= 2) {
-    mechanics.add("clitic_order");
-  }
+    if (params.targetClitics.length >= 2) {
+      mechanics.add("clitic_order");
+    }
 
-  if (params.clauseCode === "imperative") {
-    mechanics.add("imperative_clitic_order");
+    if (params.clauseCode === "imperative") {
+      mechanics.add("imperative_clitic_order");
+    }
   }
   if (params.clauseCode === "passive") {
     mechanics.add("passive_agreement");

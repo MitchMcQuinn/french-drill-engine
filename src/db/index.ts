@@ -39,7 +39,7 @@ function createTables(sqlite: Database.Database) {
 
     CREATE TABLE IF NOT EXISTS engine_config (
       id TEXT PRIMARY KEY,
-      mode TEXT NOT NULL DEFAULT 'static',
+      mode TEXT NOT NULL DEFAULT 'dynamic',
       dynamic_floor_pct REAL NOT NULL DEFAULT 5,
       dynamic_ceiling_pct REAL NOT NULL DEFAULT 40,
       decay_alpha REAL NOT NULL DEFAULT 0.35,
@@ -82,6 +82,7 @@ function migrateSchema(sqlite: Database.Database) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
   }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_attempts_viewer ON drill_attempts(viewer_id)`);
+  sqlite.exec(`UPDATE engine_config SET mode = 'dynamic' WHERE mode != 'dynamic'`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {
@@ -92,7 +93,7 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
     db.insert(schema.engineConfig)
       .values({
         id: "default",
-        mode: "static",
+        mode: "dynamic",
         dynamicFloorPct: 5,
         dynamicCeilingPct: 40,
         decayAlpha: 0.35,
@@ -227,12 +228,67 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
     }
   }
 
+  ensureFullGrammarCurriculum(db);
   enableIndicatifPresentUnlessUsed(db);
 }
 
 /**
+ * Core Compound (phase 1) turned off later tenses and clause forms.
+ * Promote those DBs to the full grammar graph without re-enabling
+ * nodes the learner already had available and chose to disable.
+ */
+export function ensureFullGrammarCurriculum(
+  db: ReturnType<typeof drizzle<typeof schema>>
+): boolean {
+  const config = db
+    .select({
+      activePhase: schema.engineConfig.activePhase,
+    })
+    .from(schema.engineConfig)
+    .where(eq(schema.engineConfig.id, "default"))
+    .get();
+
+  if (!config || config.activePhase === 3) return false;
+
+  const currentPhase = config.activePhase;
+  const rows = db
+    .select({
+      nodeId: schema.nodes.nodeId,
+      category: schema.nodes.category,
+      metadataJson: schema.nodes.metadataJson,
+      enabled: schema.nodes.enabled,
+    })
+    .from(schema.nodes)
+    .all();
+
+  for (const row of rows) {
+    if (row.category !== "clause_form" && row.category !== "tense_mood") continue;
+    if (row.enabled) continue;
+    let nodePhase = 1;
+    try {
+      const parsed = JSON.parse(row.metadataJson) as { phase?: unknown };
+      nodePhase = Number(parsed.phase ?? 1);
+    } catch {
+      nodePhase = 1;
+    }
+    if (!Number.isFinite(nodePhase)) nodePhase = 1;
+    if (nodePhase <= currentPhase || nodePhase > 3) continue;
+    db.update(schema.nodes)
+      .set({ enabled: true })
+      .where(eq(schema.nodes.nodeId, row.nodeId))
+      .run();
+  }
+
+  db.update(schema.engineConfig)
+    .set({ activePhase: 3, updatedAt: new Date().toISOString() })
+    .where(eq(schema.engineConfig.id, "default"))
+    .run();
+  return true;
+}
+
+/**
  * Turn on présent de l'indicatif for existing DBs that still have it off from
- * Core Compound / phase presets. Do not override a learner who practiced it
+ * an earlier restricted curriculum. Do not override a learner who practiced it
  * and then disabled it (attempts or last_seen set).
  */
 export function enableIndicatifPresentUnlessUsed(

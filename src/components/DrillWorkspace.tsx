@@ -16,9 +16,9 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import type { GeneratedDrillPayload, GradeOutput } from "@/lib/types";
+import type { GeneratedDrillPayload, GradeOutput, VerbConjugationTable } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
-import { getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
+import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
@@ -28,9 +28,12 @@ import { ensureClozeVerbBlanksConsistent } from "@/lib/llm/cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 import {
   ensureIndefiniteCodCue,
-  practicePromptIndefiniteCaption,
 } from "@/lib/llm/indefinite-cod-cue";
 import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
+import {
+  ensureImperativePersonVisible,
+  practicePromptImperativePersonChip,
+} from "@/lib/llm/visible-imperative-person";
 import {
   ensureSubjectGenderVisible,
   practicePromptGenderCaption,
@@ -40,23 +43,39 @@ import { formatGradeFeedback } from "@/lib/grade-match";
 import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
+  PRACTICE_SESSION_STORAGE_KEY,
+  PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
-  gradeActionsScrollIntoViewOptions,
   PRACTICE_EXERCISE_CARD_CLASS,
+  PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
+  parsePracticeSession,
+  practiceConjugationCardTitle,
+  practiceConjugationGradeChip,
   practiceExerciseSurface,
   practiceInputInstruction,
+  practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
+  practiceResponseFieldLabel,
+  practiceTransformationCardTitle,
+  practiceTransformationDiffTitle,
+  practiceTransformationFieldLabel,
+  practiceTransformationGradeChip,
   practiceLinePredictiveTextProps,
+  practiceSessionSnapshot,
   practiceStickyGradeSummary,
   practiceStreakAfterGradedAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
+  replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
+  serializePracticeSession,
+  shouldRestorePracticeDrill,
+  shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
   shouldShowPracticeWeightChips,
 } from "@/lib/practice-ux";
@@ -74,6 +93,7 @@ interface WeightUpdate {
 interface GradeResponse {
   attempt_id: string;
   grade: GradeOutput;
+  conjugation_table?: VerbConjugationTable | null;
   weight_updates: WeightUpdate[];
   llm_provider: "gemini" | "fallback";
 }
@@ -94,6 +114,7 @@ export function DrillWorkspace() {
   const promptAnchorRef = useRef<HTMLDivElement>(null);
   const breakdownAnchorRef = useRef<HTMLDivElement>(null);
   const formActionsRef = useRef<HTMLDivElement>(null);
+  const gradeResultRef = useRef<HTMLDivElement>(null);
   const pendingPromptScrollRef = useRef(false);
   const pendingBreakdownScrollRef = useRef(false);
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -103,6 +124,8 @@ export function DrillWorkspace() {
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [sessionReady, setSessionReady] = useState(false);
+  const skipRestoredGradeScrollRef = useRef(false);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
     null
   );
@@ -168,6 +191,7 @@ export function DrillWorkspace() {
 
     try {
       const params = new URLSearchParams(window.location.search);
+      const replayId = replayAttemptIdFromSearch(params.toString());
       const forceBody: Record<string, string> = {};
       for (const key of [
         "forceClauseNodeId",
@@ -183,23 +207,28 @@ export function DrillWorkspace() {
         const value = params.get(key);
         if (value) forceBody[key] = value;
       }
-      const res = await fetch("/api/drill/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(forceBody),
-      });
+      const res = replayId
+        ? await fetch(`/api/drill/replay?attemptId=${encodeURIComponent(replayId)}`)
+        : await fetch("/api/drill/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(forceBody),
+          });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate exercise.");
       }
       const payload = data as GeneratedDrillPayload;
       const repairedPrompt = ensureAdverbPositionLocked(
-        ensureClozeVerbBlanksConsistent(
-          finalizeNaturalPrompt(
-            ensureIndefiniteCodCue(
-              ensureLine2InstructionMatchesGrade(
-                ensureSubjectGenderVisible(
-                  ensureRequiredComplementVisible(payload.prompt, payload.roll),
+        ensureImperativePersonVisible(
+          ensureClozeVerbBlanksConsistent(
+            finalizeNaturalPrompt(
+              ensureIndefiniteCodCue(
+                ensureLine2InstructionMatchesGrade(
+                  ensureSubjectGenderVisible(
+                    ensureRequiredComplementVisible(payload.prompt, payload.roll),
+                    payload.roll
+                  ),
                   payload.roll
                 ),
                 payload.roll
@@ -226,6 +255,12 @@ export function DrillWorkspace() {
             }
           : null
       );
+      if (replayId) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("replay");
+        const next = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState({}, "", next || "/");
+      }
       pendingPromptScrollRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
@@ -235,8 +270,39 @@ export function DrillWorkspace() {
   }, []);
 
   useEffect(() => {
-    loadNextExercise();
+    const replayId = replayAttemptIdFromSearch(window.location.search);
+    const saved = parsePracticeSession(window.localStorage.getItem(PRACTICE_SESSION_STORAGE_KEY));
+    if (saved) setStreak(saved.streak);
+    if (!replayId && shouldRestorePracticeDrill(saved) && saved?.drill) {
+      setDrill(saved.drill);
+      setUserLine1(saved.userLine1);
+      setUserLine2(saved.userLine2);
+      if (saved.result) {
+        skipRestoredGradeScrollRef.current = true;
+        setResult(saved.result as GradeResponse);
+      }
+      setSessionReady(true);
+      return;
+    }
+    setSessionReady(true);
+    void loadNextExercise();
   }, [loadNextExercise]);
+
+  useEffect(() => {
+    if (!sessionReady || loadingExercise) return;
+    window.localStorage.setItem(
+      PRACTICE_SESSION_STORAGE_KEY,
+      serializePracticeSession(
+        practiceSessionSnapshot({
+          streak,
+          drill,
+          userLine1,
+          userLine2,
+          result,
+        })
+      )
+    );
+  }, [sessionReady, loadingExercise, streak, drill, userLine1, userLine2, result]);
 
   useEffect(() => {
     if (!drill || !pendingPromptScrollRef.current) return;
@@ -264,13 +330,15 @@ export function DrillWorkspace() {
 
   useEffect(() => {
     if (!result) return;
-    if (typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches) {
+    setFocusedField(null);
+    if (skipRestoredGradeScrollRef.current) {
+      skipRestoredGradeScrollRef.current = false;
       return;
     }
-    const node = formActionsRef.current;
+    const node = gradeResultRef.current;
     if (!node) return;
     requestAnimationFrame(() => {
-      node.scrollIntoView(gradeActionsScrollIntoViewOptions());
+      node.scrollIntoView(promptScrollIntoViewOptions());
     });
   }, [result]);
 
@@ -302,7 +370,8 @@ export function DrillWorkspace() {
   const submitAnswer = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!drill || grading) return;
-    if (!practiceSubmitEnabled(userLine1, userLine2)) return;
+    const includeLine2 = shouldShowPracticeLine2(getFrameCode(drill.roll.syntactic_frame));
+    if (!practiceSubmitEnabled(userLine1, userLine2, includeLine2)) return;
 
     setGrading(true);
     setError(null);
@@ -315,7 +384,7 @@ export function DrillWorkspace() {
           roll: drill.roll,
           prompt: drill.prompt,
           userLine1,
-          userLine2,
+          userLine2: includeLine2 ? userLine2 : userLine1,
         }),
       });
       const data = await res.json();
@@ -324,6 +393,9 @@ export function DrillWorkspace() {
       }
       const graded = data as GradeResponse;
       setResult(graded);
+      setFocusedField(null);
+      setShowHint(false);
+      setShowBreakdown(false);
       setStreak((prev) => practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to grade answer.");
@@ -335,56 +407,54 @@ export function DrillWorkspace() {
   const practiceHint = drill ? buildPracticeHint(drill.roll, drill.prompt.context_hint) : null;
   const breakdownDump = drill ? grammarBreakdownFacts(drill.roll) : null;
   const stickyGrade = result ? practiceStickyGradeSummary(result.grade) : null;
-  const showLine2 = shouldShowPracticeLine2();
+  const showLine2 = drill
+    ? shouldShowPracticeLine2(getFrameCode(drill.roll.syntactic_frame))
+    : true;
   const inputInstruction = drill
     ? practiceInputInstruction(getTenseCode(drill.roll.tense_mood))
     : "";
-  const line1Placeholder = drill ? practiceLine1Placeholder(drill.prompt.line1_prompt) : "";
-  const line2Placeholder = drill ? practiceLine2Placeholder(drill.prompt.line1_prompt) : "";
-  const exerciseSurface = practiceExerciseSurface(loadingExercise, Boolean(drill));
+  const line1Placeholder = practiceLine1Placeholder();
+  const line2Placeholder = practiceLine2Placeholder();
+  const exerciseSurface = practiceExerciseSurface(
+    loadingExercise || !sessionReady,
+    Boolean(drill)
+  );
+  const showExerciseChrome = shouldShowPracticeExerciseChrome(Boolean(result));
 
   return (
     <div
       className={`space-y-6 ${focusedField ? "md:pb-20" : ""} ${
-        result ? "max-md:pb-24" : ""
+        result ? PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS : ""
       }`}
     >
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-            Syntax &amp; Conjugation Practice
-          </h1>
-          <p className="text-sm text-zinc-400 mt-0.5">
-            Fill Line 1 and rewrite Line 2 with the pronoun transformation, then Check Answer.
-          </p>
-        </div>
-
-        <div
-          className="flex items-center gap-2.5"
-          data-practice-streak={streak}
-          data-practice-loading={loadingExercise}
-        >
+      {/* Streak + New Exercise */}
+      {showExerciseChrome && (
+      <div
+        data-practice-chrome="practice-header"
+        className="flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
           {streak > 0 && (
             <div className="px-3 py-1.5 rounded-md bg-zinc-950 border border-emerald-500/40 text-emerald-300 font-mono text-xs">
               STREAK {streak}
             </div>
           )}
-          <button
-            type="button"
-            onClick={loadNextExercise}
-            disabled={loadingExercise}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {loadingExercise ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4" />
-            )}
-            New Exercise
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={loadNextExercise}
+          disabled={loadingExercise}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          {loadingExercise ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <RefreshCw className="h-4 w-4" />
+          )}
+          New Exercise
+        </button>
       </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-rose-500/50 bg-rose-950/30 p-4 text-sm text-rose-200 flex items-start gap-2.5">
@@ -397,18 +467,14 @@ export function DrillWorkspace() {
       )}
 
       {/* Main Exercise Card */}
-      {exerciseSurface === "skeleton" ? (
+      {showExerciseChrome && (exerciseSurface === "skeleton" ? (
         <div
           key="practice-skeleton"
           data-practice-generating
           data-practice-exercise-surface="skeleton"
           className={PRACTICE_EXERCISE_CARD_CLASS}
         >
-          <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 bg-black space-y-2">
-            <div className={`h-3 w-28 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-            <div className={`h-6 w-52 sm:w-72 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-          </div>
-          <div className="p-5 sm:p-6 space-y-6">
+          <div className="space-y-6">
             <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-3">
               <div className={`h-3 w-40 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
               <div className={`h-8 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
@@ -428,229 +494,203 @@ export function DrillWorkspace() {
           data-practice-exercise-surface="drill"
           className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
         >
-          {/* Prompt Header Strip */}
-          <div className="border-b border-zinc-800 px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-black">
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest text-zinc-500 font-mono">
-                <span>Target Structure</span>
-                <InfoTooltip text="Shows the infinitive verb, target tense/mood, and clause transformation required for this exercise." />
-              </div>
-              <div className="text-lg sm:text-xl font-semibold tracking-tight text-white">
-                {drill.prompt.target_verb_display}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
-              <span className="px-2.5 py-1 rounded border border-zinc-800 bg-zinc-950 text-zinc-200">
-                {drill.roll.clause_form.lemma}
-              </span>
-              <span className="px-2.5 py-1 rounded border border-zinc-800 bg-zinc-950 text-zinc-200">
-                {drill.roll.tense_mood.lemma}
-              </span>
-              <span className="px-2.5 py-1 rounded border border-zinc-600 bg-zinc-900 text-white">
-                {drill.roll.syntactic_frame.lemma}
-              </span>
-            </div>
-          </div>
-
-          {/* Prompt Body */}
-          <div className="p-5 sm:p-6 space-y-6">
-            <div className="grid gap-4">
-              {/* Line 1 Prompt */}
-              <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                      Line 1 — Conjugation &amp; Auxiliary
-                    </span>
-                    <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {practicePromptGenderChip(drill.prompt, drill.roll) && (
-                      <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                        {practicePromptGenderChip(drill.prompt, drill.roll)}
-                      </span>
-                    )}
-                    <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                      {drill.roll.verb.lemma}
-                    </span>
-                  </div>
-                </div>
-                <p
-                  className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
-                  data-practice-cloze
-                  {...(qaCanonicals
-                    ? {
-                        "data-qa-canonical-line1": qaCanonicals.line1,
-                        "data-qa-canonical-line2": qaCanonicals.line2,
-                      }
-                    : {})}
+          <form
+            onSubmit={submitAnswer}
+            autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
+            className="space-y-6"
+          >
+              <div className="grid gap-4">
+                {/* Conjugation prompt + response */}
+                <div
+                  data-practice-chrome="line1-card"
+                  className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5"
                 >
-                  {drill.prompt.line1_prompt}
-                </p>
-                {practicePromptGenderCaption(drill.prompt, drill.roll) && (
-                  <p className="text-sm text-zinc-400">
-                    {practicePromptGenderCaption(drill.prompt, drill.roll)}
-                  </p>
-                )}
-              </div>
-
-              {/* Line 2 Cue */}
-              {showLine2 && (
-              <div
-                data-practice-chrome="line2-task"
-                className="rounded-lg bg-black border border-zinc-800 p-4 flex flex-wrap items-center justify-between gap-3 scroll-mt-20"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                      Line 2 — Pronoun / Clause Transformation
-                    </span>
-                    <InfoTooltip text="Rewrite your Line 1 sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+                        {practiceConjugationCardTitle()}
+                      </span>
+                      <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {practicePromptImperativePersonChip(drill.prompt, drill.roll) && (
+                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                          {practicePromptImperativePersonChip(drill.prompt, drill.roll)}
+                        </span>
+                      )}
+                      {practicePromptGenderChip(drill.prompt, drill.roll) && (
+                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                          {practicePromptGenderChip(drill.prompt, drill.roll)}
+                        </span>
+                      )}
+                      <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
+                        {drill.roll.verb.lemma}
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-sm sm:text-base text-zinc-100">
-                    {drill.prompt.line2_instruction}
+                  <p
+                    data-practice-chrome="input-instruction"
+                    className={PRACTICE_INPUT_INSTRUCTION_CLASS}
+                  >
+                    {inputInstruction}
                   </p>
-                  {practicePromptIndefiniteCaption(drill.roll) && (
+                  <p
+                    className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                    data-practice-cloze
+                    {...(qaCanonicals
+                      ? {
+                          "data-qa-canonical-line1": qaCanonicals.line1,
+                          "data-qa-canonical-line2": qaCanonicals.line2,
+                        }
+                      : {})}
+                  >
+                    {drill.prompt.line1_prompt}
+                  </p>
+                  {practicePromptGenderCaption(drill.prompt, drill.roll) && (
                     <p className="text-sm text-zinc-400">
-                      {practicePromptIndefiniteCaption(drill.roll)}
+                      {practicePromptGenderCaption(drill.prompt, drill.roll)}
                     </p>
                   )}
+                  <div data-practice-chrome="line1-input" className="pt-1">
+                    <label
+                      htmlFor="line1-input"
+                      className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
+                    >
+                      <span>{practiceResponseFieldLabel()}</span>
+                      <InfoTooltip text="Enter either the complete French sentence or just the conjugated verb phrase that fills the blank. Valid surface variations are accepted." />
+                    </label>
+                    <input
+                      ref={line1Ref}
+                      id="line1-input"
+                      type="text"
+                      value={userLine1}
+                      onFocus={() => handleFieldFocus("line1")}
+                      onBlur={handleFieldBlur}
+                      onChange={(e) => setUserLine1(e.target.value)}
+                      placeholder={line1Placeholder}
+                      disabled={grading}
+                      {...practiceLinePredictiveTextProps(1, practiceFieldNonceRef.current)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
+                    />
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowHint((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white px-3 py-1.5 rounded-md bg-zinc-950 border border-zinc-700 hover:border-zinc-500 transition-colors cursor-pointer"
+                {/* Transformation cue + response */}
+                {showLine2 && (
+                <div
+                  data-practice-chrome="line2-task"
+                  className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5 scroll-mt-20"
                 >
-                  {showHint ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  {showHint ? "Hide Hint" : "Hint"}
-                </button>
-              </div>
-              )}
-
-              {showLine2 && showHint && practiceHint && (
-                <div className="rounded-lg border border-amber-500/40 bg-zinc-950 p-4 space-y-3 text-xs">
-                  <div className="space-y-1.5 border-b border-zinc-800 pb-3">
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
-                        Auxiliary
-                      </span>
-                      <span className="text-sm font-semibold text-amber-200">
-                        {practiceHint.auxiliary}
-                      </span>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+                          {practiceTransformationCardTitle()}
+                        </span>
+                        <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
+                      </div>
+                      <p
+                        data-practice-chrome="line2-instruction"
+                        className={PRACTICE_INPUT_INSTRUCTION_CLASS}
+                      >
+                        {drill.prompt.line2_instruction}
+                      </p>
                     </div>
 
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
-                        Frame
-                      </span>
-                      <span className="text-sm font-semibold text-white">
-                        {practiceHint.frame}
-                      </span>
-                    </div>
-
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
-                        Mechanic
-                      </span>
-                      <span className="text-sm font-semibold text-amber-200">
-                        {practiceHint.mechanic}
-                      </span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowHint((v) => !v)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white px-3 py-1.5 rounded-md bg-zinc-950 border border-zinc-700 hover:border-zinc-500 transition-colors cursor-pointer"
+                    >
+                      {showHint ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      {showHint ? "Hide Hint" : "Hint"}
+                    </button>
                   </div>
+                  <div data-practice-chrome="line2-input" className="pt-1">
+                    <label
+                      htmlFor="line2-input"
+                      className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
+                    >
+                      <span>{practiceTransformationFieldLabel()}</span>
+                      <InfoTooltip text="Write the transformed sentence using pronouns. Both Est-ce que and inversion are accepted for questions." />
+                    </label>
+                    <input
+                      ref={line2Ref}
+                      id="line2-input"
+                      type="text"
+                      value={userLine2}
+                      onFocus={() => handleFieldFocus("line2")}
+                      onBlur={handleFieldBlur}
+                      onChange={(e) => setUserLine2(e.target.value)}
+                      placeholder={line2Placeholder}
+                      disabled={grading}
+                      {...practiceLinePredictiveTextProps(2, practiceFieldNonceRef.current)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+                )}
 
-                  <div className="space-y-2">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                      Active Mechanics
+                {showLine2 && showHint && practiceHint && (
+                  <div className="rounded-lg border border-amber-500/40 bg-zinc-950 p-4 space-y-3 text-xs">
+                    <div className="space-y-1.5 border-b border-zinc-800 pb-3">
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
+                          Auxiliary
+                        </span>
+                        <span className="text-sm font-semibold text-amber-200">
+                          {practiceHint.auxiliary}
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
+                          Frame
+                        </span>
+                        <span className="text-sm font-semibold text-white">
+                          {practiceHint.frame}
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500 w-24 shrink-0">
+                          Mechanic
+                        </span>
+                        <span className="text-sm font-semibold text-amber-200">
+                          {practiceHint.mechanic}
+                        </span>
+                      </div>
                     </div>
-                    {practiceHint.mechanics.length === 0 ? (
-                      <p className="text-zinc-400">Core conjugation and sentence structure.</p>
-                    ) : (
-                      <ul className="space-y-2">
-                        {practiceHint.mechanics.map((info) => (
-                          <li
-                            key={info.id}
-                            className="rounded-md border border-zinc-800 bg-black px-3 py-2"
-                          >
-                            <div className="font-semibold text-zinc-100">{info.title}</div>
-                            <div className="text-zinc-400 mt-0.5 leading-relaxed">
-                              {info.description}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
+
+                    <div className="space-y-2">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                        Active Mechanics
+                      </div>
+                      {practiceHint.mechanics.length === 0 ? (
+                        <p className="text-zinc-400">Core conjugation and sentence structure.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {practiceHint.mechanics.map((info) => (
+                            <li
+                              key={info.id}
+                              className="rounded-md border border-zinc-800 bg-black px-3 py-2"
+                            >
+                              <div className="font-semibold text-zinc-100">{info.title}</div>
+                              <div className="text-zinc-400 mt-0.5 leading-relaxed">
+                                {info.description}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {practiceHint.contextCue && (
+                      <div className="pt-2 border-t border-zinc-800 text-amber-200/90 leading-relaxed">
+                        {practiceHint.contextCue}
+                      </div>
                     )}
                   </div>
-
-                  {practiceHint.contextCue && (
-                    <div className="pt-2 border-t border-zinc-800 text-amber-200/90 leading-relaxed">
-                      {practiceHint.contextCue}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Dual Input Form */}
-            <form
-              onSubmit={submitAnswer}
-              autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
-              className="space-y-4"
-            >
-              <p
-                data-practice-chrome="input-instruction"
-                className="text-base sm:text-lg font-medium text-zinc-100"
-              >
-                {inputInstruction}
-              </p>
-              <div className="grid gap-4">
-                <div>
-                  <label
-                    htmlFor="line1-input"
-                    className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
-                  >
-                    <span>Line 1 Response</span>
-                    <InfoTooltip text="Enter either the complete French sentence or just the conjugated verb phrase that fills the blank. Valid surface variations are accepted." />
-                  </label>
-                  <input
-                    ref={line1Ref}
-                    id="line1-input"
-                    type="text"
-                    value={userLine1}
-                    onFocus={() => handleFieldFocus("line1")}
-                    onBlur={handleFieldBlur}
-                    onChange={(e) => setUserLine1(e.target.value)}
-                    placeholder={line1Placeholder}
-                    disabled={grading}
-                    {...practiceLinePredictiveTextProps(1, practiceFieldNonceRef.current)}
-                    className="w-full rounded-lg border border-zinc-700 bg-black px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
-                  />
-                </div>
-
-                {showLine2 && (
-                <div data-practice-chrome="line2-input">
-                  <label
-                    htmlFor="line2-input"
-                    className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
-                  >
-                    <span>Line 2 Transformation</span>
-                    <InfoTooltip text="Write the transformed sentence using pronouns. Both Est-ce que and inversion are accepted for questions." />
-                  </label>
-                  <input
-                    ref={line2Ref}
-                    id="line2-input"
-                    type="text"
-                    value={userLine2}
-                    onFocus={() => handleFieldFocus("line2")}
-                    onBlur={handleFieldBlur}
-                    onChange={(e) => setUserLine2(e.target.value)}
-                    placeholder={line2Placeholder}
-                    disabled={grading}
-                    {...practiceLinePredictiveTextProps(2, practiceFieldNonceRef.current)}
-                    className="w-full rounded-lg border border-zinc-700 bg-black px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
-                  />
-                </div>
                 )}
               </div>
 
@@ -677,19 +717,9 @@ export function DrillWorkspace() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {result && (
-                    <button
-                      type="button"
-                      onClick={loadNextExercise}
-                      className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"
-                    >
-                      Next
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  )}
                   <button
                     type="submit"
-                    disabled={grading || !practiceSubmitEnabled(userLine1, userLine2)}
+                    disabled={grading || !practiceSubmitEnabled(userLine1, userLine2, showLine2)}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     {grading ? (
@@ -702,13 +732,14 @@ export function DrillWorkspace() {
                 </div>
               </div>
             </form>
-          </div>
         </div>
-      ) : null}
+      ) : null)}
 
       {/* Instant Breakdown & Diff Panel */}
       {result && (
         <div
+          ref={gradeResultRef}
+          data-practice-chrome="grade-result"
           className={`rounded-xl border p-5 sm:p-6 space-y-5 ${
             result.grade.is_correct
               ? "border-emerald-500/50 bg-zinc-950"
@@ -742,7 +773,12 @@ export function DrillWorkspace() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs font-mono">
+            <div className="flex items-center gap-2 text-xs font-mono" data-practice-streak={streak}>
+              {streak > 0 && (
+                <span className="px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-950/40 text-emerald-300">
+                  STREAK {streak}
+                </span>
+              )}
               <span
                 className={`px-2.5 py-1 rounded border ${
                   result.grade.line1_correct
@@ -750,8 +786,9 @@ export function DrillWorkspace() {
                     : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                 }`}
               >
-                L1: {result.grade.line1_correct ? "PASS" : "FIX"}
+                {practiceConjugationGradeChip()}: {result.grade.line1_correct ? "PASS" : "FIX"}
               </span>
+              {showLine2 && (
               <span
                 className={`px-2.5 py-1 rounded border ${
                   result.grade.line2_correct
@@ -759,16 +796,17 @@ export function DrillWorkspace() {
                     : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                 }`}
               >
-                L2: {result.grade.line2_correct ? "PASS" : "FIX"}
+                {practiceTransformationGradeChip()}: {result.grade.line2_correct ? "PASS" : "FIX"}
               </span>
+              )}
             </div>
           </div>
 
           {/* Diff Comparison */}
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className={`grid gap-3 ${showLine2 ? "md:grid-cols-2" : ""}`}>
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                <span>Line 1 Diff</span>
+                <span>{practiceLine1DiffTitle()}</span>
                 <InfoTooltip text="Red strikethrough marks words that differed from the reference, including missing accents (cle vs clé, a vs à). Green is the expected form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents still PASS the line with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
@@ -798,9 +836,10 @@ export function DrillWorkspace() {
               </div>
             </div>
 
+            {showLine2 && (
             <div className="rounded-lg bg-black border border-zinc-800 p-4 space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-                <span>Line 2 Diff</span>
+                <span>{practiceTransformationDiffTitle()}</span>
                 <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference. A clitic (y / en) that changed position is shown as removed from the old slot and inserted in the expected slot. Missing accents are painted the same way; they still PASS with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
@@ -829,6 +868,93 @@ export function DrillWorkspace() {
                 Canonical: <span className="text-zinc-200">{result.grade.canonical_line2}</span>
               </div>
             </div>
+            )}
+          </div>
+
+          {result.conjugation_table && (
+            <div
+              data-practice-chrome="verb-reference"
+              className="rounded-lg bg-black border border-zinc-800 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                    Conjugation reference
+                  </div>
+                  <div className="text-sm font-semibold text-white">
+                    <span className="italic">{result.conjugation_table.infinitive}</span>
+                    <span className="text-zinc-500 font-medium"> · </span>
+                    <span>{result.conjugation_table.tense_mood_label}</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                  <span className="px-2 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-200">
+                    {result.conjugation_table.group_label}
+                  </span>
+                  {result.conjugation_table.irregular ? (
+                    <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/40 text-amber-200">
+                      {result.conjugation_table.irregular_note || "irrégulier"}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300">
+                      régulier
+                    </span>
+                  )}
+                </div>
+              </div>
+              {result.conjugation_table.notes ? (
+                <p
+                  data-practice-chrome="verb-reference-note"
+                  className="text-xs text-zinc-400"
+                >
+                  {result.conjugation_table.notes}
+                </p>
+              ) : null}
+              <table className="w-full text-sm table-fixed">
+                <tbody>
+                  {result.conjugation_table.rows.map((row) => {
+                    const absent = row.form === "—" || row.form === "–";
+                    return (
+                    <tr
+                      key={`${row.pronoun}-${row.form}`}
+                      className={
+                        row.highlight
+                          ? "bg-emerald-950/40 text-emerald-100"
+                          : absent
+                            ? "text-zinc-600"
+                            : "text-zinc-200"
+                      }
+                    >
+                      <th
+                        scope="row"
+                        className={`w-[34%] py-1.5 pr-3 font-medium whitespace-nowrap ${
+                          row.highlight ? "text-emerald-200" : absent ? "text-zinc-600" : "text-zinc-400"
+                        }`}
+                      >
+                        {row.pronoun}
+                      </th>
+                      <td className={`py-1.5 font-mono ${row.highlight ? "font-semibold" : ""}`}>
+                        {row.form}
+                      </td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={loadNextExercise}
+              disabled={loadingExercise}
+              data-practice-chrome="grade-next"
+              className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              Next
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
 
           {shouldShowPracticeWeightChips() ? (
@@ -863,7 +989,7 @@ export function DrillWorkspace() {
       )}
 
       {/* Collapsible Grammar Constraints Panel */}
-      {drill && showBreakdown && (
+      {showExerciseChrome && drill && showBreakdown && (
         <div
           ref={breakdownAnchorRef}
           className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6 space-y-4 scroll-mt-32 md:scroll-mt-20"
@@ -873,9 +999,7 @@ export function DrillWorkspace() {
               <h3 className="text-sm font-semibold text-white">
                 Active Exercise Constraints
               </h3>
-              <p className="text-xs text-zinc-500">
-                Mode: <span className="font-mono uppercase text-zinc-300">{drill.roll.mode_used}</span>
-              </p>
+              <p className="text-xs text-zinc-500">Rolled constraints for this exercise.</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {drill.roll.active_mechanics.map((m) => (
@@ -969,8 +1093,9 @@ export function DrillWorkspace() {
                       : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                   }`}
                 >
-                  L1: {stickyGrade.line1}
+                  {practiceConjugationGradeChip()}: {stickyGrade.line1}
                 </span>
+                {showLine2 && (
                 <span
                   className={`px-2.5 py-1 rounded border ${
                     result.grade.line2_correct
@@ -978,8 +1103,9 @@ export function DrillWorkspace() {
                       : "border-rose-500/40 bg-rose-950/40 text-rose-300"
                   }`}
                 >
-                  L2: {stickyGrade.line2}
+                  {practiceTransformationGradeChip()}: {stickyGrade.line2}
                 </span>
+                )}
               </div>
               <button
                 type="button"
@@ -1015,7 +1141,9 @@ export function DrillWorkspace() {
             <div className="mx-auto max-w-5xl flex items-center gap-2">
               <div className="hidden sm:inline-flex items-center gap-1.5 shrink-0 pr-2 border-r border-zinc-800">
                 <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-white uppercase">
-                  {focusedField === "line1" ? "L1" : "L2"}
+                  {focusedField === "line1"
+                    ? practiceResponseFieldLabel()
+                    : practiceTransformationFieldLabel()}
                 </span>
                 <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                   Accents

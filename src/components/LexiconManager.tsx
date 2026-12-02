@@ -9,30 +9,28 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import type { AutoTagOutput, NodeCategory, NodeRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { lexiconPageBlurb } from "@/lib/config-ux";
 import { getSemanticTagTitle, SEMANTIC_TAG_OPTIONS } from "@/lib/semantic-tags";
 
 interface TabDef {
   id: string;
   label: string;
-  group: "Grammar" | "Lexicon";
   categories: NodeCategory[];
 }
 
 const TABS: TabDef[] = [
-  { id: "clause_form", label: "Clause Forms", group: "Grammar", categories: ["clause_form"] },
-  { id: "tense_mood", label: "Tenses & Moods", group: "Grammar", categories: ["tense_mood"] },
-  { id: "pronoun", label: "Pronouns", group: "Grammar", categories: ["pronoun"] },
-  { id: "preposition", label: "Prepositions", group: "Grammar", categories: ["preposition"] },
-  { id: "verb", label: "Verbs", group: "Lexicon", categories: ["verb"] },
-  { id: "noun", label: "Nouns", group: "Lexicon", categories: ["noun"] },
+  { id: "verb", label: "Verbs", categories: ["verb"] },
+  { id: "noun", label: "Nouns", categories: ["noun"] },
   {
     id: "modifiers",
     label: "Adj / Adv / Déterminants",
-    group: "Lexicon",
     categories: ["adjective", "adverb", "determiner"],
   },
+  { id: "pronoun", label: "Pronouns", categories: ["pronoun"] },
+  { id: "preposition", label: "Prepositions", categories: ["preposition"] },
 ];
 
 const VALENCY_OPTIONS = [
@@ -261,10 +259,17 @@ export function LexiconManager() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-          Grammar &amp; Lexicon Manager
+          Lexicon
         </h1>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Manage clause transformations separately from vocabulary, and add custom French words with automatic grammatical tagging.
+          {lexiconPageBlurb()}{" "}
+          <Link
+            href="/config"
+            data-lexicon-config-handoff
+            className="text-zinc-200 underline underline-offset-2 hover:text-white"
+          >
+            Open Grammar
+          </Link>
         </p>
       </div>
 
@@ -722,9 +727,6 @@ export function LexiconManager() {
                     : "text-zinc-400 hover:text-white hover:bg-zinc-900"
                 }`}
               >
-                <span className="opacity-60 mr-1 text-[10px] font-mono uppercase">
-                  {tab.group}:
-                </span>
                 {tab.label}
               </button>
             ))}

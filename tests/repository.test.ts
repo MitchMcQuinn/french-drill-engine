@@ -11,12 +11,15 @@ import {
   deleteNode,
   getAllNodes,
   getAnalyticsSummary,
+  getDrillAttemptForViewer,
+  getDrillAttemptReportForViewer,
   getEngineConfig,
   getNodeById,
   recordDrillAttempt,
   updateEngineConfig,
 } from "@/db/repository";
 import { formatCanonicalSentences } from "@/lib/canonical-sentences";
+import { buildPracticeLogPreview } from "@/lib/practice-log-preview";
 import { SEED_NODES } from "@/db/seed-data";
 import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
 
@@ -48,7 +51,8 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(present?.metadata.code).toBe("indicatif_present");
 
     const config = getEngineConfig();
-    expect(config.mode).toBe("static");
+    expect(config.mode).toBe("dynamic");
+    expect(config.active_phase).toBe(3);
     expect(config.dynamic_floor_pct).toBe(5);
     expect(config.dynamic_ceiling_pct).toBe(40);
   });
@@ -98,7 +102,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     });
     expect(created.node_id).toBe("noun_cuisiniere");
 
-    const updatedConfig = updateEngineConfig({ mode: "dynamic", dynamic_floor_pct: 6 });
+    const updatedConfig = updateEngineConfig({ dynamic_floor_pct: 6 });
     expect(updatedConfig.mode).toBe("dynamic");
     expect(updatedConfig.dynamic_floor_pct).toBe(6);
 
@@ -180,6 +184,13 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     expect(row).toBeDefined();
     expect(row!.canonical_correction).toBe(formatCanonicalSentences(line1, line2));
     expect(row!.canonical_correction).not.toMatch(/should have/);
+    expect(row!.error_tags).toEqual([
+      {
+        id: "direct_object_agreement",
+        label: "Past participle didn't agree with the object",
+      },
+    ]);
+    expect(row!.error_tags[0].label).not.toMatch(/_/);
 
     expect(
       getAnalyticsSummary("other-viewer").recent_attempts.find(
@@ -190,5 +201,29 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
     const after = getAnalyticsSummary("test-viewer");
     expect(after.progress.rolling_accuracy.length).toBeGreaterThan(0);
     expect(after.ai_summary.body).toMatch(/graded drill/);
+
+    const replay = getDrillAttemptForViewer("test-viewer", row!.id);
+    expect(replay?.roll.verb.lemma).toBe("sortir");
+    expect(replay?.prompt.expected_line1_canonical).toBe(line1);
+    expect(getDrillAttemptForViewer("other-viewer", row!.id)).toBeNull();
+
+    const report = getDrillAttemptReportForViewer("test-viewer", row!.id);
+    expect(report?.userLine2).toBe("Elle l'a sorti de la chambre.");
+    expect(report?.prompt.expected_line1_canonical).toBe(line1);
+    expect(report?.prompt.expected_line2_canonical).toBe(line2);
+    expect(getDrillAttemptReportForViewer("other-viewer", row!.id)).toBeNull();
+
+    const preview = buildPracticeLogPreview(report!);
+    expect(preview.line1_prompt).toBe("Marie ______ sa valise de la chambre.");
+    expect(preview.user_line1).toBe(line1);
+    expect(preview.user_line2).toBe("Elle l'a sorti de la chambre.");
+    expect(preview.canonical_line1).toBe(line1);
+    expect(preview.canonical_line2).toBe(line2);
+    expect(preview.line2_required).toBe(true);
+    expect(preview.line1_correct).toBe(true);
+    expect(preview.line2_correct).toBe(false);
+    expect(preview.error_tags[0]?.label).not.toMatch(/_/);
+    expect(preview.conjugation_table?.infinitive).toBe("sortir");
+    expect(preview.feedback_summary.length).toBeGreaterThan(0);
   });
 });

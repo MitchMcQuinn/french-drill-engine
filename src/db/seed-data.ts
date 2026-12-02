@@ -15,7 +15,7 @@ function makeNode(
     config: {
       enabled: opts?.enabled ?? true,
       static_weight: opts?.static_weight ?? 50,
-      dynamic_weight: opts?.dynamic_weight ?? 50,
+      dynamic_weight: opts?.dynamic_weight ?? opts?.static_weight ?? 50,
     },
     stats: {
       attempts: 0,
@@ -155,8 +155,40 @@ export const SEED_NODES: NodeRecord[] = [
   }, { static_weight: 50 }),
 
   // =========================================================================
-  // ROLL 2: Syntactic Frames (5)
+  // ROLL 2: Syntactic Frames (9)
   // =========================================================================
+  makeNode("frame_core_etre", "syntactic_frame", "Core Être (conjugation)", {
+    code: "core_etre",
+    label: "Core Être",
+    description: "Conjugate être with a locative complement — no pronoun rewrite",
+    example: "Marie est à la gare.",
+    requires_transitive: false,
+    expected_aux: "varies",
+  }, { static_weight: 90 }),
+  makeNode("frame_core_avoir", "syntactic_frame", "Core Avoir (conjugation)", {
+    code: "core_avoir",
+    label: "Core Avoir",
+    description: "Conjugate avoir with a simple object — no pronoun rewrite",
+    example: "Marie a une clé.",
+    requires_transitive: true,
+    expected_aux: "avoir",
+  }, { static_weight: 90 }),
+  makeNode("frame_core_aux_etre", "syntactic_frame", "Core Auxiliary Être", {
+    code: "core_aux_etre",
+    label: "Core Auxiliary Être",
+    description: "Conjugate a motion verb with être as auxiliary — keep the complement, no clitic rewrite",
+    example: "Les voyageuses sont descendues de l'escalier.",
+    requires_transitive: false,
+    expected_aux: "être",
+  }, { static_weight: 80 }),
+  makeNode("frame_core_aux_avoir", "syntactic_frame", "Core Auxiliary Avoir", {
+    code: "core_aux_avoir",
+    label: "Core Auxiliary Avoir",
+    description: "Conjugate a transitive verb with avoir as auxiliary — keep the object, no clitic rewrite",
+    example: "Marie a acheté une clé.",
+    requires_transitive: true,
+    expected_aux: "avoir",
+  }, { static_weight: 80 }),
   makeNode("frame_labile_intransitive", "syntactic_frame", "Labile-Intransitive (être)", {
     code: "labile_intransitive",
     label: "Labile-Intransitive (être)",
@@ -199,8 +231,28 @@ export const SEED_NODES: NodeRecord[] = [
   }, { static_weight: 50 }),
 
   // =========================================================================
-  // ROLL 3: Verbs (27 pre-seeded labile, reflexive, motion & core verbs)
+  // ROLL 3: Verbs (29 pre-seeded labile, reflexive, motion & core verbs)
   // =========================================================================
+  makeNode("verb_etre", "verb", "être", {
+    valency: ["copula"],
+    aux_intransitive: "avoir",
+    prepositions: ["à", "dans"],
+    required_location_tags: ["#location"],
+    past_participle: "été",
+    elision: true,
+    gloss: "to be",
+    example: "être à la gare",
+  }, { static_weight: 90 }),
+  makeNode("verb_avoir", "verb", "avoir", {
+    valency: ["transitive_direct"],
+    aux_transitive: "avoir",
+    prepositions: [],
+    required_object_tags: ["#portable_object", "#food", "#tool"],
+    past_participle: "eu",
+    elision: true,
+    gloss: "to have",
+    example: "avoir une clé",
+  }, { static_weight: 90 }),
   // --- Labile Verbs (être intransitive / avoir transitive) ---
   makeNode("verb_descendre", "verb", "descendre", {
     valency: ["intransitive_motion", "transitive_direct"],
@@ -846,6 +898,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "elle",
     animate: true,
     imperative_allowed: false,
+    description: "Feminine singular named person; the verb agrees as elle.",
+    example: "Marie est à la gare.",
   }),
   makeNode("subj_julien", "subject", "Julien", {
     gender: "M",
@@ -854,6 +908,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "il",
     animate: true,
     imperative_allowed: false,
+    description: "Masculine singular named person; the verb agrees as il.",
+    example: "Julien est à la gare.",
   }),
   makeNode("subj_les_voyageuses", "subject", "Les voyageuses", {
     gender: "F",
@@ -862,6 +918,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "elles",
     animate: true,
     imperative_allowed: false,
+    description: "Feminine plural noun phrase; the verb agrees as elles.",
+    example: "Les voyageuses sont à la gare.",
   }, { static_weight: 65 }),
   makeNode("subj_les_etudiants", "subject", "Les étudiants", {
     gender: "M",
@@ -870,6 +928,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "ils",
     animate: true,
     imperative_allowed: false,
+    description: "Masculine plural noun phrase; the verb agrees as ils.",
+    example: "Les étudiants sont à la gare.",
   }),
   makeNode("subj_claire_et_sophie", "subject", "Claire et Sophie", {
     gender: "F",
@@ -878,7 +938,19 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "elles",
     animate: true,
     imperative_allowed: false,
+    description: "Coordinated feminine names; the verb agrees as elles.",
+    example: "Claire et Sophie sont à la gare.",
   }, { static_weight: 60 }),
+  makeNode("subj_je", "subject", "Je", {
+    gender: "F",
+    number: "sg",
+    person: 1,
+    pronoun: "je",
+    animate: true,
+    imperative_allowed: false,
+    description: "1st person singular — je suis, j'ai.",
+    example: "Je suis à la gare.",
+  }),
   makeNode("subj_tu", "subject", "Tu", {
     gender: "F",
     number: "sg",
@@ -886,6 +958,38 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "tu",
     animate: true,
     imperative_allowed: true,
+    description: "2nd person singular (informal) — tu es, tu as. Allowed in commands.",
+    example: "Tu es à la gare.",
+  }),
+  makeNode("subj_il", "subject", "Il", {
+    gender: "M",
+    number: "sg",
+    person: 3,
+    pronoun: "il",
+    animate: true,
+    imperative_allowed: false,
+    description: "3rd person masculine singular.",
+    example: "Il est à la gare.",
+  }),
+  makeNode("subj_elle", "subject", "Elle", {
+    gender: "F",
+    number: "sg",
+    person: 3,
+    pronoun: "elle",
+    animate: true,
+    imperative_allowed: false,
+    description: "3rd person feminine singular.",
+    example: "Elle est à la gare.",
+  }),
+  makeNode("subj_on", "subject", "On", {
+    gender: "M",
+    number: "sg",
+    person: 3,
+    pronoun: "on",
+    animate: true,
+    imperative_allowed: false,
+    description: "3rd person singular (conjugates like il/elle).",
+    example: "On est à la gare.",
   }),
   makeNode("subj_nous", "subject", "Nous", {
     gender: "M",
@@ -894,6 +998,8 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "nous",
     animate: true,
     imperative_allowed: true,
+    description: "1st person plural — nous sommes, nous avons. Allowed in commands.",
+    example: "Nous sommes à la gare.",
   }),
   makeNode("subj_vous", "subject", "Vous", {
     gender: "F",
@@ -902,6 +1008,28 @@ export const SEED_NODES: NodeRecord[] = [
     pronoun: "vous",
     animate: true,
     imperative_allowed: true,
+    description: "2nd person plural or polite singular — vous êtes, vous avez. Allowed in commands.",
+    example: "Vous êtes à la gare.",
+  }),
+  makeNode("subj_ils", "subject", "Ils", {
+    gender: "M",
+    number: "pl",
+    person: 3,
+    pronoun: "ils",
+    animate: true,
+    imperative_allowed: false,
+    description: "3rd person masculine plural.",
+    example: "Ils sont à la gare.",
+  }),
+  makeNode("subj_elles", "subject", "Elles", {
+    gender: "F",
+    number: "pl",
+    person: 3,
+    pronoun: "elles",
+    animate: true,
+    imperative_allowed: false,
+    description: "3rd person feminine plural.",
+    example: "Elles sont à la gare.",
   }),
   makeNode("subj_impersonal_il", "subject", "Il (impersonnel)", {
     gender: "M",
@@ -911,6 +1039,8 @@ export const SEED_NODES: NodeRecord[] = [
     animate: false,
     imperative_allowed: false,
     impersonal_only: true,
+    description: "Dummy il for weather, existence, and other impersonal constructions.",
+    example: "Il est arrivé un imprévu près de la gare.",
   }),
 
   // =========================================================================

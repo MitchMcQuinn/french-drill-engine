@@ -9,6 +9,9 @@ import {
   getSubjectMeta,
   getTenseCode,
   getVerbMeta,
+  isCoreConjugationFrame,
+  isDirectObjectFrame,
+  isLocativeIntransitiveFrame,
 } from "@/lib/engine/constraints";
 import type { EngineConfigRecord } from "@/lib/types";
 
@@ -83,18 +86,22 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
       if (roll.complement_noun) {
         const verbMeta = getVerbMeta(roll.verb);
         const nounTags = getNounMeta(roll.complement_noun).semantic_tags;
-        const required =
-          frameCode === "labile_intransitive" || frameCode === "standard_intransitive"
-            ? verbMeta.required_location_tags ?? []
-            : verbMeta.required_object_tags ?? [];
+        const required = isLocativeIntransitiveFrame(frameCode)
+          ? verbMeta.required_location_tags ?? []
+          : verbMeta.required_object_tags ?? [];
         if (required.length > 0) {
           expect(nounTags.some((t) => required.includes(t))).toBe(true);
         }
       }
 
+      if (isCoreConjugationFrame(frameCode)) {
+        expect(roll.target_clitics).toEqual([]);
+        expect(clauseCode).not.toBe("imperative");
+      }
+
       // Invariant 5: countable labile-transitive CODs never take partitive du/de la
       if (
-        (frameCode === "labile_transitive" || frameCode === "standard_transitive") &&
+        isDirectObjectFrame(frameCode) &&
         roll.complement_phrase
       ) {
         if (roll.complement_noun?.lemma === "dictionnaire") {

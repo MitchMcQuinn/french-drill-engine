@@ -66,23 +66,25 @@ function blankCount(text: string): number {
 }
 
 describe("Présent de l'indicatif UI surfaces", () => {
-  it("shows the tense lemma on Practice chips and Analytics logs, accent bar still off mobile", () => {
+  it("shows the tense in the French instruction and Analytics logs, accent bar still off mobile", () => {
     const workspace = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
       "utf8"
     );
-    const analytics = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/BottleneckDashboard.tsx"),
+    const practiceLog = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeLogPanel.tsx"),
       "utf8"
     );
     const config = fs.readFileSync(
-      path.resolve(process.cwd(), "src/components/ConfigPanel.tsx"),
+      path.resolve(process.cwd(), "src/lib/config-ux.ts"),
       "utf8"
     );
-    expect(workspace).toContain("drill.roll.tense_mood.lemma");
+    expect(workspace).toContain("practiceInputInstruction");
+    expect(workspace).toContain("getTenseCode(drill.roll.tense_mood)");
+    expect(workspace).not.toContain("Target Structure");
     expect(workspace).toContain("hidden md:block");
     expect(workspace).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
-    expect(analytics).toContain("att.tense");
+    expect(practiceLog).toContain("att.tense");
     expect(config).toMatch(/présent de l'indicatif/i);
     expect(config).toContain('"tense_mood"');
   });
@@ -161,7 +163,7 @@ describe("Présent de l'indicatif fallback generation", () => {
     expect(data.line1_prompt).toMatch(/Marie/);
     expect(clozeRevealsConjugatedPresent(data.line1_prompt, roll)).toBe(false);
     expect(blankCount(data.line1_prompt)).toBeGreaterThanOrEqual(1);
-    expect(data.line2_instruction.toLowerCase()).toMatch(/conjugated verb/);
+    expect(data.line2_instruction.toLowerCase()).toMatch(/verbe conjugué/);
   });
 
   it("renders tu descends", async () => {
@@ -243,6 +245,13 @@ describe("Présent de l'indicatif cloze repair", () => {
     expect(repaired.line1_prompt).not.toMatch(/\bdescend\b/i);
     expect(blankCount(repaired.line1_prompt)).toBeGreaterThanOrEqual(1);
   });
+
+  it("inserts a blank when Gemini writes the full sentence with no underscores", () => {
+    const r = roll();
+    const repaired = ensureClozeVerbBlanksConsistent(prompt("Marie descend la valise."), r);
+    expect(repaired.line1_prompt).not.toMatch(/\bdescend\b/i);
+    expect(blankCount(repaired.line1_prompt)).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("Présent de l'indicatif hints and Line 2 copy", () => {
@@ -269,8 +278,8 @@ describe("Présent de l'indicatif hints and Line 2 copy", () => {
       { expected_line2_canonical: "Elle la descend." },
       roll
     );
-    expect(instruction.toLowerCase()).toMatch(/conjugated verb/);
-    expect(instruction.toLowerCase()).toMatch(/subject/);
+    expect(instruction.toLowerCase()).toMatch(/verbe conjugué/);
+    expect(instruction.toLowerCase()).toMatch(/sujet/);
   });
 });
 

@@ -1,5 +1,75 @@
+import { z } from "zod";
+import { frameRequiresLine2 } from "@/lib/engine/constraints";
+import {
+  GradeOutputSchema,
+  VerbConjugationTableSchema,
+  type GeneratedDrillPayload,
+  type GradeOutput,
+  type NodeRecord,
+  type VerbConjugationTable,
+} from "@/lib/types";
+
 /** Chrome autofill overlays Practice fields unless this is set on the form and inputs. */
 export const PRACTICE_INPUT_AUTOCOMPLETE = "off" as const;
+
+export const PRACTICE_REPLAY_PARAM = "replay";
+
+export function practiceReplayHref(attemptId: string): string {
+  return `/?${PRACTICE_REPLAY_PARAM}=${encodeURIComponent(attemptId)}`;
+}
+
+/** One-line teaser on a compact logbook row before the learner opens the preview. */
+export function practiceLogResponseTeaser(
+  line1: string,
+  line2: string,
+  maxChars = 88
+): string {
+  const first = line1.trim();
+  const second = line2.trim();
+  const joined = second ? `${first} → ${second}` : first;
+  if (!joined) return "—";
+  if (joined.length <= maxChars) return joined;
+  return `${joined.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
+}
+
+export interface PracticeLogPreviewDiffOptions {
+  subjectLemma: string;
+  subjectPronoun: string;
+  complementNoun: NodeRecord | null;
+  articleOfNegation: boolean;
+  pastParticiple?: string;
+}
+
+export interface PracticeLogPreviewDto {
+  id: string;
+  created_at: string;
+  is_correct: boolean;
+  verb: string;
+  tense: string;
+  frame: string;
+  clause_form: string;
+  tense_instruction: string;
+  line1_prompt: string;
+  line2_instruction: string;
+  gender_caption: string | null;
+  line2_required: boolean;
+  user_line1: string;
+  user_line2: string;
+  canonical_line1: string;
+  canonical_line2: string;
+  line1_correct: boolean;
+  line2_correct: boolean;
+  feedback_summary: string;
+  error_tags: Array<{ id: string; label: string }>;
+  diff_options: PracticeLogPreviewDiffOptions;
+  conjugation_table: VerbConjugationTable | null;
+}
+
+export function replayAttemptIdFromSearch(search: string): string | null {
+  const raw = search.startsWith("?") ? search.slice(1) : search;
+  const id = new URLSearchParams(raw).get(PRACTICE_REPLAY_PARAM)?.trim() ?? "";
+  return id.length > 0 ? id : null;
+}
 
 /** Sentence autocapitalize feeds mobile predictive text; keep IME capitalization off. */
 export const PRACTICE_INPUT_AUTOCAPITALIZE = "none" as const;
@@ -30,9 +100,8 @@ export function practiceExerciseSurface(
   return "drill";
 }
 
-/** Same outer chrome as the live exercise card — not an empty collapsed hole. */
-export const PRACTICE_EXERCISE_CARD_CLASS =
-  "rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden scroll-mt-20" as const;
+/** Prompt surface: no outer card padding or border — the two exercise cards carry their own chrome. */
+export const PRACTICE_EXERCISE_CARD_CLASS = "scroll-mt-20" as const;
 
 export const PRACTICE_EXERCISE_FADE_CLASS = "practice-exercise-fade" as const;
 
@@ -49,13 +118,56 @@ export function practiceStreakAfterSkippedOrRegenerated(prev: number): number {
   return prev;
 }
 
-/** Both response lines are visible from the start. Check Answer grades immediately. */
-export function shouldShowPracticeLine2(): boolean {
-  return true;
+/**
+ * Pronoun-rewrite frames show the transformation card from the start.
+ * Core être/avoir conjugation frames are conjugation-only.
+ */
+export function shouldShowPracticeLine2(frameCode?: string): boolean {
+  if (!frameCode) return true;
+  return frameRequiresLine2(frameCode);
 }
 
-export function practiceSubmitEnabled(line1: string, line2: string): boolean {
-  return line1.trim().length > 0 && line2.trim().length > 0;
+/** Learner-facing chrome never says Line 1 / Line 2 — the rewrite sentence names the first input. */
+export function practiceConjugationCardTitle(): string {
+  return "Conjugation & Auxiliary";
+}
+
+export function practiceResponseFieldLabel(): string {
+  return "Response";
+}
+
+export function practiceLine1DiffTitle(): string {
+  return "Diff";
+}
+
+export function practiceTransformationCardTitle(): string {
+  return "Pronoun / Clause Transformation";
+}
+
+export function practiceTransformationFieldLabel(): string {
+  return "Transformation";
+}
+
+export function practiceTransformationDiffTitle(): string {
+  return "Transformation Diff";
+}
+
+export function practiceConjugationGradeChip(): string {
+  return "CONJ";
+}
+
+export function practiceTransformationGradeChip(): string {
+  return "TRANS";
+}
+
+export function practiceSubmitEnabled(
+  line1: string,
+  line2: string,
+  requireLine2 = true
+): boolean {
+  if (line1.trim().length === 0) return false;
+  if (!requireLine2) return true;
+  return line2.trim().length > 0;
 }
 
 const TENSE_RESPONSE_PHRASE: Record<string, string> = {
@@ -68,23 +180,28 @@ const TENSE_RESPONSE_PHRASE: Record<string, string> = {
   futur_proche: "au futur proche",
 };
 
-/** Brief French cue above the two response fields. */
+/** Shared Line 1 tense cue and Line 2 rewrite copy: body paragraph, not a heading. */
+export const PRACTICE_INPUT_INSTRUCTION_CLASS =
+  "text-base font-normal leading-relaxed text-zinc-300" as const;
+
+/** Brief French cue above the Line 1 cloze. */
 export function practiceInputInstruction(tenseCode: string): string {
   const phrase = TENSE_RESPONSE_PHRASE[tenseCode] ?? "dans le passé composé";
   return `Écrivez la réponse ${phrase}.`;
 }
 
-/** Compact cloze underscores so the input placeholder is this drill, not a suitcase example. */
-export function practiceClozePlaceholder(line1Prompt: string): string {
-  return line1Prompt.replace(/_{2,}/g, "___").replace(/\s+/g, " ").trim();
+/** Static Line 1 hint — not this drill’s cloze, which can look like the answer. */
+export const PRACTICE_LINE1_PLACEHOLDER = "Écrivez la phrase ou la forme conjuguée" as const;
+
+/** Static Line 2 hint — not a copy of the Line 1 cloze. */
+export const PRACTICE_LINE2_PLACEHOLDER = "Écrivez la phrase transformée" as const;
+
+export function practiceLine1Placeholder(): string {
+  return PRACTICE_LINE1_PLACEHOLDER;
 }
 
-export function practiceLine1Placeholder(line1Prompt: string): string {
-  return practiceClozePlaceholder(line1Prompt);
-}
-
-export function practiceLine2Placeholder(line1Prompt: string): string {
-  return practiceClozePlaceholder(line1Prompt);
+export function practiceLine2Placeholder(): string {
+  return PRACTICE_LINE2_PLACEHOLDER;
 }
 
 /** Engine weight chips (`aux_eviction 76.8→87.6`) stay on Analytics, not Practice. */
@@ -119,7 +236,18 @@ export function practicePassFixLabel(correct: boolean): PracticePassFixLabel {
   return correct ? "PASS" : "FIX";
 }
 
-/** One-line L1/L2 PASS/FIX for the mobile sticky grade footer. */
+/**
+ * Log preview chips must follow the grade, not the word diff. A correct
+ * conjugated blank (`est venu`) still paints extra canonical words as added.
+ */
+export function practiceLogPreviewLineCorrect(params: {
+  attemptCorrect: boolean;
+  mechanicalCorrect: boolean;
+}): boolean {
+  return params.attemptCorrect || params.mechanicalCorrect;
+}
+
+/** One-line CONJ/TRANS PASS/FIX for the mobile sticky grade footer. */
 export function practiceStickyGradeSummary(grade: {
   line1_correct: boolean;
   line2_correct: boolean;
@@ -160,10 +288,26 @@ export function shouldShowPracticeAccentBar(params: {
 }
 
 /**
+ * After Check Answer, hide New Exercise / streak and the cloze card.
+ * Only the grade panel and Next remain.
+ */
+export function shouldShowPracticeExerciseChrome(hasGradeResult: boolean): boolean {
+  return !hasGradeResult;
+}
+
+/**
  * After Check Answer, park Next + PASS/FIX in a mobile-only sticky footer so
  * they are not trapped above a long diff. Desktop keeps the inline Next.
  */
 export const PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS = "md:hidden" as const;
+
+/**
+ * Room under the conjugation table so vous / ils / the mood note can scroll
+ * above the sticky Next bar. pb-24 was shorter than the footer, so the last
+ * rows looked missing.
+ */
+export const PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS =
+  "max-md:pb-[calc(9rem+env(safe-area-inset-bottom,0px))]" as const;
 
 export function shouldShowStickyGradeFooter(params: {
   hasGradeResult: boolean;
@@ -171,6 +315,128 @@ export function shouldShowStickyGradeFooter(params: {
 }): boolean {
   if (!params.hasGradeResult) return false;
   return params.viewportWidth < PRACTICE_ACCENT_BAR_MD_MIN_WIDTH;
+}
+
+export const PRACTICE_SESSION_STORAGE_KEY = "french-drill-engine:practice-session" as const;
+export const PRACTICE_SESSION_VERSION = 1 as const;
+
+export interface PracticePersistedGrade {
+  attempt_id: string;
+  grade: GradeOutput;
+  conjugation_table?: VerbConjugationTable | null;
+  weight_updates: unknown[];
+  llm_provider: "gemini" | "fallback";
+}
+
+export interface PracticeSessionSnapshot {
+  version: typeof PRACTICE_SESSION_VERSION;
+  streak: number;
+  drill: GeneratedDrillPayload | null;
+  userLine1: string;
+  userLine2: string;
+  result: PracticePersistedGrade | null;
+}
+
+const PersistedGradeSchema = z.object({
+  attempt_id: z.string().min(1),
+  grade: GradeOutputSchema,
+  conjugation_table: VerbConjugationTableSchema.nullable().optional(),
+  weight_updates: z.array(z.unknown()).optional().default([]),
+  llm_provider: z.enum(["gemini", "fallback"]),
+});
+
+function isNodeLike(value: unknown): boolean {
+  return Boolean(value && typeof value === "object");
+}
+
+export function isPersistedPracticeDrill(value: unknown): value is GeneratedDrillPayload {
+  if (!value || typeof value !== "object") return false;
+  const payload = value as Record<string, unknown>;
+  if (
+    payload.llm_provider !== "gemini" &&
+    payload.llm_provider !== "fallback" &&
+    payload.llm_provider !== "replay"
+  ) {
+    return false;
+  }
+  const prompt = payload.prompt;
+  const roll = payload.roll;
+  if (!prompt || typeof prompt !== "object" || !roll || typeof roll !== "object") return false;
+  const p = prompt as Record<string, unknown>;
+  const r = roll as Record<string, unknown>;
+  return (
+    typeof p.line1_prompt === "string" &&
+    p.line1_prompt.trim().length > 0 &&
+    typeof p.expected_line1_canonical === "string" &&
+    p.expected_line1_canonical.trim().length > 0 &&
+    isNodeLike(r.clause_form) &&
+    isNodeLike(r.tense_mood) &&
+    isNodeLike(r.syntactic_frame) &&
+    isNodeLike(r.verb) &&
+    isNodeLike(r.subject)
+  );
+}
+
+export function parsePracticePersistedGrade(value: unknown): PracticePersistedGrade | null {
+  const parsed = PersistedGradeSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function emptyPracticeSession(): PracticeSessionSnapshot {
+  return {
+    version: PRACTICE_SESSION_VERSION,
+    streak: 0,
+    drill: null,
+    userLine1: "",
+    userLine2: "",
+    result: null,
+  };
+}
+
+export function parsePracticeSession(raw: string | null | undefined): PracticeSessionSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed.version !== PRACTICE_SESSION_VERSION) return null;
+    const streak = parsed.streak;
+    if (typeof streak !== "number" || !Number.isFinite(streak) || streak < 0) return null;
+    const drill = isPersistedPracticeDrill(parsed.drill) ? parsed.drill : null;
+    return {
+      version: PRACTICE_SESSION_VERSION,
+      streak: Math.floor(streak),
+      drill,
+      userLine1: typeof parsed.userLine1 === "string" ? parsed.userLine1 : "",
+      userLine2: typeof parsed.userLine2 === "string" ? parsed.userLine2 : "",
+      result: parsePracticePersistedGrade(parsed.result),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function serializePracticeSession(session: PracticeSessionSnapshot): string {
+  return JSON.stringify(session);
+}
+
+export function shouldRestorePracticeDrill(session: PracticeSessionSnapshot | null): boolean {
+  return Boolean(session?.drill);
+}
+
+export function practiceSessionSnapshot(params: {
+  streak: number;
+  drill: GeneratedDrillPayload | null;
+  userLine1: string;
+  userLine2: string;
+  result: PracticePersistedGrade | null;
+}): PracticeSessionSnapshot {
+  return {
+    version: PRACTICE_SESSION_VERSION,
+    streak: params.streak,
+    drill: params.drill,
+    userLine1: params.userLine1,
+    userLine2: params.userLine2,
+    result: params.result,
+  };
 }
 
 /** Native attrs that suppress autocomplete, autocapitalize, autocorrect, and spellcheck. */

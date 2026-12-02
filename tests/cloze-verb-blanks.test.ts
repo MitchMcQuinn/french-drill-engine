@@ -3,10 +3,12 @@ import { SEED_NODES } from "@/db/seed-data";
 import { executeSixStageRoll } from "@/lib/engine/dice-roll";
 import {
   clozeRevealsConjugatedAux,
+  clozeRevealsConjugatedPresent,
   clozeRevealsLine1Participle,
   ensureClozeVerbBlanksConsistent,
   line1ClozeBlankPattern,
   line1ParticipleSurface,
+  line1PresentVerbSurface,
 } from "@/lib/llm/cloze-verb-blanks";
 import { applyMechanicalNaturalness } from "@/lib/llm/naturalness-filter";
 import { renderDrillPrompt } from "@/lib/llm/prompt-renderer";
@@ -258,3 +260,101 @@ describe("Fallback renderer matches the mechanic's blank pattern", () => {
     }
   });
 });
+
+describe("Imperative cloze blanks the command form", () => {
+  function imperativeRoll(): RollResult {
+    return {
+      roll_id: "test-imperative-cloze",
+      mode_used: "dynamic",
+      clause_form: node("clause_imperative"),
+      tense_mood: node("tense_imperatif_present"),
+      syntactic_frame: node("frame_labile_intransitive"),
+      verb: node("verb_rester"),
+      locked_auxiliary: "être",
+      locked_preposition: "dans",
+      complement_noun: node("noun_bibliotheque"),
+      determiner_mode: "definite",
+      determiner_surface: "la",
+      complement_phrase: "dans la bibliothèque",
+      modifier_adverb: node("adv_prudemment"),
+      modifier_adjective: null,
+      relative_or_demo_pronoun: null,
+      target_clitics: ["y"],
+      subject: node("subj_vous"),
+      active_mechanics: ["imperative_clitic_order", "prep_pronoun_mismatch"],
+      stage_audits: [],
+    };
+  }
+
+  function prompt(line1: string): PromptRenderOutput {
+    return {
+      target_verb_display: "rester — Impératif présent • Impérative",
+      line1_prompt: line1,
+      line2_instruction: "Rewrite the imperative by replacing « dans la bibliothèque » with the correct pronoun.",
+      context_hint: "",
+      expected_line1_canonical: "Restez prudemment dans la bibliothèque !",
+      expected_line2_canonical: "Restez-y prudemment !",
+    };
+  }
+
+  it("uses conjugated_verb so Line 1 is a fill-in-the-blank", () => {
+    const roll = imperativeRoll();
+    expect(line1ClozeBlankPattern(roll)).toBe("conjugated_verb");
+    expect(line1PresentVerbSurface(roll)).toBe("restez");
+  });
+
+  it("blanks a fully written Restez command with no existing underscores", () => {
+    const roll = imperativeRoll();
+    const repaired = ensureClozeVerbBlanksConsistent(
+      prompt("Restez prudemment dans la bibliothèque !"),
+      roll
+    );
+    expect(repaired.line1_prompt).not.toMatch(/\brestez\b/i);
+    expect(repaired.line1_prompt).toMatch(/_{3,}/);
+    expect(clozeRevealsConjugatedPresent(repaired.line1_prompt, roll)).toBe(false);
+    expect(repaired.line1_prompt).toMatch(/prudemment dans la bibliothèque/i);
+  });
+
+  it("also blanks a leaked tu form on a vous roll", () => {
+    const roll = imperativeRoll();
+    const repaired = ensureClozeVerbBlanksConsistent(
+      prompt("Reste prudemment dans la bibliothèque !"),
+      roll
+    );
+    expect(repaired.line1_prompt).not.toMatch(/\breste(?:z|ons)?\b/i);
+    expect(repaired.line1_prompt).toMatch(/_{3,}/);
+  });
+
+  it("keeps a hyphenated clitic after blanking Restez-y", () => {
+    const roll = imperativeRoll();
+    const repaired = ensureClozeVerbBlanksConsistent(prompt("Restez-y !"), roll);
+    expect(repaired.line1_prompt).not.toMatch(/\brestez\b/i);
+    expect(repaired.line1_prompt).toMatch(/_{3,}-y/i);
+  });
+
+  it("fallback imperative cloze blanks the command instead of printing it", async () => {
+    const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+      rng: makeSeededRng(9),
+      forceClauseNodeId: "clause_imperative",
+      forceTenseNodeId: "tense_imperatif_present",
+      forceFrameNodeId: "frame_standard_intransitive",
+      forceVerbNodeId: "verb_rester",
+      forceNounNodeId: "noun_bibliotheque",
+      forceSubjectNodeId: "subj_vous",
+    });
+    expect(line1ClozeBlankPattern(roll)).toBe("conjugated_verb");
+    const previous = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const { data, provider } = await renderDrillPrompt(roll);
+      expect(provider).toBe("fallback");
+      expect(clozeRevealsConjugatedPresent(data.line1_prompt, roll)).toBe(false);
+      expect(blankCount(data.line1_prompt)).toBeGreaterThanOrEqual(1);
+      expect(data.expected_line1_canonical.toLowerCase()).toMatch(/\brestez\b/);
+    } finally {
+      if (previous === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = previous;
+    }
+  });
+});
+

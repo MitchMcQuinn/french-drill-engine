@@ -5,34 +5,58 @@ import {
   PRACTICE_ACCENT_BAR_MD_MIN_WIDTH,
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_EXERCISE_CARD_CLASS,
+  PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   PRACTICE_INPUT_AUTOCAPITALIZE,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
+  PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS,
   PRACTICE_STICKY_GRADE_FOOTER_VISIBILITY_CLASS,
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   gradeActionsScrollIntoViewOptions,
   practiceExerciseSurface,
-  practiceClozePlaceholder,
+  PRACTICE_LINE1_PLACEHOLDER,
+  PRACTICE_LINE2_PLACEHOLDER,
+  practiceConjugationCardTitle,
+  practiceConjugationGradeChip,
   practiceInputInstruction,
+  practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
   practiceLineFieldName,
   practiceLinePredictiveTextProps,
   practicePassFixLabel,
+  practiceResponseFieldLabel,
+  practiceTransformationCardTitle,
+  practiceTransformationDiffTitle,
+  practiceTransformationFieldLabel,
+  practiceTransformationGradeChip,
   practiceStickyGradeSummary,
+  PRACTICE_SESSION_STORAGE_KEY,
+  PRACTICE_SESSION_VERSION,
+  emptyPracticeSession,
+  parsePracticeSession,
+  practiceSessionSnapshot,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
+  practiceReplayHref,
+  practiceLogResponseTeaser,
+  practiceLogPreviewLineCorrect,
   promptScrollIntoViewOptions,
+  replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
+  serializePracticeSession,
+  shouldRestorePracticeDrill,
   shouldShowPracticeAccentBar,
+  shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
   shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
 } from "@/lib/practice-ux";
+import type { GeneratedDrillPayload } from "@/lib/types";
 
 const WORKSPACE = path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx");
 
@@ -63,6 +87,15 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
     expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
+  });
+
+  it("restores a saved drill and streak instead of generating on refresh", () => {
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("PRACTICE_SESSION_STORAGE_KEY");
+    expect(src).toContain("parsePracticeSession");
+    expect(src).toContain("shouldRestorePracticeDrill");
+    expect(src).toContain("serializePracticeSession");
+    expect(src).not.toMatch(/useEffect\(\(\) => \{\s*loadNextExercise\(\);/);
   });
 
   it("collapses Hint and Grammar Breakdown on Next", () => {
@@ -129,6 +162,25 @@ describe("Practice UX chrome", () => {
     });
   });
 
+  it("hides New Exercise and the cloze card after Check Answer", () => {
+    expect(shouldShowPracticeExerciseChrome(false)).toBe(true);
+    expect(shouldShowPracticeExerciseChrome(true)).toBe(false);
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("shouldShowPracticeExerciseChrome");
+    expect(src).toContain("showExerciseChrome");
+    expect(src).toContain('data-practice-chrome="practice-header"');
+    expect(src).toContain('data-practice-chrome="grade-result"');
+    expect(src).toContain('data-practice-chrome="grade-next"');
+    expect(src).toContain("gradeResultRef");
+    expect(src).not.toContain("Syntax &amp; Conjugation Practice");
+    expect(src).not.toContain("Fill Line 1 by conjugating the verb");
+    expect(src).not.toContain("Target Structure");
+    expect(src).not.toContain("target_verb_display");
+    expect(src).toContain('data-practice-chrome="verb-reference"');
+    expect(src).toContain("conjugation_table");
+    expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+
   it("scrolls Grammar Breakdown to the start of the viewport when opened", () => {
     expect(breakdownScrollIntoViewOptions()).toEqual({
       behavior: "smooth",
@@ -178,12 +230,16 @@ describe("Practice UX chrome", () => {
     expect(src).toContain('data-practice-chrome="sticky-grade-footer"');
     expect(src).toContain("practiceStickyGradeSummary");
     expect(src).toContain("Grade summary and next drill");
-    expect(src).toContain("max-md:pb-24");
+    expect(src).toContain("PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS");
+    expect(PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS).toContain("9rem");
+    expect(src).not.toContain("max-md:pb-24");
     expect(src).toContain("formActionsRef");
     expect(src).toContain("max-md:scroll-mb-24");
-    expect(src).toContain("scrollIntoView(gradeActionsScrollIntoViewOptions())");
+    expect(src).toContain("gradeResultRef");
+    expect(src).toContain("scrollIntoView(promptScrollIntoViewOptions())");
+    expect(src).toContain('data-practice-chrome="grade-next"');
     expect(src).toContain(
-      'className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-black text-white text-sm font-medium hover:border-white transition-colors cursor-pointer"'
+      'className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"'
     );
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
@@ -192,6 +248,29 @@ describe("Practice UX chrome", () => {
 describe("Practice both lines at once", () => {
   it("shows Line 2 from the start so Check Answer grades immediately", () => {
     expect(shouldShowPracticeLine2()).toBe(true);
+    expect(shouldShowPracticeLine2("labile_intransitive")).toBe(true);
+  });
+
+  it("hides Line 2 on core être/avoir conjugation frames", () => {
+    expect(shouldShowPracticeLine2("core_etre")).toBe(false);
+    expect(shouldShowPracticeLine2("core_avoir")).toBe(false);
+    expect(shouldShowPracticeLine2("core_aux_etre")).toBe(false);
+    expect(shouldShowPracticeLine2("core_aux_avoir")).toBe(false);
+  });
+
+  it("omits Line 1 / Line 2 from card titles, fields, diffs, and grade chips", () => {
+    expect(practiceConjugationCardTitle()).toBe("Conjugation & Auxiliary");
+    expect(practiceResponseFieldLabel()).toBe("Response");
+    expect(practiceLine1DiffTitle()).toBe("Diff");
+    expect(practiceTransformationCardTitle()).toBe("Pronoun / Clause Transformation");
+    expect(practiceTransformationFieldLabel()).toBe("Transformation");
+    expect(practiceTransformationDiffTitle()).toBe("Transformation Diff");
+    expect(practiceConjugationGradeChip()).toBe("CONJ");
+    expect(practiceTransformationGradeChip()).toBe("TRANS");
+    expect(practiceConjugationCardTitle()).not.toMatch(/line\s*1/i);
+    expect(practiceTransformationCardTitle()).not.toMatch(/line\s*2/i);
+    expect(practiceResponseFieldLabel()).not.toMatch(/line\s*1/i);
+    expect(practiceTransformationFieldLabel()).not.toMatch(/line\s*2/i);
   });
 
   it("enables Check only when both lines have a response", () => {
@@ -201,9 +280,10 @@ describe("Practice both lines at once", () => {
     expect(
       practiceSubmitEnabled("Les voyageuses sont descendues.", "Elles en sont descendues.")
     ).toBe(true);
+    expect(practiceSubmitEnabled("Marie est à la gare.", "", false)).toBe(true);
   });
 
-  it("puts a brief French tense instruction above the two response fields", () => {
+  it("puts a brief French tense instruction above the Line 1 cloze", () => {
     expect(practiceInputInstruction("passe_compose")).toBe(
       "Écrivez la réponse dans le passé composé."
     );
@@ -224,22 +304,20 @@ describe("Practice both lines at once", () => {
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
   });
 
-  it("uses this cloze as the placeholder instead of a suitcase example", () => {
-    const cloze = "Les voyageuses ______ de l'escalier.";
-    expect(practiceClozePlaceholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
-    expect(practiceLine1Placeholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
-    expect(practiceLine2Placeholder(cloze)).toBe("Les voyageuses ___ de l'escalier.");
-    expect(practiceLine1Placeholder("Claire et Sophie ne ______ pas ______ de l'escalier.")).toBe(
-      "Claire et Sophie ne ___ pas ___ de l'escalier."
-    );
-    expect(practiceLine1Placeholder("Tu ______ descendu une clé.")).not.toMatch(/valises/i);
+  it("uses static French placeholders instead of this drill’s cloze", () => {
+    expect(practiceLine1Placeholder()).toBe("Écrivez la phrase ou la forme conjuguée");
+    expect(practiceLine2Placeholder()).toBe("Écrivez la phrase transformée");
+    expect(practiceLine1Placeholder()).toBe(PRACTICE_LINE1_PLACEHOLDER);
+    expect(practiceLine2Placeholder()).toBe(PRACTICE_LINE2_PLACEHOLDER);
+    expect(practiceLine1Placeholder()).not.toMatch(/_{2,}|voyageuses|valise/i);
+    expect(practiceLine2Placeholder()).not.toMatch(/_{2,}|voyageuses|valise/i);
   });
 
   it("hides engine weight chips from Practice learners", () => {
     expect(shouldShowPracticeWeightChips()).toBe(false);
   });
 
-  it("wires both lines, the French instruction, matching placeholders, and hidden weight chips", () => {
+  it("wires both lines, the French instruction, static placeholders, and hidden weight chips", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeLine2");
     expect(src).toContain("practiceInputInstruction");
@@ -249,14 +327,131 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="line2-task"');
     expect(src).toContain('data-practice-chrome="line2-input"');
     expect(src).toContain('data-practice-chrome="input-instruction"');
-    expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2)");
+    expect(src).toContain("PRACTICE_INPUT_INSTRUCTION_CLASS");
+    expect(src).toContain('data-practice-chrome="line2-instruction"');
+    expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("text-base");
+    expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("font-normal");
+    expect(PRACTICE_INPUT_INSTRUCTION_CLASS).not.toMatch(/font-medium|text-lg|text-sm/);
+    const line2Instruction = src.indexOf('data-practice-chrome="line2-instruction"');
+    expect(line2Instruction).toBeGreaterThan(src.indexOf('data-practice-chrome="line2-task"'));
+    expect(src).not.toContain("text-sm sm:text-base text-zinc-100");
+    expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2, showLine2)");
+    expect(src).toContain("practiceConjugationCardTitle()");
+    expect(src).toContain("practiceResponseFieldLabel()");
+    expect(src).toContain("practiceLine1DiffTitle()");
+    expect(src).toContain("practiceTransformationCardTitle()");
+    expect(src).toContain("practiceTransformationFieldLabel()");
+    expect(src).toContain("practiceTransformationDiffTitle()");
+    expect(src).toContain("practiceConjugationGradeChip()");
+    expect(src).toContain("practiceTransformationGradeChip()");
+    expect(src).not.toContain("Line 1 — Conjugation");
+    expect(src).not.toContain("Line 2 — Pronoun");
+    expect(src).not.toContain("Line 1 Response");
+    expect(src).not.toContain("Line 2 Transformation");
+    expect(src).not.toContain("Line 2 Diff");
+    expect(src).not.toContain("L1:");
+    expect(src).not.toContain("L2:");
+    expect(src).not.toMatch(/\? "L1" : "L2"/);
+    expect(src).toContain('data-practice-chrome="line1-card"');
+    expect(src).toContain('data-practice-chrome="line1-input"');
+    const line1Card = src.indexOf('data-practice-chrome="line1-card"');
+    const inputInstruction = src.indexOf('data-practice-chrome="input-instruction"');
+    const cloze = src.indexOf("data-practice-cloze");
+    const line1Input = src.indexOf('data-practice-chrome="line1-input"');
+    const line2Task = src.indexOf('data-practice-chrome="line2-task"');
+    const line2InstructionChrome = src.indexOf('data-practice-chrome="line2-instruction"');
+    const line2Input = src.indexOf('data-practice-chrome="line2-input"');
+    expect(line1Card).toBeGreaterThan(-1);
+    expect(inputInstruction).toBeGreaterThan(line1Card);
+    expect(cloze).toBeGreaterThan(inputInstruction);
+    expect(line1Input).toBeGreaterThan(cloze);
+    expect(line2Task).toBeGreaterThan(line1Input);
+    expect(line2InstructionChrome).toBeGreaterThan(line2Task);
+    expect(line2Input).toBeGreaterThan(line2InstructionChrome);
     expect(src).not.toContain("practiceCheckGradesAnswer");
     expect(src).not.toContain("setTaskStep");
     expect(src).not.toContain("Fill Line 1 first");
+    expect(src).toContain("formatGradeFeedback");
     expect(src).not.toContain("Marie a descendu les valises");
     expect(src).not.toContain("Elle les a descendues");
     expect(src).toContain("shouldShowPracticeWeightChips()");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+});
+
+describe("Practice session persistence", () => {
+  const drill = {
+    llm_provider: "fallback",
+    prompt: {
+      target_verb_display: "être",
+      line1_prompt: "Claire et Sophie ______ à l'hôtel.",
+      line2_instruction: "This drill grades conjugation only.",
+      context_hint: "",
+      expected_line1_canonical: "Claire et Sophie sont à l'hôtel.",
+      expected_line2_canonical: "Claire et Sophie sont à l'hôtel.",
+    },
+    roll: {
+      clause_form: { node_id: "clause_declarative" },
+      tense_mood: { node_id: "tense_indicatif_present" },
+      syntactic_frame: { node_id: "frame_core_etre" },
+      verb: { node_id: "verb_etre" },
+      subject: { node_id: "subj_claire_et_sophie" },
+    },
+  } as GeneratedDrillPayload;
+
+  it("round-trips the current drill, drafts, grade, and streak", () => {
+    const snapshot = practiceSessionSnapshot({
+      streak: 4,
+      drill,
+      userLine1: "sont",
+      userLine2: "",
+      result: {
+        attempt_id: "att-1",
+        grade: {
+          is_correct: true,
+          line1_correct: true,
+          line2_correct: true,
+          canonical_correction: "Claire et Sophie sont à l'hôtel. → Claire et Sophie sont à l'hôtel.",
+          canonical_line1: "Claire et Sophie sont à l'hôtel.",
+          canonical_line2: "Claire et Sophie sont à l'hôtel.",
+          feedback_summary: "Exact match! The conjugated form matches the subject and tense.",
+          error_nodes: [],
+          mastered_nodes: [],
+        },
+        weight_updates: [],
+        llm_provider: "fallback",
+      },
+    });
+    const restored = parsePracticeSession(serializePracticeSession(snapshot));
+    expect(restored?.version).toBe(PRACTICE_SESSION_VERSION);
+    expect(restored?.streak).toBe(4);
+    expect(restored?.userLine1).toBe("sont");
+    expect(restored?.drill?.prompt.line1_prompt).toBe("Claire et Sophie ______ à l'hôtel.");
+    expect(restored?.result?.grade.is_correct).toBe(true);
+    expect(shouldRestorePracticeDrill(restored)).toBe(true);
+  });
+
+  it("keeps streak when the saved drill is missing or corrupt", () => {
+    const raw = JSON.stringify({
+      version: PRACTICE_SESSION_VERSION,
+      streak: 7,
+      drill: { llm_provider: "fallback" },
+      userLine1: "pas",
+      userLine2: "",
+      result: null,
+    });
+    const restored = parsePracticeSession(raw);
+    expect(restored?.streak).toBe(7);
+    expect(restored?.drill).toBeNull();
+    expect(shouldRestorePracticeDrill(restored)).toBe(false);
+  });
+
+  it("rejects garbage, empty, and other versions", () => {
+    expect(parsePracticeSession(null)).toBeNull();
+    expect(parsePracticeSession("{")).toBeNull();
+    expect(parsePracticeSession(JSON.stringify({ version: 99, streak: 3, drill }))).toBeNull();
+    expect(shouldRestorePracticeDrill(emptyPracticeSession())).toBe(false);
+    expect(PRACTICE_SESSION_STORAGE_KEY).toBe("french-drill-engine:practice-session");
   });
 });
 
@@ -270,9 +465,10 @@ describe("Next Exercise transition", () => {
     expect(practiceExerciseSurface(false, false)).toBe("skeleton");
   });
 
-  it("keeps card chrome, fades the swap, and never leaves an empty hole", () => {
-    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("rounded-xl");
-    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("border-zinc-800");
+  it("keeps the prompt surface borderless, fades the swap, and never leaves an empty hole", () => {
+    expect(PRACTICE_EXERCISE_CARD_CLASS).toContain("scroll-mt-20");
+    expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bborder\b/);
+    expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bp-\d/);
     expect(PRACTICE_EXERCISE_FADE_CLASS).toBe("practice-exercise-fade");
     expect(PRACTICE_EXERCISE_SKELETON_PULSE_CLASS).toContain("animate-pulse");
     const css = fs.readFileSync(GLOBALS, "utf8");
@@ -283,7 +479,8 @@ describe("Next Exercise transition", () => {
 
   it("wires the skeleton swap into DrillWorkspace and keeps the accent bar off mobile", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
-    expect(src).toContain("practiceExerciseSurface(loadingExercise, Boolean(drill))");
+    expect(src).toContain("practiceExerciseSurface(");
+    expect(src).toContain("loadingExercise || !sessionReady");
     expect(src).toContain('data-practice-exercise-surface="skeleton"');
     expect(src).toContain('data-practice-exercise-surface="drill"');
     expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");
@@ -298,5 +495,42 @@ describe("Next Exercise transition", () => {
     expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
     expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+
+  it("replays a logged exercise from /?replay=attemptId", () => {
+    expect(practiceReplayHref("att_abc")).toBe("/?replay=att_abc");
+    expect(replayAttemptIdFromSearch("?replay=att_abc")).toBe("att_abc");
+    expect(replayAttemptIdFromSearch("")).toBeNull();
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    expect(src).toContain("replayAttemptIdFromSearch");
+    expect(src).toContain("/api/drill/replay?attemptId=");
+    expect(src).toContain('url.searchParams.delete("replay")');
+  });
+
+  it("compresses a logbook response into a one-line teaser", () => {
+    expect(practiceLogResponseTeaser("rentrons", "Rentrons-le")).toBe("rentrons → Rentrons-le");
+    expect(practiceLogResponseTeaser("sont", "")).toBe("sont");
+    expect(practiceLogResponseTeaser("", "")).toBe("—");
+    const long = "a".repeat(100);
+    expect(practiceLogResponseTeaser(long, "").endsWith("…")).toBe(true);
+    expect(practiceLogResponseTeaser(long, "").length).toBeLessThanOrEqual(88);
+  });
+
+  it("keeps CONJ PASS when a correct blank still diffs against the full sentence", () => {
+    expect(
+      practiceLogPreviewLineCorrect({ attemptCorrect: true, mechanicalCorrect: false })
+    ).toBe(true);
+    expect(
+      practiceLogPreviewLineCorrect({ attemptCorrect: false, mechanicalCorrect: true })
+    ).toBe(true);
+    expect(
+      practiceLogPreviewLineCorrect({ attemptCorrect: false, mechanicalCorrect: false })
+    ).toBe(false);
+    const preview = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeLogPreview.tsx"),
+      "utf8"
+    );
+    expect(preview).toContain("preview?.line1_correct");
+    expect(preview).not.toContain("line1Diff.every");
   });
 });

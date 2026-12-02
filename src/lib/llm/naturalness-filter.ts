@@ -2,7 +2,7 @@ import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 import { PromptRenderOutputSchema } from "@/lib/types";
-import { getFrameCode, getNounMeta } from "@/lib/engine/constraints";
+import { getFrameCode, getNounMeta, isDirectObjectFrame, isLocativeIntransitiveFrame } from "@/lib/engine/constraints";
 import {
   allowsPartitiveDirectObject,
   evaluatePromptNaturalness,
@@ -14,6 +14,7 @@ import { ensureClozeVerbBlanksConsistent } from "./cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "./visible-complement";
 import { ensureIndefiniteCodCue } from "./indefinite-cod-cue";
 import { ensureLine2InstructionMatchesGrade } from "./line2-instruction";
+import { ensureImperativePersonVisible } from "./visible-imperative-person";
 import { ensureSubjectGenderVisible } from "./visible-subject-gender";
 
 const NaturalnessRewriteSchema = z.object({
@@ -54,6 +55,7 @@ Hard rules:
 - You MAY keep a locative PP (de la bibliothèque, dans la cave) AFTER the object NP. Never invent "dans les marches". Prefer "à l'hôtel" over "dans l'hôtel". Countable CODs that are not mass/food stay definite ("les poubelles"), not partitive des.
 - Do not invent a new object noun. Do not blank the object.
 - Keep any subject gender tag on line1_prompt (e.g. "Vous [F/pl]"). Never copy it into the canonical sentences.
+- Keep any imperative person cue on line1_prompt (e.g. "(nous) ______ … !"). Never copy (tu)/(nous)/(vous) into the canonical sentences.
 
 Return the repaired cloze + canonicals. If the input is already natural, copy it unchanged and set natural=true.`;
 
@@ -63,7 +65,7 @@ function collocationHint(roll: RollResult): string {
   if (!noun) return "";
   const meta = getNounMeta(noun);
   const partitiveOk = allowsPartitiveDirectObject(roll.verb, noun, frameCode);
-  if (frameCode === "labile_transitive" || frameCode === "standard_transitive") {
+  if (isDirectObjectFrame(frameCode)) {
     if (!partitiveOk && meta.number === "sg") {
       return `The object "${noun.lemma}" is countable. Use "${roll.complement_phrase}", never "du/de la ${noun.lemma}" as a COD.`;
     }
@@ -71,7 +73,7 @@ function collocationHint(roll: RollResult): string {
       return `The object "${noun.lemma}" is a countable plural, not a mass/food partitive. Use definite "${roll.complement_phrase}" (les poubelles), never des.`;
     }
   }
-  if (frameCode === "labile_intransitive" || frameCode === "standard_intransitive") {
+  if (isLocativeIntransitiveFrame(frameCode)) {
     return `Keep locative complement_phrase "${roll.complement_phrase}" verbatim. Prefer à l'hôtel, de l'escalier; never dans les marches.`;
   }
   return `Keep complement_phrase "${roll.complement_phrase}" verbatim.`;
@@ -82,11 +84,14 @@ export function applyMechanicalNaturalness(
   roll: RollResult
 ): PromptRenderOutput {
   return ensureAdverbPositionLocked(
-    ensureClozeVerbBlanksConsistent(
-      finalizeNaturalPrompt(
-        ensureIndefiniteCodCue(
-          ensureLine2InstructionMatchesGrade(
-            ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+    ensureImperativePersonVisible(
+      ensureClozeVerbBlanksConsistent(
+        finalizeNaturalPrompt(
+          ensureIndefiniteCodCue(
+            ensureLine2InstructionMatchesGrade(
+              ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+              roll
+            ),
             roll
           ),
           roll
