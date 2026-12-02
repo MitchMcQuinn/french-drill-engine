@@ -6,6 +6,7 @@ import {
   formatTimelineTick,
   seriesValueAt,
   timeRangeBounds,
+  topicChangesNear,
   uniqueTimeTicks,
   weightAxisTickColor,
   type AnalyticsTimeline,
@@ -141,6 +142,16 @@ describe("buildDynamicWeightSeries", () => {
     expect(tenses?.points.at(-1)?.weight).toBe(42);
     expect(weights.some((w, i) => i > 0 && w > 36 && weights[i - 1] === 31)).toBe(true);
     expect(weights).not.toContain(36.5);
+    expect(tenses?.markers).toEqual([
+      expect.objectContaining({
+        added: ["Passé composé"],
+        removed: ["Présent"],
+      }),
+    ]);
+    const switchAt = tenses?.markers[0]?.t ?? 0;
+    expect(
+      topicChangesNear(series, switchAt, 9 * 60 * 60 * 1000).map((row) => row.seriesId)
+    ).toEqual(["tense_mood"]);
   });
 
   it("keeps Lexicon verb filters off nouns", () => {

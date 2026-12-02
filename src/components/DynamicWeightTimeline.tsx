@@ -13,6 +13,7 @@ import {
   formatTimelineTick,
   seriesValueAt,
   timeRangeBounds,
+  topicChangesNear,
   uniqueTimeTicks,
   weightAxisTickColor,
   type AnalyticsFamily,
@@ -78,7 +79,17 @@ function Chart({
     return clamp(t, startMs, endMs);
   };
 
+  const innerLeftPct = (pad.left / width) * 100;
+  const innerTopPct = (pad.top / height) * 100;
+  const innerWPct = (innerW / width) * 100;
+  const innerHPct = (innerH / height) * 100;
+  const markerStyle = (t: number, weight: number) => ({
+    left: `${innerLeftPct + ((t - startMs) / span) * innerWPct}%`,
+    top: `${innerTopPct + (1 - (weight - yMin) / (yMax - yMin)) * innerHPct}%`,
+  });
+
   return (
+    <div className="relative">
     <svg
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
@@ -171,6 +182,51 @@ function Chart({
         </text>
       ))}
     </svg>
+      <div className="absolute inset-0 pointer-events-none">
+        {visible.flatMap((s) => {
+          const color = LINE_COLORS[series.findIndex((row) => row.id === s.id) % LINE_COLORS.length];
+          return (s.markers ?? []).map((marker) => (
+            <button
+              key={`${s.id}-${marker.t}`}
+              type="button"
+              data-analytics-topic-marker
+              data-added={marker.added.join(",")}
+              data-removed={marker.removed.join(",")}
+              aria-label={[
+                s.label,
+                marker.added.length ? `added ${marker.added.join(", ")}` : "",
+                marker.removed.length ? `removed ${marker.removed.join(", ")}` : "",
+              ]
+                .filter(Boolean)
+                .join(": ")}
+              className="absolute pointer-events-auto -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer"
+              style={markerStyle(marker.t, marker.weight)}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                onPlayhead(marker.t);
+              }}
+            >
+              {marker.added.length > 0 && (
+                <span
+                  className="flex h-4 w-4 items-center justify-center rounded-full border text-[11px] font-bold leading-none text-emerald-400 bg-zinc-950"
+                  style={{ borderColor: color }}
+                >
+                  +
+                </span>
+              )}
+              {marker.removed.length > 0 && (
+                <span
+                  className="flex h-4 w-4 items-center justify-center rounded-full border text-[11px] font-bold leading-none text-rose-400 bg-zinc-950"
+                  style={{ borderColor: color }}
+                >
+                  −
+                </span>
+              )}
+            </button>
+          ));
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -309,6 +365,12 @@ export function DynamicWeightTimeline({
 
   const subcategories = categoriesForFamily(family);
   const inspectMs = playheadMs ?? viewEndMs;
+  const topicChanges = topicChangesNear(
+    visibleSeries,
+    playheadMs,
+    viewEndMs - viewStartMs,
+    hidden
+  );
 
   return (
     <div className="space-y-5">
@@ -418,7 +480,7 @@ export function DynamicWeightTimeline({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="text-sm font-semibold text-white inline-flex items-center gap-1.5">
             Adaptive priority
-            <InfoTooltip text="Priority (0–100) is the dynamic weight of the topics in each drill. It rises after misses and falls after clean answers. All grammar / All lexicon is that drill’s topics, not an average of every topic you have ever touched." />
+            <InfoTooltip text="Priority (0–100) is the dynamic weight of the topics in each drill. It rises after misses and falls after clean answers. + / − marks a topic joining or leaving that line, which is why a clean streak can still jump when the next drill uses a different topic." />
           </h2>
           {playheadMs !== null && (
             <span className="text-[11px] font-mono text-zinc-400">
@@ -442,6 +504,33 @@ export function DynamicWeightTimeline({
             onPlayhead={setPlayheadMs}
           />
         )}
+
+        <div
+          data-analytics-topic-change
+          className="min-h-[2.5rem] flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-400"
+        >
+          {topicChanges.length > 0 ? (
+            topicChanges.map((change) => (
+              <div key={change.seriesId} className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-zinc-500">{change.seriesLabel}</span>
+                {change.marker.added.map((label) => (
+                  <span key={`a-${label}`} className="text-emerald-400">
+                    + {label}
+                  </span>
+                ))}
+                {change.marker.removed.map((label) => (
+                  <span key={`r-${label}`} className="text-rose-400">
+                    − {label}
+                  </span>
+                ))}
+              </div>
+            ))
+          ) : (
+            <span className="text-zinc-600">
+              + topic joined this drill · − topic left this drill
+            </span>
+          )}
+        </div>
 
         <Scrubber
           startFrac={viewStartFrac}

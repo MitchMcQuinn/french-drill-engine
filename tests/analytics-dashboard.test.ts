@@ -23,6 +23,8 @@ describe("Analytics dashboard wiring", () => {
     expect(chart).toContain("data-analytics-scrubber");
     expect(chart).toContain("data-analytics-playhead");
     expect(chart).toContain("weightAxisTickColor");
+    expect(chart).toContain("data-analytics-topic-marker");
+    expect(chart).toContain("topicChangesNear");
     expect(chart).toContain("ANALYTICS_TIME_RANGES");
     expect(chart).toContain("ANALYTICS_FAMILIES");
     expect(chart).toContain("categoriesForFamily");

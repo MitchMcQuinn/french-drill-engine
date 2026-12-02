@@ -51,11 +51,19 @@ export interface TimelinePoint {
   weight: number;
 }
 
+export interface TopicChangeMarker {
+  t: number;
+  weight: number;
+  added: string[];
+  removed: string[];
+}
+
 export interface TimelineSeries {
   id: string;
   label: string;
   category: NodeCategory;
   points: TimelinePoint[];
+  markers: TopicChangeMarker[];
 }
 
 export interface AnalyticsTimeline {
@@ -143,19 +151,28 @@ function mean(values: number[]): number {
 function drillBatches(
   events: TimelineEvent[],
   nodeIds: Set<string>
-): Array<{ t: number; weight: number }> {
-  const batches: Array<{ t: number; weights: number[] }> = [];
+): Array<{ t: number; weight: number; nodeIds: string[] }> {
+  const batches: Array<{ t: number; weights: number[]; nodeIds: string[] }> = [];
   for (const event of events) {
     if (!nodeIds.has(event.node_id)) continue;
     const t = eventTimeMs(event.created_at);
     const last = batches[batches.length - 1];
     if (last && last.t === t) {
       last.weights.push(event.dynamic_weight);
+      last.nodeIds.push(event.node_id);
     } else {
-      batches.push({ t, weights: [event.dynamic_weight] });
+      batches.push({ t, weights: [event.dynamic_weight], nodeIds: [event.node_id] });
     }
   }
-  return batches.map((batch) => ({ t: batch.t, weight: mean(batch.weights) }));
+  return batches.map((batch) => ({
+    t: batch.t,
+    weight: mean(batch.weights),
+    nodeIds: batch.nodeIds,
+  }));
+}
+
+function labelsFor(ids: string[], lemmaById: Map<string, string>): string[] {
+  return [...new Set(ids.map((id) => lemmaById.get(id) ?? id))].sort((a, b) => a.localeCompare(b));
 }
 
 function seriesFromWeights(params: {
@@ -166,8 +183,10 @@ function seriesFromWeights(params: {
   events: TimelineEvent[];
   startMs: number;
   endMs: number;
+  lemmaById: Map<string, string>;
 }): TimelineSeries | null {
   const points: TimelinePoint[] = [];
+  const markers: TopicChangeMarker[] = [];
 
   const emit = (t: number, weight: number) => {
     const rounded = Number(weight.toFixed(1));
@@ -180,14 +199,36 @@ function seriesFromWeights(params: {
   };
 
   let carry: number | null = null;
+  let prevIds: Set<string> | null = null;
   for (const batch of drillBatches(params.events, params.nodeIds)) {
+    const current = new Set(batch.nodeIds);
     if (batch.t < params.startMs) {
       carry = batch.weight;
+      prevIds = current;
       continue;
     }
     if (batch.t > params.endMs) break;
     if (points.length === 0 && carry !== null) emit(params.startMs, carry);
     emit(batch.t, batch.weight);
+    if (prevIds) {
+      const added = labelsFor(
+        [...current].filter((id) => !prevIds!.has(id)),
+        params.lemmaById
+      );
+      const removed = labelsFor(
+        [...prevIds].filter((id) => !current.has(id)),
+        params.lemmaById
+      );
+      if (added.length > 0 || removed.length > 0) {
+        markers.push({
+          t: batch.t,
+          weight: Number(batch.weight.toFixed(1)),
+          added,
+          removed,
+        });
+      }
+    }
+    prevIds = current;
   }
 
   if (points.length === 0 && carry !== null) emit(params.startMs, carry);
@@ -199,6 +240,7 @@ function seriesFromWeights(params: {
     label: params.label,
     category: params.category,
     points,
+    markers,
   };
 }
 
@@ -221,6 +263,7 @@ export function buildDynamicWeightSeries(params: {
 
   const events = sortEvents(params.timeline.events);
   const maxSeries = params.maxSeries ?? DEFAULT_MAX_SERIES;
+  const lemmaById = new Map(params.timeline.nodes.map((node) => [node.node_id, node.lemma]));
 
   if (params.category === "all") {
     return categoriesForFamily(params.family)
@@ -237,6 +280,7 @@ export function buildDynamicWeightSeries(params: {
           events,
           startMs: params.startMs,
           endMs: params.endMs,
+          lemmaById,
         });
       })
       .filter((series): series is TimelineSeries => Boolean(series));
@@ -252,6 +296,7 @@ export function buildDynamicWeightSeries(params: {
         events,
         startMs: params.startMs,
         endMs: params.endMs,
+        lemmaById,
       });
       if (!series) return null;
       const weights = series.points.map((p) => p.weight);
@@ -295,6 +340,7 @@ export function clipSeriesToWindow(
         }
         kept.push(point);
       }
+      const markers = (item.markers ?? []).filter((m) => m.t >= startMs && m.t <= endMs);
       if (kept.length === 0) {
         const lastBefore = [...points].reverse().find((p) => p.t <= startMs);
         if (!lastBefore) return null;
@@ -304,14 +350,42 @@ export function clipSeriesToWindow(
             { t: startMs, weight: lastBefore.weight },
             { t: endMs, weight: lastBefore.weight },
           ],
+          markers,
         };
       }
       if (kept[kept.length - 1].t < endMs) {
         kept.push({ t: endMs, weight: kept[kept.length - 1].weight });
       }
-      return { ...item, points: kept };
+      return { ...item, points: kept, markers };
     })
     .filter((item): item is TimelineSeries => Boolean(item));
+}
+
+export function topicChangesNear(
+  series: TimelineSeries[],
+  t: number | null,
+  spanMs: number,
+  hidden?: Set<string>
+): Array<{ seriesId: string; seriesLabel: string; marker: TopicChangeMarker }> {
+  if (t === null) return [];
+  const threshold = Math.max(30_000, spanMs * 0.02);
+  const nearby: Array<{ seriesId: string; seriesLabel: string; marker: TopicChangeMarker }> = [];
+  for (const item of series) {
+    if (hidden?.has(item.id)) continue;
+    let best: TopicChangeMarker | null = null;
+    let bestDist = Infinity;
+    for (const marker of item.markers ?? []) {
+      const dist = Math.abs(marker.t - t);
+      if (dist <= threshold && dist < bestDist) {
+        best = marker;
+        bestDist = dist;
+      }
+    }
+    if (best) {
+      nearby.push({ seriesId: item.id, seriesLabel: item.label, marker: best });
+    }
+  }
+  return nearby;
 }
 
 export function seriesValueAt(series: TimelineSeries, t: number): number | null {
