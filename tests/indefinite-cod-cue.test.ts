@@ -15,7 +15,6 @@ import {
   ensureIndefiniteCodCue,
   isTransitiveIndefiniteCod,
   lineContainsIndefiniteCodCue,
-  practicePromptIndefiniteCaption,
 } from "@/lib/llm/indefinite-cod-cue";
 import { applyMechanicalNaturalness } from "@/lib/llm/naturalness-filter";
 import { gradeDrillResponse } from "@/lib/llm/grader";
@@ -142,28 +141,23 @@ describe("isTransitiveIndefiniteCod", () => {
 });
 
 describe("Line 2 prompt cue (novice-test-2 drill 3)", () => {
-  it("shows a caption that names indefinite un/une → en for une clé", () => {
-    const caption = practicePromptIndefiniteCaption(drill3Roll());
-    expect(caption).toMatch(/indefinite un\/une → en/i);
-    expect(caption).toMatch(/une clé/);
-    expect(caption?.toLowerCase()).toMatch(/not a prepositional object|not the cod pronoun/);
-  });
-
-  it("injects the mapping into a generic Line 2 instruction", () => {
+  it("does not print the un/une → en mapping on the Line 2 instruction", () => {
     const repaired = ensureIndefiniteCodCue(drill3Prompt(), drill3Roll());
-    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(true);
-    expect(repaired.line2_instruction).toContain(INDEFINITE_COD_CUE);
-    expect(repaired.line2_instruction).toMatch(/complément/i);
+    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(false);
+    expect(repaired.line2_instruction).not.toContain(INDEFINITE_COD_CUE);
+    expect(repaired.line2_instruction).not.toMatch(/use en/i);
+    expect(repaired.line2_instruction).toBe(drill3Prompt().line2_instruction);
   });
 
-  it("does not duplicate the cue when Gemini already wrote it", () => {
+  it("strips the English mapping when Gemini already wrote it", () => {
     const already = drill3Prompt({
       line2_instruction:
         "Réécrivez en remplaçant « une clé » (indefinite un/une → en).",
     });
     const repaired = ensureIndefiniteCodCue(already, drill3Roll());
-    expect(repaired.line2_instruction).toBe(already.line2_instruction);
-    expect(repaired.line2_instruction.match(/indefinite un\/une → en/gi)?.length).toBe(1);
+    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(false);
+    expect(repaired.line2_instruction).toMatch(/une clé/);
+    expect(repaired.line2_instruction).not.toMatch(/use en/i);
   });
 
   it("keeps the countable numeral on Line 2 canonical", () => {
@@ -178,7 +172,6 @@ describe("Line 2 prompt cue (novice-test-2 drill 3)", () => {
       complement_phrase: "cette clé de la voiture",
       target_clitics: ["la"],
     });
-    expect(practicePromptIndefiniteCaption(definite)).toBeNull();
     const prompt = drill3Prompt({
       line2_instruction: "Remplacez « cette clé » par le pronom.",
       expected_line2_canonical: "Tu l'as descendue.",
@@ -282,15 +275,15 @@ describe("Fair grading: leftover une and not a prepositional object", () => {
 });
 
 describe("Fallback render + grade (no Gemini key)", () => {
-  it("cues indefinite un/une → en on the Tu / une clé cloze", async () => {
+  it("keeps une on the canonical without printing the mapping on Line 2", async () => {
     const previous = process.env.GEMINI_API_KEY;
     delete process.env.GEMINI_API_KEY;
     try {
       const { data } = await renderDrillPrompt(drill3Roll());
-      expect(lineContainsIndefiniteCodCue(data.line2_instruction)).toBe(true);
+      expect(lineContainsIndefiniteCodCue(data.line2_instruction)).toBe(false);
+      expect(data.line2_instruction).not.toMatch(/use en/i);
       expect(data.expected_line2_canonical.toLowerCase()).toMatch(/\ben\b/);
       expect(data.expected_line2_canonical.toLowerCase()).toMatch(/\bune\b/);
-      expect(practicePromptIndefiniteCaption(drill3Roll())).toMatch(INDEFINITE_COD_CUE);
     } finally {
       if (previous === undefined) delete process.env.GEMINI_API_KEY;
       else process.env.GEMINI_API_KEY = previous;
@@ -340,15 +333,15 @@ describe("Fallback render + grade (no Gemini key)", () => {
 describe("Mechanical naturalness chain", () => {
   it("runs ensureIndefiniteCodCue", () => {
     const repaired = applyMechanicalNaturalness(drill3Prompt(), drill3Roll());
-    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(true);
+    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(false);
     expect(repaired.expected_line2_canonical.toLowerCase()).toMatch(/une/);
   });
 });
 
 describe("Practice render wiring", () => {
-  it("shows the Line 2 caption and keeps the accent bar hidden on mobile", () => {
+  it("does not show the Line 2 solution caption and keeps the accent bar hidden on mobile", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
-    expect(src).toContain("practicePromptIndefiniteCaption");
+    expect(src).not.toContain("practicePromptIndefiniteCaption");
     expect(src).toContain("ensureIndefiniteCodCue");
     expect(src).toContain("formatGradeFeedback");
     expect(src).toContain("hidden md:block");

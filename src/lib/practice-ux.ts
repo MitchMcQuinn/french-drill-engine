@@ -112,6 +112,10 @@ const TENSE_RESPONSE_PHRASE: Record<string, string> = {
   futur_proche: "au futur proche",
 };
 
+/** Line 1 tense cue: body paragraph, not a heading. */
+export const PRACTICE_INPUT_INSTRUCTION_CLASS =
+  "text-base font-normal leading-relaxed text-zinc-300" as const;
+
 /** Brief French cue above the Line 1 cloze. */
 export function practiceInputInstruction(tenseCode: string): string {
   const phrase = TENSE_RESPONSE_PHRASE[tenseCode] ?? "dans le passé composé";

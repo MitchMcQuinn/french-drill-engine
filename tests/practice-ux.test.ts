@@ -5,6 +5,7 @@ import {
   PRACTICE_ACCENT_BAR_MD_MIN_WIDTH,
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_EXERCISE_CARD_CLASS,
+  PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   PRACTICE_INPUT_AUTOCAPITALIZE,
@@ -310,6 +311,10 @@ describe("Practice both lines at once", () => {
     expect(src).toContain('data-practice-chrome="line2-task"');
     expect(src).toContain('data-practice-chrome="line2-input"');
     expect(src).toContain('data-practice-chrome="input-instruction"');
+    expect(src).toContain("PRACTICE_INPUT_INSTRUCTION_CLASS");
+    expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("text-base");
+    expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("font-normal");
+    expect(PRACTICE_INPUT_INSTRUCTION_CLASS).not.toMatch(/font-medium|text-lg/);
     expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2, showLine2)");
     expect(src).toContain("practiceConjugationCardTitle(showLine2)");
     expect(src).toContain("practiceResponseFieldLabel(showLine2)");

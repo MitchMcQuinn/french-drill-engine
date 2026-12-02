@@ -28,7 +28,6 @@ import { ensureClozeVerbBlanksConsistent } from "@/lib/llm/cloze-verb-blanks";
 import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
 import {
   ensureIndefiniteCodCue,
-  practicePromptIndefiniteCaption,
 } from "@/lib/llm/indefinite-cod-cue";
 import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
 import {
@@ -45,6 +44,7 @@ import {
   breakdownScrollIntoViewOptions,
   createPracticeFieldNonce,
   PRACTICE_EXERCISE_CARD_CLASS,
+  PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
   PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   parsePracticeSession,
@@ -512,7 +512,7 @@ export function DrillWorkspace() {
                   </div>
                   <p
                     data-practice-chrome="input-instruction"
-                    className="text-base sm:text-lg font-medium text-zinc-100"
+                    className={PRACTICE_INPUT_INSTRUCTION_CLASS}
                   >
                     {inputInstruction}
                   </p>
@@ -574,11 +574,6 @@ export function DrillWorkspace() {
                       <p className="text-sm sm:text-base text-zinc-100">
                         {drill.prompt.line2_instruction}
                       </p>
-                      {practicePromptIndefiniteCaption(drill.roll) && (
-                        <p className="text-sm text-zinc-400">
-                          {practicePromptIndefiniteCaption(drill.roll)}
-                        </p>
-                      )}
                     </div>
 
                     <button

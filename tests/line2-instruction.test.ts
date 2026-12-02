@@ -237,10 +237,10 @@ describe("Mechanical naturalness chain", () => {
     expect(repaired.line2_instruction).toMatch(/sujet/i);
   });
 
-  it("still appends the indefinite un/une → en cue after the French rewrite", () => {
+  it("does not append the indefinite un/une → en mapping after the French rewrite", () => {
     const repaired = applyMechanicalNaturalness(tuClePrompt(), tuCleRoll());
     assertInstructionMatchesGrade(repaired.line2_instruction, tuCleRoll());
-    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(true);
+    expect(lineContainsIndefiniteCodCue(repaired.line2_instruction)).toBe(false);
     expect(repaired.line2_instruction).not.toMatch(/sujet/i);
   });
 });
