@@ -157,7 +157,7 @@ export function getEngineConfig(): EngineConfigRecord {
     dynamic_floor_pct: row.dynamicFloorPct,
     dynamic_ceiling_pct: row.dynamicCeilingPct,
     decay_alpha: row.decayAlpha,
-    active_phase: row.activePhase as 1 | 2 | 3,
+    active_phase: 3,
     updated_at: row.updatedAt,
   };
 }
@@ -166,7 +166,6 @@ export function updateEngineConfig(patch: {
   dynamic_floor_pct?: number;
   dynamic_ceiling_pct?: number;
   decay_alpha?: number;
-  active_phase?: 1 | 2 | 3;
 }): EngineConfigRecord {
   const db = getDb();
   const current = getEngineConfig();
@@ -181,33 +180,13 @@ export function updateEngineConfig(patch: {
       dynamicFloorPct: Math.max(1, Math.min(25, nextFloor)),
       dynamicCeilingPct: Math.max(20, Math.min(80, Math.max(nextCeiling, nextFloor + 5))),
       decayAlpha: Math.max(0.05, Math.min(0.8, patch.decay_alpha ?? current.decay_alpha)),
-      activePhase: patch.active_phase ?? current.active_phase,
+      activePhase: 3,
       updatedAt: now,
     })
     .where(eq(engineConfig.id, "default"))
     .run();
 
   return getEngineConfig();
-}
-
-export function applyPhasePreset(phase: 1 | 2 | 3): EngineConfigRecord {
-  const db = getDb();
-  const all = getAllNodes();
-
-  for (const node of all) {
-    if (node.category === "clause_form" || node.category === "tense_mood") {
-      const nodePhase = Number(node.metadata.phase ?? 1);
-      const shouldEnable = nodePhase <= phase;
-      db.update(nodes)
-        .set({ enabled: shouldEnable })
-        .where(eq(nodes.nodeId, node.node_id))
-        .run();
-    }
-  }
-
-  return updateEngineConfig({
-    active_phase: phase,
-  });
 }
 
 export function resetSeedWeights(): void {

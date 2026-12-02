@@ -1,15 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, RotateCcw, Save, Sliders } from "lucide-react";
+import { Loader2, RotateCcw, Save } from "lucide-react";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import {
   adaptationRateIncreaseHint,
   ceilingCapIncreaseHint,
-  curriculumSectionBlurb,
-  curriculumSectionTitle,
+  configPageBlurb,
   floorBaselineIncreaseHint,
 } from "@/lib/config-ux";
 
@@ -95,7 +94,7 @@ export function ConfigPanel() {
       const data = await res.json();
       if (res.ok && data.config) {
         setConfig(data.config);
-        if (patch.apply_phase_preset || patch.reset_weights) {
+        if (patch.reset_weights) {
           const nodesRes = await fetch("/api/nodes");
           const nodesData = await nodesRes.json();
           setNodes(nodesData.nodes ?? []);
@@ -168,9 +167,7 @@ export function ConfigPanel() {
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
             Configuration &amp; Weights
           </h1>
-          <p className="text-sm text-zinc-400 mt-0.5">
-            Control which grammatical elements are active and how frequently each target appears.
-          </p>
+          <p className="text-sm text-zinc-400 mt-0.5">{configPageBlurb()}</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -191,54 +188,7 @@ export function ConfigPanel() {
         </div>
       </div>
 
-      {/* Curriculum & Guardrails */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Curriculum presets */}
-        <div className="lg:col-span-2 rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Sliders className="h-4 w-4 text-zinc-400" />
-              <span>{curriculumSectionTitle()}</span>
-              <InfoTooltip text="Presets turn whole tense and clause families on or off. Adaptive weighting then decides how often each remaining item appears." />
-            </h2>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  patchConfig({ apply_phase_preset: 1 }, "Core Compound preset applied")
-                }
-                className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
-                  config.active_phase === 1
-                    ? "bg-white border-white text-black"
-                    : "bg-black border-zinc-700 text-zinc-300 hover:border-zinc-500"
-                }`}
-              >
-                Core Compound
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  patchConfig({ apply_phase_preset: 3 }, "Full Grammar preset applied")
-                }
-                className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
-                  config.active_phase === 3
-                    ? "bg-white border-white text-black"
-                    : "bg-black border-zinc-700 text-zinc-300 hover:border-zinc-500"
-                }`}
-              >
-                Full Grammar
-              </button>
-              <InfoTooltip text="'Core Compound' focuses on declarative sentences with passé composé, plus-que-parfait, and infinitif passé. 'Full Grammar' unlocks all tenses and clause transformations." />
-            </div>
-          </div>
-
-          <p data-config-curriculum-blurb className="text-xs text-zinc-400 leading-relaxed">
-            {curriculumSectionBlurb()}
-          </p>
-        </div>
-
-        {/* Dynamic Guardrails */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
               <span>Adaptive Guardrails</span>
@@ -264,7 +214,7 @@ export function ConfigPanel() {
             </button>
           </div>
 
-          <div className="space-y-3.5 text-xs">
+          <div className="grid gap-4 md:grid-cols-3 text-xs">
             <div>
               <div className="flex justify-between font-medium text-zinc-300 mb-1.5">
                 <span className="inline-flex items-center gap-1">
@@ -343,7 +293,6 @@ export function ConfigPanel() {
               </p>
             </div>
           </div>
-        </div>
       </div>
 
       {/* Category Tabs + Per-Node Weight Editor */}

@@ -228,12 +228,67 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
     }
   }
 
+  ensureFullGrammarCurriculum(db);
   enableIndicatifPresentUnlessUsed(db);
 }
 
 /**
+ * Core Compound (phase 1) turned off later tenses and clause forms.
+ * Promote those DBs to the full grammar graph without re-enabling
+ * nodes the learner already had available and chose to disable.
+ */
+export function ensureFullGrammarCurriculum(
+  db: ReturnType<typeof drizzle<typeof schema>>
+): boolean {
+  const config = db
+    .select({
+      activePhase: schema.engineConfig.activePhase,
+    })
+    .from(schema.engineConfig)
+    .where(eq(schema.engineConfig.id, "default"))
+    .get();
+
+  if (!config || config.activePhase === 3) return false;
+
+  const currentPhase = config.activePhase;
+  const rows = db
+    .select({
+      nodeId: schema.nodes.nodeId,
+      category: schema.nodes.category,
+      metadataJson: schema.nodes.metadataJson,
+      enabled: schema.nodes.enabled,
+    })
+    .from(schema.nodes)
+    .all();
+
+  for (const row of rows) {
+    if (row.category !== "clause_form" && row.category !== "tense_mood") continue;
+    if (row.enabled) continue;
+    let nodePhase = 1;
+    try {
+      const parsed = JSON.parse(row.metadataJson) as { phase?: unknown };
+      nodePhase = Number(parsed.phase ?? 1);
+    } catch {
+      nodePhase = 1;
+    }
+    if (!Number.isFinite(nodePhase)) nodePhase = 1;
+    if (nodePhase <= currentPhase || nodePhase > 3) continue;
+    db.update(schema.nodes)
+      .set({ enabled: true })
+      .where(eq(schema.nodes.nodeId, row.nodeId))
+      .run();
+  }
+
+  db.update(schema.engineConfig)
+    .set({ activePhase: 3, updatedAt: new Date().toISOString() })
+    .where(eq(schema.engineConfig.id, "default"))
+    .run();
+  return true;
+}
+
+/**
  * Turn on présent de l'indicatif for existing DBs that still have it off from
- * Core Compound / phase presets. Do not override a learner who practiced it
+ * an earlier restricted curriculum. Do not override a learner who practiced it
  * and then disabled it (attempts or last_seen set).
  */
 export function enableIndicatifPresentUnlessUsed(

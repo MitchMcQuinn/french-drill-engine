@@ -49,6 +49,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
 
     const config = getEngineConfig();
     expect(config.mode).toBe("dynamic");
+    expect(config.active_phase).toBe(3);
     expect(config.dynamic_floor_pct).toBe(5);
     expect(config.dynamic_ceiling_pct).toBe(40);
   });

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  applyPhasePreset,
   getEngineConfig,
   resetSeedWeights,
   updateEngineConfig,
@@ -20,8 +19,6 @@ const PatchConfigSchema = z.object({
   dynamic_floor_pct: z.number().min(1).max(25).optional(),
   dynamic_ceiling_pct: z.number().min(20).max(80).optional(),
   decay_alpha: z.number().min(0.05).max(0.8).optional(),
-  active_phase: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-  apply_phase_preset: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
   reset_weights: z.boolean().optional(),
 });
 
@@ -61,12 +58,7 @@ export async function PATCH(request: Request) {
       resetSeedWeights();
     }
 
-    let config = getEngineConfig();
-    if (parsed.data.apply_phase_preset) {
-      config = applyPhasePreset(parsed.data.apply_phase_preset);
-    } else {
-      config = updateEngineConfig(parsed.data);
-    }
+    const config = updateEngineConfig(parsed.data);
 
     return jsonPrivate({
       config,

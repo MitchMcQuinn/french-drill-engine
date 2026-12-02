@@ -1,9 +1,5 @@
-export function curriculumSectionTitle(): string {
-  return "Curriculum";
-}
-
-export function curriculumSectionBlurb(): string {
-  return "Practice always adapts to what you miss. Use a preset to choose how much of the grammar graph is in rotation.";
+export function configPageBlurb(): string {
+  return "The full grammar graph is in rotation. Practice adapts to what you miss. Turn items on or off below.";
 }
 
 /** Layman captions under Adaptive Guardrail sliders on Config. */
