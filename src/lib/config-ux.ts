@@ -83,7 +83,11 @@ export function configPageBlurb(): string {
 }
 
 export function lexiconPageBlurb(): string {
-  return "Add custom words and turn vocabulary on or off. Clause forms and tenses are on Grammar.";
+  return "Turn vocabulary on or off. Clause forms and tenses are on Grammar.";
+}
+
+export function addVocabularyPageBlurb(): string {
+  return "Add a French word to the shared lexicon. Review the auto-tagged metadata, then save. Classmates can toggle that word on or off for themselves.";
 }
 
 export function guardrailsPageBlurb(): string {

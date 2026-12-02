@@ -3,6 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { NODE_CATEGORIES } from "@/lib/types";
 import {
+  addVocabularyPageBlurb,
   adaptationAlphaToSlider,
   adaptationLevelFromAlpha,
   adaptationRateIncreaseHint,
@@ -178,6 +179,8 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(CONFIG_NODE_CATEGORIES).not.toContain("verb");
     expect(CONFIG_NODE_CATEGORIES).not.toContain("determiner");
     expect(lexiconPageBlurb()).toMatch(/clause forms and tenses are on Grammar/i);
+    expect(lexiconPageBlurb()).not.toMatch(/add custom/i);
+    expect(addVocabularyPageBlurb()).toMatch(/shared lexicon/i);
   });
 
   it("drops the duplicate tabs from each page", () => {
@@ -199,6 +202,8 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(lexicon).toContain("Open Grammar");
     expect(lexicon).not.toContain("Open Config");
     expect(lexicon).not.toContain("Grammar &amp; Lexicon Manager");
+    expect(lexicon).not.toContain("Add Custom Vocabulary");
+    expect(lexicon).not.toContain("/api/lexicon/autotag");
   });
 
   it("lists je, elle, and on as Grammar subjects", () => {
@@ -251,5 +256,22 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(fs.existsSync(path.resolve(process.cwd(), "src/app/practice-log/page.tsx"))).toBe(
       true
     );
+  });
+
+  it("puts Add Vocabulary in the hamburger for super admins only", () => {
+    const nav = fs.readFileSync(NAV, "utf8");
+    const vocab = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/AddVocabularyPanel.tsx"),
+      "utf8"
+    );
+    expect(nav).toContain('href: "/vocabulary"');
+    expect(nav).toContain('label: "Add Vocabulary"');
+    expect(nav).toContain('minRole: "super_admin"');
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/app/vocabulary/page.tsx"))).toBe(
+      true
+    );
+    expect(vocab).toContain("Add Custom Vocabulary");
+    expect(vocab).toContain("/api/lexicon/autotag");
+    expect(vocab).toContain('me.role === "super_admin"');
   });
 });

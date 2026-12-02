@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BookOpen,
+  BookPlus,
   Layers,
   LogIn,
   LogOut,
@@ -29,6 +30,7 @@ const MENU_ITEMS = [
   { href: "/config", label: "Grammar", hint: "What to drill", icon: Layers, minRole: "user" },
   { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "user" },
   { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "user" },
+  { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin" },
 ] as const;
 
 interface AuthMe {

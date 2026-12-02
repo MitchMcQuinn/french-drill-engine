@@ -33,10 +33,12 @@ describe("access roles", () => {
       expect.arrayContaining(["/", "/practice-log", "/dashboard", "/config", "/guardrails", "/lexicon"])
     );
     expect(menuHrefsForRole("user")).not.toContain("/admin");
+    expect(menuHrefsForRole("user")).not.toContain("/vocabulary");
     expect(menuHrefsForRole("admin")).toContain("/admin");
     expect(menuHrefsForRole("admin")).toContain("/lexicon");
+    expect(menuHrefsForRole("admin")).not.toContain("/vocabulary");
     expect(menuHrefsForRole("super_admin")).toEqual(
-      expect.arrayContaining(["/admin", "/config", "/guardrails", "/lexicon"])
+      expect.arrayContaining(["/admin", "/config", "/guardrails", "/lexicon", "/vocabulary"])
     );
   });
 });
