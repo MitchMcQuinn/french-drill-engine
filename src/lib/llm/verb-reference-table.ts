@@ -365,46 +365,87 @@ function highlightRows(table: VerbConjugationTable, roll: RollResult): VerbConju
   };
 }
 
-function expandImperativeRows(table: VerbConjugationTable): VerbConjugationTable {
+function isAbsentForm(form: string | undefined): boolean {
+  const trimmed = form?.trim() ?? "";
+  return trimmed === "" || trimmed === IMPERATIVE_ABSENT || trimmed === "–" || trimmed === "-";
+}
+
+function modelFormForImperativeSlot(
+  existing: VerbConjugationTable["rows"],
+  slot: ParadigmPerson,
+  slotIndex: number
+): string | undefined {
+  const byPronoun = existing.find((row) => {
+    const text = row.pronoun.toLowerCase();
+    if (slot.person === 2 && slot.number === "sg") return /\btu\b/.test(text);
+    if (slot.person === 1 && slot.number === "pl") return /\bnous\b/.test(text);
+    if (slot.person === 2 && slot.number === "pl") return /\bvous\b/.test(text);
+    return false;
+  });
+  if (byPronoun && !isAbsentForm(byPronoun.form)) return byPronoun.form.trim();
+
+  if (existing.length === 6) {
+    const byIndex = existing[slotIndex];
+    if (byIndex && !isAbsentForm(byIndex.form)) return byIndex.form.trim();
+  }
+
+  if (existing.length === 3) {
+    const threeIndex =
+      slot.person === 2 && slot.number === "sg"
+        ? 0
+        : slot.person === 1 && slot.number === "pl"
+          ? 1
+          : slot.person === 2 && slot.number === "pl"
+            ? 2
+            : -1;
+    if (threeIndex >= 0) {
+      const byIndex = existing[threeIndex];
+      if (byIndex && !isAbsentForm(byIndex.form)) return byIndex.form.trim();
+    }
+  }
+
+  return undefined;
+}
+
+function expandImperativeRows(table: VerbConjugationTable, roll: RollResult): VerbConjugationTable {
   if (table.tense_mood_code !== "imperatif_present") return table;
+  const fallbackRows = buildFallbackVerbReferenceTable(roll).rows;
   const existing = table.rows;
-  const rows = INDICATIVE_PERSONS.map((slot) => {
+  const rows = INDICATIVE_PERSONS.map((slot, idx) => {
     if (!isImperativePerson(slot.person, slot.number)) {
       return { pronoun: slot.pronoun, form: IMPERATIVE_ABSENT, highlight: false };
     }
-    const match = existing.find((row) => {
-      const text = row.pronoun.toLowerCase();
-      if (slot.person === 2 && slot.number === "sg") return /\btu\b/.test(text);
-      if (slot.person === 1 && slot.number === "pl") return /\bnous\b/.test(text);
-      if (slot.person === 2 && slot.number === "pl") return /\bvous\b/.test(text);
-      return false;
-    });
-    return {
-      pronoun: slot.pronoun,
-      form: match?.form && match.form !== IMPERATIVE_ABSENT ? match.form : IMPERATIVE_ABSENT,
-      highlight: false,
-    };
+    const fromModel = modelFormForImperativeSlot(existing, slot, idx);
+    const fromFallback = fallbackRows[idx]?.form;
+    const form =
+      fromModel ??
+      (fromFallback && !isAbsentForm(fromFallback) ? fromFallback : IMPERATIVE_ABSENT);
+    return { pronoun: slot.pronoun, form, highlight: false };
   });
   return { ...table, rows };
 }
 
-function pinLocalFacts(table: VerbConjugationTable, roll: RollResult): VerbConjugationTable {
+/** Pin group/tense locally and fill blank impératif cells Gemini sometimes leaves as "—". */
+export function pinLocalFacts(table: VerbConjugationTable, roll: RollResult): VerbConjugationTable {
   const group = classifyFrenchVerb(roll.verb.lemma);
   const tenseCode = getTenseCode(roll.tense_mood);
   const notes =
     tenseCode === "imperatif_present" ? fallbackNotes(roll, tenseCode) : (table.notes ?? "");
   return highlightRows(
-    expandImperativeRows({
-      ...table,
-      infinitive: roll.verb.lemma,
-      tense_mood_label: roll.tense_mood.lemma,
-      tense_mood_code: tenseCode,
-      group: group.group,
-      group_label: group.group_label,
-      irregular: group.irregular,
-      irregular_note: group.irregular_note,
-      notes,
-    }),
+    expandImperativeRows(
+      {
+        ...table,
+        infinitive: roll.verb.lemma,
+        tense_mood_label: roll.tense_mood.lemma,
+        tense_mood_code: tenseCode,
+        group: group.group,
+        group_label: group.group_label,
+        irregular: group.irregular,
+        irregular_note: group.irregular_note,
+        notes,
+      },
+      roll
+    ),
     roll
   );
 }

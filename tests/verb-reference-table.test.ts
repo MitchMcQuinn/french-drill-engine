@@ -8,6 +8,7 @@ import {
   buildFallbackVerbReferenceTable,
   classifyFrenchVerb,
   generateVerbReferenceTable,
+  pinLocalFacts,
 } from "@/lib/llm/verb-reference-table";
 import type { EngineConfigRecord, RollResult } from "@/lib/types";
 
@@ -61,6 +62,36 @@ function envoyerFuturProche(): RollResult {
     forceSubjectNodeId: "subj_marie",
   });
 }
+
+function resterImperativeVous(): RollResult {
+  return executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+    rng: makeSeededRng(35),
+    forceClauseNodeId: "clause_imperative",
+    forceTenseNodeId: "tense_imperatif_present",
+    forceFrameNodeId: "frame_standard_intransitive",
+    forceVerbNodeId: "verb_rester",
+    forceSubjectNodeId: "subj_vous",
+  });
+}
+
+const DASH_IMPERATIVE_TABLE = {
+  infinitive: "rester",
+  tense_mood_label: "Impératif présent",
+  tense_mood_code: "imperatif_present",
+  group: "1" as const,
+  group_label: "1er groupe (-er)",
+  irregular: false,
+  irregular_note: "",
+  notes: "",
+  rows: [
+    { pronoun: "je", form: "—", highlight: false },
+    { pronoun: "tu", form: "—", highlight: false },
+    { pronoun: "il/elle/on", form: "—", highlight: false },
+    { pronoun: "nous", form: "—", highlight: false },
+    { pronoun: "vous", form: "—", highlight: false },
+    { pronoun: "ils/elles", form: "—", highlight: false },
+  ],
+};
 
 describe("classifyFrenchVerb", () => {
   it("flags être, avoir, and aller as 3e groupe irregular", () => {
@@ -143,15 +174,7 @@ describe("fallback conjugation table", () => {
   });
 
   it("shows a full 6-person imperative table with dashes for unused persons", () => {
-    const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
-      rng: makeSeededRng(35),
-      forceClauseNodeId: "clause_imperative",
-      forceTenseNodeId: "tense_imperatif_present",
-      forceFrameNodeId: "frame_standard_intransitive",
-      forceVerbNodeId: "verb_rester",
-      forceSubjectNodeId: "subj_vous",
-    });
-    const table = buildFallbackVerbReferenceTable(roll);
+    const table = buildFallbackVerbReferenceTable(resterImperativeVous());
     expect(table.rows).toHaveLength(6);
     expect(table.rows.map((r) => r.pronoun)).toEqual([
       "je",
@@ -178,6 +201,45 @@ describe("fallback conjugation table", () => {
     });
     const table = buildFallbackVerbReferenceTable(roll);
     expect(table.rows[0]).toMatchObject({ pronoun: "j'", form: "ai" });
+  });
+});
+
+describe("pinLocalFacts imperative", () => {
+  it("fills tu/nous/vous from the local conjugator when Gemini leaves dashes", () => {
+    const table = pinLocalFacts(DASH_IMPERATIVE_TABLE, resterImperativeVous());
+    expect(table.rows.map((r) => r.form)).toEqual(["—", "reste", "—", "restons", "restez", "—"]);
+    expect(table.rows.find((r) => r.pronoun === "vous")?.highlight).toBe(true);
+  });
+
+  it("keeps Gemini command forms when expanding a 3-row table", () => {
+    const table = pinLocalFacts(
+      {
+        ...DASH_IMPERATIVE_TABLE,
+        rows: [
+          { pronoun: "tu", form: "reste", highlight: false },
+          { pronoun: "nous", form: "restons", highlight: false },
+          { pronoun: "vous", form: "restez", highlight: false },
+        ],
+      },
+      resterImperativeVous()
+    );
+    expect(table.rows).toHaveLength(6);
+    expect(table.rows.map((r) => r.form)).toEqual(["—", "reste", "—", "restons", "restez", "—"]);
+  });
+
+  it("maps unlabeled 3-row Gemini tables by order and still dashes unused persons", () => {
+    const table = pinLocalFacts(
+      {
+        ...DASH_IMPERATIVE_TABLE,
+        rows: [
+          { pronoun: "2sg", form: "reste", highlight: false },
+          { pronoun: "1pl", form: "restons", highlight: false },
+          { pronoun: "2pl", form: "restez", highlight: false },
+        ],
+      },
+      resterImperativeVous()
+    );
+    expect(table.rows.map((r) => r.form)).toEqual(["—", "reste", "—", "restons", "restez", "—"]);
   });
 });
 
