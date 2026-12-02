@@ -83,7 +83,7 @@ export function configPageBlurb(): string {
 }
 
 export function lexiconPageBlurb(): string {
-  return "Turn vocabulary on or off. Clause forms and tenses are on Grammar.";
+  return "Turn vocabulary on or off.";
 }
 
 export function addVocabularyPageBlurb(): string {
@@ -96,10 +96,6 @@ export function guardrailsPageBlurb(): string {
 
 export function practiceLogPageBlurb(): string {
   return "Your last graded exercises. Tap a drill to preview what you wrote and how it was graded. Flag a drill to report a problem.";
-}
-
-export function guardrailsGrammarHandoff(): string {
-  return "Turn grammar topics on or off on Grammar.";
 }
 
 /** Usable band for each guardrail — not 0–100, so the mix stays mixed. */

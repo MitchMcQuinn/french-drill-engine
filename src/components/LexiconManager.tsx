@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Search, Trash2 } from "lucide-react";
-import Link from "next/link";
 import type { NodeCategory, NodeRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { lexiconPageBlurb } from "@/lib/config-ux";
@@ -111,14 +110,7 @@ export function LexiconManager() {
           Lexicon
         </h1>
         <p className="text-sm text-zinc-400 mt-0.5">
-          {lexiconPageBlurb()}{" "}
-          <Link
-            href="/config"
-            data-lexicon-config-handoff
-            className="text-zinc-200 underline underline-offset-2 hover:text-white"
-          >
-            Open Grammar
-          </Link>
+          {lexiconPageBlurb()}
         </p>
       </div>
 

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import type { EngineConfigRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
@@ -19,7 +18,6 @@ import {
   floorSliderTitle,
   GUARDRAIL_LEVELS,
   guardrailLevelLabel,
-  guardrailsGrammarHandoff,
   guardrailsPageBlurb,
   guardrailsRangeBlurb,
   pctFromCeilingLevel,
@@ -134,14 +132,7 @@ export function GuardrailsPanel() {
             Adaptive Guardrails
           </h1>
           <p className="text-sm text-zinc-400 mt-0.5">
-            {guardrailsPageBlurb()} {guardrailsGrammarHandoff()}{" "}
-            <Link
-              href="/config"
-              data-guardrails-grammar-handoff
-              className="text-zinc-200 underline underline-offset-2 hover:text-white"
-            >
-              Open Grammar
-            </Link>
+            {guardrailsPageBlurb()}
           </p>
         </div>
 

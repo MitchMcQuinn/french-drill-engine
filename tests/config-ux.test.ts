@@ -27,7 +27,6 @@ import {
   GUARDRAIL_LEVEL_VALUES,
   GUARDRAIL_LEVELS,
   GUARDRAIL_RANGES,
-  guardrailsGrammarHandoff,
   guardrailsPageBlurb,
   guardrailsRangeBlurb,
   LEXICON_NODE_CATEGORIES,
@@ -63,6 +62,9 @@ describe("Adaptive guardrail increase hints", () => {
     expect(src).toContain('data-config-guardrail-hint="adaptation"');
     expect(grammar).not.toContain("Adaptive Guardrails");
     expect(grammar).not.toContain("floorBaselineIncreaseHint");
+    expect(src).not.toContain("Open Grammar");
+    expect(src).not.toContain("guardrailsGrammarHandoff");
+    expect(src).not.toContain('href="/config"');
   });
 });
 
@@ -138,7 +140,6 @@ describe("Grammar uses the full grammar graph", () => {
     expect(configPageBlurb()).toMatch(/clause forms, tenses, frames/i);
     expect(configPageBlurb()).toMatch(/enable/i);
     expect(guardrailsPageBlurb()).toMatch(/already know|miss/i);
-    expect(guardrailsGrammarHandoff()).toMatch(/grammar/i);
   });
 
   it("removes Core Compound, Full Grammar, and Static Mode from Config", () => {
@@ -178,7 +179,8 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     );
     expect(CONFIG_NODE_CATEGORIES).not.toContain("verb");
     expect(CONFIG_NODE_CATEGORIES).not.toContain("determiner");
-    expect(lexiconPageBlurb()).toMatch(/clause forms and tenses are on Grammar/i);
+    expect(lexiconPageBlurb()).toMatch(/turn vocabulary on or off/i);
+    expect(lexiconPageBlurb()).not.toMatch(/grammar/i);
     expect(lexiconPageBlurb()).not.toMatch(/add custom/i);
     expect(addVocabularyPageBlurb()).toMatch(/shared lexicon/i);
   });
@@ -198,8 +200,8 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(lexicon).not.toContain('id: "clause_form"');
     expect(lexicon).not.toContain('id: "tense_mood"');
     expect(lexicon).toContain("lexiconPageBlurb()");
-    expect(lexicon).toContain('href="/config"');
-    expect(lexicon).toContain("Open Grammar");
+    expect(lexicon).not.toContain('href="/config"');
+    expect(lexicon).not.toContain("Open Grammar");
     expect(lexicon).not.toContain("Open Config");
     expect(lexicon).not.toContain("Grammar &amp; Lexicon Manager");
     expect(lexicon).not.toContain("Add Custom Vocabulary");
