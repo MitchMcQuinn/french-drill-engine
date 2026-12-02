@@ -367,7 +367,7 @@ export function shouldShowPracticeNewExercise(role?: AppRole | null): boolean {
 }
 
 export const PRACTICE_STREAK_PILL_CLASS =
-  "px-2.5 py-1 rounded-md bg-white text-black font-mono text-xs inline-flex items-center gap-1" as const;
+  "px-2.5 py-1 rounded-md bg-black border border-white text-white font-mono text-xs inline-flex items-center gap-1" as const;
 
 export const PRACTICE_STREAK_COUNT_CLASS = "text-yellow-400 font-semibold" as const;
 

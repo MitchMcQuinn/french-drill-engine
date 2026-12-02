@@ -99,13 +99,14 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
   });
 
-  it("puts a white streak with a yellow count in the app header and keeps New Exercise admin-only", () => {
+  it("puts a black streak chip with a white border and yellow count in the app header", () => {
     expect(shouldShowPracticeNewExercise("user")).toBe(false);
     expect(shouldShowPracticeNewExercise(null)).toBe(false);
     expect(shouldShowPracticeNewExercise("admin")).toBe(true);
     expect(shouldShowPracticeNewExercise("super_admin")).toBe(true);
-    expect(PRACTICE_STREAK_PILL_CLASS).toContain("bg-white");
-    expect(PRACTICE_STREAK_PILL_CLASS).toContain("text-black");
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("bg-black");
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("border-white");
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("text-white");
     expect(PRACTICE_STREAK_PILL_CLASS).not.toContain("purple");
     expect(PRACTICE_STREAK_COUNT_CLASS).toContain("text-yellow-400");
     expect(PRACTICE_STREAK_PILL_CLASS).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
