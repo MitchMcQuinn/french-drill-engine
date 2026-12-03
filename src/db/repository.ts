@@ -568,6 +568,7 @@ export function recordDrillAttempt(params: {
   userLine1: string;
   userLine2: string;
   grade: GradeOutput;
+  countsForStreak?: boolean;
 }): string {
   const db = getDb();
   const id = `att_${crypto.randomUUID().slice(0, 12)}`;
@@ -587,6 +588,7 @@ export function recordDrillAttempt(params: {
       errorNodesJson: JSON.stringify(params.grade.error_nodes),
       masteredNodesJson: JSON.stringify(params.grade.mastered_nodes),
       modeUsed: params.roll.mode_used,
+      countsForStreak: params.countsForStreak !== false,
       createdAt: now,
     })
     .run();
@@ -778,6 +780,7 @@ export function getAnalyticsSummary(viewerId: string) {
         attempts.map((a) => ({
           is_correct: Boolean(a.isCorrect),
           created_at: a.createdAt,
+          counts_for_streak: a.countsForStreak !== false,
         }))
       ),
     },

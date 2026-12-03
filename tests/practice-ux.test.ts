@@ -44,6 +44,8 @@ import {
   longestCorrectStreakFromAttempts,
   PRACTICE_CLOZE_ACCENT_CLASS,
   PRACTICE_CLOZE_BLANK_CLASS,
+  practiceAttemptCountsForStreak,
+  practiceStreakAfterAttempt,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
@@ -97,6 +99,11 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
     expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
+    expect(practiceAttemptCountsForStreak("replay")).toBe(false);
+    expect(practiceAttemptCountsForStreak("catalog")).toBe(true);
+    expect(practiceStreakAfterAttempt(2, true, false)).toBe(2);
+    expect(practiceStreakAfterAttempt(2, false, false)).toBe(2);
+    expect(practiceStreakAfterAttempt(2, true, true)).toBe(3);
   });
 
   it("puts a black streak chip with a white border and yellow count in the app header", () => {
@@ -141,6 +148,14 @@ describe("Practice UX chrome", () => {
         { is_correct: true, created_at: "2026-12-02T15:00:00.000Z" },
       ])
     ).toBe(3);
+    expect(
+      longestCorrectStreakFromAttempts([
+        { is_correct: true, created_at: "2026-12-02T10:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T11:00:00.000Z", counts_for_streak: false },
+        { is_correct: true, created_at: "2026-12-02T12:00:00.000Z", counts_for_streak: false },
+        { is_correct: true, created_at: "2026-12-02T13:00:00.000Z" },
+      ])
+    ).toBe(2);
     expect(
       longestCorrectStreakFromAttempts([
         { is_correct: true, created_at: "2026-12-02T16:00:00.000Z" },
@@ -621,6 +636,12 @@ describe("Next Exercise transition", () => {
     expect(src).toContain("replayAttemptIdFromSearch");
     expect(src).toContain("/api/drill/replay?attemptId=");
     expect(src).toContain('url.searchParams.delete("replay")');
+    expect(src).toContain("practiceAttemptCountsForStreak(drill.llm_provider)");
+    expect(src).toContain("fromReplay: !practiceAttemptCountsForStreak(drill.llm_provider)");
+    expect(src).toContain("practiceStreakAfterAttempt(");
+    expect(src).not.toContain(
+      "practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct)"
+    );
   });
 
   it("compresses a logbook response into a one-line teaser", () => {

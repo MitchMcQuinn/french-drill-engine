@@ -60,6 +60,7 @@ function createTables(sqlite: Database.Database) {
       error_nodes_json TEXT NOT NULL,
       mastered_nodes_json TEXT NOT NULL,
       mode_used TEXT NOT NULL,
+      counts_for_streak INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
 
@@ -137,6 +138,11 @@ function migrateSchema(sqlite: Database.Database) {
   const cols = sqlite.pragma("table_info(drill_attempts)") as Array<{ name: string }>;
   if (Array.isArray(cols) && !cols.some((c) => c.name === "viewer_id")) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
+  }
+  if (Array.isArray(cols) && !cols.some((c) => c.name === "counts_for_streak")) {
+    sqlite.exec(
+      `ALTER TABLE drill_attempts ADD COLUMN counts_for_streak INTEGER NOT NULL DEFAULT 1`
+    );
   }
   const historyCols = sqlite.pragma("table_info(node_weight_history)") as Array<{ name: string }>;
   if (Array.isArray(historyCols) && !historyCols.some((c) => c.name === "viewer_id")) {

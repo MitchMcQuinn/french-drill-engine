@@ -36,6 +36,7 @@ const GradeRequestSchema = z.object({
   prompt: PromptRenderOutputSchema,
   userLine1: z.string().max(API_MAX_LINE_CHARS),
   userLine2: z.string().max(API_MAX_LINE_CHARS),
+  fromReplay: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
       userLine1,
       userLine2,
       grade,
+      countsForStreak: !parsed.data.fromReplay,
     });
 
     const weightUpdates = applyCreditAssignment({

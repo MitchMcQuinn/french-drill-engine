@@ -202,7 +202,8 @@ describe("Streak counts graded attempts only", () => {
     const workspace = fs.readFileSync(WORKSPACE, "utf8");
     const generateRoute = fs.readFileSync(GENERATE_ROUTE, "utf8");
     const gradeRoute = fs.readFileSync(GRADE_ROUTE, "utf8");
-    expect(workspace).toContain("practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct)");
+    expect(workspace).toContain("practiceStreakAfterAttempt(");
+    expect(workspace).toContain("practiceAttemptCountsForStreak(drill.llm_provider)");
     expect(workspace).not.toMatch(/setStreak\(0\)/);
     expect(workspace).not.toMatch(/setStreak\(\(\s*\)\s*=>\s*0\)/);
     const loadFn = workspace.slice(

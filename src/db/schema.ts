@@ -37,6 +37,7 @@ export const drillAttempts = sqliteTable("drill_attempts", {
   errorNodesJson: text("error_nodes_json").notNull(),
   masteredNodesJson: text("mastered_nodes_json").notNull(),
   modeUsed: text("mode_used").notNull(),
+  countsForStreak: integer("counts_for_streak", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),
 });
 

@@ -112,9 +112,25 @@ export function practiceStreakAfterGradedAttempt(prev: number, isCorrect: boolea
   return isCorrect ? prev + 1 : 0;
 }
 
+/** Log replays are practice, not a new attempt. They must not move the live streak. */
+export function practiceAttemptCountsForStreak(
+  llmProvider?: string | null
+): boolean {
+  return llmProvider !== "replay";
+}
+
+export function practiceStreakAfterAttempt(
+  prev: number,
+  isCorrect: boolean,
+  countsForStreak: boolean
+): number {
+  if (!countsForStreak) return prev;
+  return practiceStreakAfterGradedAttempt(prev, isCorrect);
+}
+
 /** Longest run of consecutive correct grades, oldest attempt first. */
 export function longestCorrectStreakFromAttempts(
-  attempts: Array<{ is_correct: boolean; created_at: string }>
+  attempts: Array<{ is_correct: boolean; created_at: string; counts_for_streak?: boolean }>
 ): number {
   const ordered = [...attempts].sort((a, b) => {
     const ta = new Date(a.created_at).getTime();
@@ -125,6 +141,7 @@ export function longestCorrectStreakFromAttempts(
   let best = 0;
   let run = 0;
   for (const row of ordered) {
+    if (row.counts_for_streak === false) continue;
     run = practiceStreakAfterGradedAttempt(run, row.is_correct);
     if (run > best) best = run;
   }

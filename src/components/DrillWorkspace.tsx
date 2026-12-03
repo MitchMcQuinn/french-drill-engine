@@ -68,7 +68,8 @@ import {
   PRACTICE_STREAK_COUNT_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
   PRACTICE_VERB_LEMMA_CHIP_CLASS,
-  practiceStreakAfterGradedAttempt,
+  practiceAttemptCountsForStreak,
+  practiceStreakAfterAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
   replayAttemptIdFromSearch,
@@ -399,6 +400,7 @@ export function DrillWorkspace() {
           prompt: drill.prompt,
           userLine1,
           userLine2: includeLine2 ? userLine2 : userLine1,
+          fromReplay: !practiceAttemptCountsForStreak(drill.llm_provider),
         }),
       });
       const data = await res.json();
@@ -410,7 +412,13 @@ export function DrillWorkspace() {
       setFocusedField(null);
       setShowHint(false);
       setShowBreakdown(false);
-      setStreak((prev) => practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct));
+      setStreak((prev) =>
+        practiceStreakAfterAttempt(
+          prev,
+          graded.grade.is_correct,
+          practiceAttemptCountsForStreak(drill.llm_provider)
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to grade answer.");
     } finally {

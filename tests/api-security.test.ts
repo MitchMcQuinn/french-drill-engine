@@ -126,6 +126,8 @@ describe("API route wiring", () => {
     expect(src).toContain("API_MAX_LINE_CHARS");
     expect(src).toContain("viewerDataKey(caller)");
     expect(src).toContain("roleSkipsPracticeQuota(caller.role)");
+    expect(src).toContain("fromReplay");
+    expect(src).toContain("countsForStreak: !parsed.data.fromReplay");
     expect(API_MAX_LINE_CHARS).toBe(400);
   });
 
