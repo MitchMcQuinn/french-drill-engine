@@ -322,8 +322,9 @@ export function practicePassFixLabel(correct: boolean): PracticePassFixLabel {
 }
 
 /**
- * Log preview chips must follow the grade, not the word diff. A correct
- * conjugated blank (`est venu`) still paints extra canonical words as added.
+ * Log preview chips must follow the grade, not the word diff. Blank-span
+ * diffs no longer paint omitted subject/complement as added; still trust
+ * line*_correct over chip color when they disagree.
  */
 export function practiceLogPreviewLineCorrect(params: {
   attemptCorrect: boolean;

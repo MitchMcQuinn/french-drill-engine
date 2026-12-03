@@ -406,6 +406,14 @@ function tidyFeedback(text: string): string {
 const APP_MECHANICS_CLAUSE =
   /omitting the subject(?: pronoun)?(?: when filling in (?:a|the) blank)? is (?:completely )?(?:fine|allowed|ok|okay|acceptable)|(?:when |by )?filling in (?:a|the) blanks?|you (?:may|can|are allowed to) (?:omit|leave out) the subject(?: pronoun)?|(?:a |the )?(?:partial|blank)(?:[- ]fill)?(?: answer)? is (?:completely )?(?:fine|allowed|ok|okay|acceptable)|nothing (?:is )?(?:marked )?red|(?:the |this )?(?:app|UI|interface) (?:allows|lets you|accepts)|\bcloze\b|(?:do not|don't) need (?:to )?(?:write|include) (?:the )?(?:full )?sentence|(?:writing|providing|entering) only (?:the )?(?:conjugated )?(?:verb|blank|form)(?: phrase)? is (?:completely )?(?:fine|enough|allowed|acceptable)|(?:it is|it's) (?:completely )?(?:fine|ok|okay|allowed) to omit the subject/gi;
 
+/**
+ * Gemini also blames blank-fill omissions as if they were grammar failures
+ * ("…and omitted the subject"). Strip that failure framing; never narrate
+ * that omitting the subject is fine either — keep grammar only.
+ */
+const BLANK_FILL_OMISSION_BLAME =
+  /(?:\s*[,;]?\s*(?:and|but|et|mais)\s+)?(?:you\s+)?(?:also\s+)?(?:omitted|forgot|left out|missed)\s+(?:the\s+)?(?:subject(?:\s+pronoun)?|full\s+subject(?:\s+and\s+verb\s+phrase)?|rest\s+of\s+the\s+sentence|full\s+(?:subject\s+and\s+)?(?:verb\s+)?phrase|full\s+sentence|locative(?:\s+complement)?|(?:object\s+)?complement)(?:\s+pronoun)?(?:\s+['«][^'»]+['»])?|(?:the\s+(?:sentence|answer|conjugated answer)\s+is\s+missing|missing)\s+the\s+subject(?:\s+pronoun)?(?:\s+['«][^'»]+['»])?(?:\s+at\s+the\s+beginning)?|(?:please\s+)?(?:make\s+sure\s+to\s+)?include\s+the\s+full\s+subject(?:\s+and\s+verb\s+phrase)?(?:\s+for\s+the\s+sentence)?|(?:please\s+)?include\s+the\s+full\s+complement(?:\s+['«][^'»]+['»])?/gi;
+
 function recapitalizeFeedbackSentences(text: string): string {
   return text.replace(/(^|[.!?]\s+)([a-zàâäéèêëïîôùûüç])/g, (_m, lead: string, ch: string) => {
     return `${lead}${ch.toUpperCase()}`;
@@ -423,8 +431,26 @@ export function feedbackMentionsAppMechanics(summary: string): boolean {
   return APP_MECHANICS_CLAUSE.test(summary);
 }
 
+export function feedbackMentionsBlankFillOmissionBlame(summary: string): boolean {
+  BLANK_FILL_OMISSION_BLAME.lastIndex = 0;
+  return BLANK_FILL_OMISSION_BLAME.test(summary);
+}
+
+export function stripBlankFillOmissionBlame(summary: string): string {
+  let out = summary.replace(BLANK_FILL_OMISSION_BLAME, "");
+  out = tidyFeedback(out);
+  out = out
+    .replace(/\s*[,;]\s*(?:and|but|et|mais)\s*[.!?]/gi, ".")
+    .replace(/\b(?:and|but|et|mais)\s*[.!?]/gi, ".")
+    .replace(/([.!?])\s*,\s*(?:and|but|et|mais)\s+/gi, "$1 ")
+    .replace(/,\s*,+/g, ",")
+    .replace(/\s+and\s+and\s+/gi, " and ");
+  return recapitalizeFeedbackSentences(tidyFeedback(out));
+}
+
 export function stripAppMechanicsFromFeedback(summary: string): string {
   let out = summary.replace(APP_MECHANICS_CLAUSE, "");
+  out = stripBlankFillOmissionBlame(out);
   out = tidyFeedback(out);
   out = out
     .replace(/\bfor (?:the conjugated answer|line 1)\s*,\s*(?:and\s+)?/gi, "")
@@ -638,11 +664,57 @@ function sameMultiset(a: string[], b: string[]): boolean {
   return sa.every((t, i) => t === sb[i]);
 }
 
+/**
+ * Expand n'a / n'est → ne + a / ne + est for structural blank matching only.
+ * Display diffs and elision analysis still use the raw tokens.
+ */
+export function expandNeElisions(tokens: string[]): string[] {
+  const out: string[] = [];
+  for (const token of tokens) {
+    const n = normToken(token);
+    const m = n.match(/^n'(.+)$/i);
+    if (m?.[1] && isAuxiliaryToken(m[1])) {
+      out.push("ne");
+      out.push(m[1]);
+    } else {
+      out.push(token);
+    }
+  }
+  return out;
+}
+
+function expandNeElisionsWithRawMap(tokens: string[]): {
+  expanded: string[];
+  rawIndex: number[];
+} {
+  const expanded: string[] = [];
+  const rawIndex: number[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const n = normToken(tokens[i] ?? "");
+    const m = n.match(/^n'(.+)$/i);
+    if (m?.[1] && isAuxiliaryToken(m[1])) {
+      expanded.push("ne");
+      rawIndex.push(i);
+      expanded.push(m[1]);
+      rawIndex.push(i);
+    } else {
+      expanded.push(tokens[i] ?? "");
+      rawIndex.push(i);
+    }
+  }
+  return { expanded, rawIndex };
+}
+
+/** a ↔ n'a soft match for blank fills; exact match otherwise. */
+export function structuralTokenMatch(user: string, canon: string): boolean {
+  return sameFrenchToken(user, canon) || tokenMatchesVerbHead(user, canon);
+}
+
 export function isContiguousSubsequence(small: string[], large: string[]): boolean {
   if (small.length === 0 || small.length > large.length) return false;
   outer: for (let i = 0; i <= large.length - small.length; i++) {
     for (let k = 0; k < small.length; k++) {
-      if (!sameFrenchToken(small[k] ?? "", large[i + k] ?? "")) continue outer;
+      if (!structuralTokenMatch(small[k] ?? "", large[i + k] ?? "")) continue outer;
     }
     return true;
   }
@@ -654,9 +726,64 @@ function isInOrderSubsequence(small: string[], large: string[]): boolean {
   if (small.length === 0) return false;
   let j = 0;
   for (const token of small) {
-    while (j < large.length && !sameFrenchToken(token, large[j] ?? "")) j += 1;
+    while (j < large.length && !structuralTokenMatch(token, large[j] ?? "")) j += 1;
     if (j >= large.length) return false;
     j += 1;
+  }
+  return true;
+}
+
+/**
+ * Raw canonical slice that the learner's blank fill covers (subject / trailing
+ * complement outside the blank are excluded). Null when this is not a blank fill.
+ */
+export function blankFillCompareCanonical(
+  userTokens: string[],
+  canonicalTokens: string[],
+  alias?: SubjectAlias | null
+): string[] | null {
+  if (userTokens.length === 0 || canonicalTokens.length === 0) return null;
+  if (userTokens.length >= canonicalTokens.length) return null;
+  if (alias && findSubjectSpan(userTokens, 0, alias)) return null;
+
+  const expandedUser = expandNeElisions(userTokens);
+  const { expanded: expandedCanon, rawIndex } = expandNeElisionsWithRawMap(canonicalTokens);
+  if (expandedUser.length === 0 || expandedUser.length > expandedCanon.length) return null;
+
+  let j = 0;
+  let firstRaw = -1;
+  let lastRaw = -1;
+  for (const token of expandedUser) {
+    while (j < expandedCanon.length && !structuralTokenMatch(token, expandedCanon[j] ?? "")) {
+      j += 1;
+    }
+    if (j >= expandedCanon.length) return null;
+    const raw = rawIndex[j] ?? j;
+    if (firstRaw < 0) firstRaw = raw;
+    lastRaw = raw;
+    j += 1;
+  }
+  if (firstRaw < 0 || lastRaw < 0) return null;
+  if (firstRaw === 0 && lastRaw === canonicalTokens.length - 1) return null;
+  return canonicalTokens.slice(firstRaw, lastRaw + 1);
+}
+
+/**
+ * Review-chip token equality for blank-span diffs: a matches n'a unless the
+ * learner wrote unelided ne + aux (keep that as removed/added for elision).
+ */
+export function blankFillDiffTokensMatch(
+  userToken: string,
+  canonicalToken: string,
+  userTokens: string[],
+  userIndex: number
+): boolean {
+  if (sameFrenchToken(userToken, canonicalToken)) return true;
+  if (!tokenMatchesVerbHead(userToken, canonicalToken)) return false;
+  const prev = userTokens[userIndex - 1] ?? "";
+  if (sameFrenchToken(prev, "ne")) {
+    const aux = splitAuxToken(userToken);
+    if (aux && !aux.elidedNe && needsNeElision(aux.form)) return false;
   }
   return true;
 }
@@ -855,6 +982,9 @@ function userCoveredVerbHeads(user: string[], heads: string[]): boolean {
  * matches the canonical in order (nothing red in the review) and the
  * blank's verb heads are present — including aller + être / avoir, whose
  * infinitives are otherwise classified as auxiliaries.
+ *
+ * Structural matching expands n'a ↔ ne + a so a cloze fill of "a" / "ne a pas eu"
+ * still covers the blank; missing elision is failed separately.
  */
 function isValidLine1Partial(
   user: string[],
@@ -862,9 +992,11 @@ function isValidLine1Partial(
   roll?: RollResult | null
 ): boolean {
   if (user.length === 0) return false;
+  const expandedUser = expandNeElisions(user);
+  const expandedCanonical = expandNeElisions(canonical);
   const inOrder =
-    isInOrderSubsequence(user, canonical) ||
-    isContiguousSubsequence(user, canonical) ||
+    isInOrderSubsequence(expandedUser, expandedCanonical) ||
+    isContiguousSubsequence(expandedUser, expandedCanonical) ||
     isElidedAuxPartial(user, canonical);
   if (!inOrder) return false;
 
@@ -1029,7 +1161,9 @@ export function analyzeDrillSubmission(params: {
     alias,
     line1,
     line2,
-    line1Correct: line1.equivalent && !line1.orderMismatch,
+    // Blank-span structural match may accept "ne a pas eu"; elision still fails the line.
+    line1Correct:
+      line1.equivalent && !line1.orderMismatch && !elision.missingRequiredElision,
     line2Correct: line1Only ? true : line2.equivalent && !line2.orderMismatch,
     elision,
   };
@@ -1081,13 +1215,20 @@ export function buildMechanicalFeedback(
   if (pronounNote) parts.push(pronounNote);
 
   const orderLines: string[] = [];
+  const line1OnlyElision =
+    !line1Correct &&
+    elision.missingRequiredElision &&
+    !elision.usedWrongAuxiliaryFamily &&
+    line1.equivalent &&
+    !line1.orderMismatch &&
+    !line1.participleAccentMismatch;
   if (!line1Correct && (line1.orderMismatch || line1.adverbParticipleOrderMismatch)) {
     orderLines.push("Conjugation");
   } else if (!line1Correct && line1.participleAccentMismatch) {
     parts.push(
       "The conjugated answer still needs the expected past participle (é vs e changes the conjugation)."
     );
-  } else if (!line1Correct) {
+  } else if (!line1Correct && !line1OnlyElision) {
     parts.push(
       "The conjugated answer still needs the expected conjugation, auxiliary, or complement."
     );
@@ -1120,7 +1261,7 @@ export function buildMechanicalFeedback(
   ) {
     const form = elision.requiredElidedForms[0] ?? "";
     const unelided = form.replace(/^n'/i, "ne ");
-    parts.push(`Elide the required auxiliary: « ${form} », not « ${unelided} ».`);
+    parts.push(`Missing elision on the required auxiliary: « ${form} », not « ${unelided} ».`);
   }
 
   if (accentNote) parts.push(accentNote);
@@ -1162,6 +1303,11 @@ export function applyMechanicalGuards(
   }
   if (analysis.line1.participleAccentMismatch) line1Correct = false;
   if (analysis.line2.participleAccentMismatch) line2Correct = false;
+  // Real grammar: unelided ne + vowel aux. Do not let Gemini PASS this, and do
+  // not let blank-span structural acceptance hide it.
+  if (analysis.elision.missingRequiredElision) {
+    line1Correct = false;
+  }
 
   if (!frameRequiresLine2(getFrameCode(roll.syntactic_frame))) {
     line2Correct = true;
@@ -1233,6 +1379,10 @@ export function applyMechanicalGuards(
   const modelMislabelledIndefiniteCod =
     isTransitiveIndefiniteCod(roll) &&
     /prepositional (?:object|phrase|complement)/i.test(grade.feedback_summary);
+  const modelBlamedBlankFillOmission = feedbackMentionsBlankFillOmissionBlame(
+    grade.feedback_summary
+  );
+  const modelMissedRequiredElision = analysis.elision.missingRequiredElision;
 
   let feedback = grade.feedback_summary;
   if (
@@ -1240,6 +1390,8 @@ export function applyMechanicalGuards(
     modelMissedPronoun ||
     modelMissedNegatedArticle ||
     modelMissedAccentPolicy ||
+    modelMissedRequiredElision ||
+    (modelBlamedBlankFillOmission && (isCorrect || modelMissedRequiredElision)) ||
     !feedback.trim()
   ) {
     feedback = buildMechanicalFeedback(
@@ -1275,7 +1427,11 @@ export function applyMechanicalGuards(
 
   feedback = rewriteLine1OnlyFeedback(feedback, roll);
   feedback = stripAppMechanicsFromFeedback(feedback);
-  if (!feedback.trim() || isPraiseOnlyFeedback(feedback)) {
+  if (
+    !feedback.trim() ||
+    isPraiseOnlyFeedback(feedback) ||
+    feedbackMentionsBlankFillOmissionBlame(feedback)
+  ) {
     feedback = buildMechanicalFeedback(
       {
         ...analysis,

@@ -1,4 +1,6 @@
 import {
+  blankFillCompareCanonical,
+  blankFillDiffTokensMatch,
   findSubjectSpan,
   foldAccents,
   isAuxiliaryToken,
@@ -21,6 +23,11 @@ export interface DiffOptions {
   complementNoun?: NodeRecord | null;
   articleOfNegation?: boolean;
   pastParticiple?: string;
+  /**
+   * When true (default), blank-fill answers are diffed against the matched
+   * verb span only so omitted subject / complement are not painted green.
+   */
+  blankFillSpan?: boolean;
 }
 
 const SUBJECT_PLACEHOLDER = "__SUBJ__";
@@ -221,6 +228,10 @@ function decorateMovedClitics(
  * Diacritic-only pairs (clé / cle, à / a) stay LCS-aligned, then paint as
  * removed + added so the chips match the missing-accent prose. Grading still
  * PASSes lexical accents with a note; this is display only.
+ *
+ * Blank fills (no subject in the learner answer) are compared against the
+ * matched verb span only, so omitted subject / complement are not green adds.
+ * Unelided ne + aux still paints against n'aux inside that span.
  */
 export function diffFrenchWords(
   userText: string,
@@ -236,10 +247,16 @@ export function diffFrenchWords(
       ? coerceNegatedObjectArticle(canonicalText, options.complementNoun, "canonical")
       : canonicalText;
   const rawA = detachTrailingPunctuation(tokenizeFrench(compareUser));
-  const rawB = detachTrailingPunctuation(tokenizeFrench(compareCanonical));
+  let rawB = detachTrailingPunctuation(tokenizeFrench(compareCanonical));
   const alias = aliasFromOptions(options);
+  const useBlankSpan = options?.blankFillSpan !== false;
+  if (useBlankSpan) {
+    const span = blankFillCompareCanonical(rawA, rawB, alias);
+    if (span && span.length > 0) rawB = span;
+  }
   const collapsedA = collapseForDiff(rawA, alias);
   const collapsedB = collapseForDiff(rawB, alias);
+  const blankSpanActive = useBlankSpan && rawB.length < tokenizeFrench(compareCanonical).length;
 
   const shifted = shiftedClitics(collapsedA.keys, collapsedB.keys);
   const a = decorateMovedClitics(collapsedA.keys, "user", shifted);
@@ -250,16 +267,27 @@ export function diffFrenchWords(
   const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
 
   const pastParticiple = options?.pastParticiple;
-  const tokensMatch = (left: string, right: string) => {
+  const userDisplayTokens = collapsedA.display;
+  const tokensMatch = (left: string, right: string, userIndex?: number) => {
     if (isParticipleAccentMismatch(left, right, pastParticiple)) {
       return stripDiffNoise(left) === stripDiffNoise(right);
     }
-    return foldAccents(stripDiffNoise(left)) === foldAccents(stripDiffNoise(right));
+    if (foldAccents(stripDiffNoise(left)) === foldAccents(stripDiffNoise(right))) {
+      return true;
+    }
+    if (
+      blankSpanActive &&
+      userIndex !== undefined &&
+      blankFillDiffTokensMatch(left, right, userDisplayTokens, userIndex)
+    ) {
+      return true;
+    }
+    return false;
   };
 
   for (let i = m - 1; i >= 0; i--) {
     for (let j = n - 1; j >= 0; j--) {
-      if (tokensMatch(a[i] ?? "", b[j] ?? "")) {
+      if (tokensMatch(a[i] ?? "", b[j] ?? "", i)) {
         dp[i][j] = 1 + dp[i + 1][j + 1];
       } else {
         dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
@@ -272,7 +300,7 @@ export function diffFrenchWords(
   let j = 0;
 
   while (i < m && j < n) {
-    if (tokensMatch(a[i] ?? "", b[j] ?? "")) {
+    if (tokensMatch(a[i] ?? "", b[j] ?? "", i)) {
       tokens.push(
         ...paintAlignedDisplays(
           collapsedA.display[i] ?? a[i] ?? "",

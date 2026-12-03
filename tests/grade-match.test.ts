@@ -391,6 +391,31 @@ function venirGareRoll(): RollResult {
   };
 }
 
+/** Screenshot: Marie ne ______ pas ______ son dictionnaire. / n'a pas eu */
+function marieAvoirDictionnairePasseComposeRoll(): RollResult {
+  return {
+    roll_id: "test-na-pas-eu-blank-fill",
+    mode_used: "static",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_passe_compose"),
+    syntactic_frame: node("frame_core_avoir"),
+    verb: node("verb_avoir"),
+    locked_auxiliary: "avoir",
+    locked_preposition: null,
+    complement_noun: node("noun_dictionnaire"),
+    determiner_mode: "definite",
+    determiner_surface: "son",
+    complement_phrase: "son dictionnaire",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_marie"),
+    active_mechanics: ["elision_liaison"],
+    stage_audits: [],
+  };
+}
+
 describe("Line 1 conjugated blank fills", () => {
   it("accepts a one-word être fill that matches the present blank", () => {
     const match = analyzeLineMatch(
@@ -463,9 +488,13 @@ describe("Line 1 conjugated blank fills", () => {
       expect(match.orderMismatch, fill).toBe(false);
     }
 
-    const tokens = diffFrenchWords("ne vais pas être", canonical);
+    const tokens = diffFrenchWords("ne vais pas être", canonical, {
+      subjectLemma: "Je",
+      subjectPronoun: "je",
+    });
     expect(tokens.some((t) => t.status === "removed")).toBe(false);
-    expect(tokens.some((t) => t.status === "added" && /^je$/i.test(t.text))).toBe(true);
+    expect(tokens.some((t) => t.status === "added" && /^je$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /escalier/i.test(t.text))).toBe(false);
   });
 
   it("does not accept a subject-only or locative-only fill on that futur proche drill", () => {
@@ -618,6 +647,141 @@ describe("Line 1 conjugated blank fills", () => {
     expect(guarded.line1_correct).toBe(true);
     expect(guarded.is_correct).toBe(true);
     expect(guarded.feedback_summary).not.toMatch(/missing the subject|full subject/i);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+});
+
+describe("Blank-fill subject omission vs real elision (screenshot)", () => {
+  const canonical = "Marie n'a pas eu son dictionnaire.";
+  const diffOpts = {
+    subjectLemma: "Marie",
+    subjectPronoun: "elle",
+  };
+
+  it("PASSes a correct blank fill that omits Marie and the complement", () => {
+    const roll = marieAvoirDictionnairePasseComposeRoll();
+    for (const fill of ["n'a pas eu", "a pas eu", "a eu"]) {
+      const analysis = analyzeDrillSubmission({
+        roll,
+        canonicalLine1: canonical,
+        canonicalLine2: canonical,
+        userLine1: fill,
+        userLine2: "",
+      });
+      expect(analysis.line1Correct, fill).toBe(true);
+      expect(analysis.elision.missingRequiredElision, fill).toBe(false);
+    }
+  });
+
+  it("does not paint omitted subject or complement as added on a correct blank fill", () => {
+    const tokens = diffFrenchWords("n'a pas eu", canonical, diffOpts);
+    expect(tokens.some((t) => t.status === "removed")).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^marie$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^son$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /dictionnaire/i.test(t.text))).toBe(
+      false
+    );
+    expect(tokens.filter((t) => t.status === "equal").map((t) => t.text)).toEqual([
+      "n'a",
+      "pas",
+      "eu",
+    ]);
+  });
+
+  it("FIXes unelided ne a with elision-only feedback and blank-span review chips", () => {
+    const roll = marieAvoirDictionnairePasseComposeRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "ne a pas eu",
+      userLine2: "",
+    });
+    expect(analysis.line1.equivalent).toBe(true);
+    expect(analysis.elision.missingRequiredElision).toBe(true);
+    expect(analysis.line1Correct).toBe(false);
+
+    const tokens = diffFrenchWords("ne a pas eu", canonical, diffOpts);
+    expect(tokens.some((t) => t.status === "added" && /^marie$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^son$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /dictionnaire/i.test(t.text))).toBe(
+      false
+    );
+    expect(tokens.some((t) => t.status === "removed" && /^ne$/i.test(t.text))).toBe(true);
+    expect(tokens.some((t) => t.status === "removed" && /^a$/i.test(t.text))).toBe(true);
+    expect(tokens.some((t) => t.status === "added" && /^n'a$/i.test(t.text))).toBe(true);
+
+    const gemini: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "Great job! The sentence is correctly written in the present indicative, but you forgot the required elision on the auxiliary verb (n'a instead of ne a) and omitted the subject.",
+      error_nodes: ["elision_liaison", roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      gemini,
+      analysis,
+      [...gemini.mastered_nodes, roll.verb.node_id, "elision_liaison"],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(false);
+    expect(guarded.is_correct).toBe(false);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/elision|n'a|ne a/);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /omitted the subject|omitting the subject|filling in a blank|\bblank\b/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/present indicative/);
+  });
+
+  it("overrides Gemini when it fails a correct n'a pas eu blank for omitting Marie", () => {
+    const roll = marieAvoirDictionnairePasseComposeRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "n'a pas eu",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+
+    const geminiFail: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "Almost — you omitted the subject and the complement 'son dictionnaire'.",
+      error_nodes: [roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiFail,
+      analysis,
+      [...geminiFail.mastered_nodes, roll.verb.node_id],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /omitted the subject|complement|son dictionnaire/
+    );
     expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
   });
 });
