@@ -41,6 +41,7 @@ import {
 } from "./visible-imperative-person";
 import { subjectGenderCue, subjectPromptSurface } from "./visible-subject-gender";
 import { allowsPartitiveDirectObject } from "@/lib/engine/naturalness";
+import { ensureCoordinatedClauses } from "@/lib/engine/clause-coordination";
 
 const PROMPT_RENDER_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -65,6 +66,7 @@ const SYSTEM_INSTRUCTION = `You are a master French linguistics tutor rendering 
 
 Your output must strictly obey every constraint in the rolled JSON specification:
 0. Clause polarity is mandatory and must match clause_form.code. Declarative = affirmative: NEVER insert ne / n' / pas. Negative = the cloze AND both canonicals MUST wrap the verb with ne … pas (e.g. "Vous ne ______ pas ______ à l'hôtel."). Do not render a negative cloze for a declarative roll, and do not omit ne … pas for a negative roll.
+0b. Coordonnée (clause_form.code coordinated): the cloze AND both canonicals MUST be two finite clauses joined by et / ou / mais / donc / or / ni / car (or puis). Example: "Marie va ouvrir cette cave, et elle part." A single clause ("Marie va ouvrir cette cave.") is FORBIDDEN. Joining two NPs ("et cette porte") is not clause coordination. Keep the rolled blank in the first clause; add an independent second clause (subject + verb). Line 2 keeps that second clause.
 1. target_verb_display: Clear header with the infinitive, target tense/mood, and clause form (e.g. "arriver — Passé composé • Négative" or "arriver — Passé composé • Déclarative").
 2. line1_prompt: A natural, idiomatic French fill-in-the-blank sentence. Blank conjugated verb material according to line1_cloze_blanks.pattern — one pattern per mechanic, never mixed. aux_and_participle: blank BOTH the auxiliary AND the past participle; do not print a conjugated auxiliary (a, ont, sont, n'a, n'ont, est…) or the participle (sorti, descendues…). Negative: "ne ______ pas ______" (e.g. "Les étudiants ne ______ pas ______ le dictionnaire."). NEVER write "n'a ______ pas ______" or "n'ont ______ pas ______" — that pre-fills the auxiliary and leaves a blank with nothing to put in it. aux_only: blank ONLY the auxiliary; keep the agreed Line 1 participle visible. Negative: "ne ______ pas sorti" (one blank). Never also blank the participle, and never pre-fill n'a. conjugated_verb: blank the conjugated present or imperative verb; do not print descend, parle, sort, arrive, restez, reste…. Negative: "ne ______ pas" (one blank). NEVER pre-fill the conjugated form. Impératif: begin with the rolled person in parentheses, then the blank — "(vous) ______ prudemment dans la bibliothèque !" or "(nous) ______ l'ordinateur à la maison !", never "Restez prudemment dans la bibliothèque !" and never a bare "______ l'ordinateur à la maison !" with no person cue. If modifier_adverb.cloze_placement is between_the_blanks_between_aux_and_pp, print that adverb BETWEEN the two blanks. If it is after_pas_or_aux_blank_before_visible_participle, print it after pas / after the aux blank and BEFORE the visible participle ("ne ______ pas immédiatement sorti"). Never print that adverb after the object. The rolled complement_phrase MUST appear verbatim as visible words in line1_prompt — never blank it, never omit it, never leave it only in expected_line1_canonical, never change its article. For labile-transitive / standard-transitive frames this is the direct object NP (e.g. "sa valise", "un dictionnaire", "le dictionnaire", "de cartons" after negation). You MAY add a locative PP for naturalness (e.g. "de la bibliothèque"), but the object NP must still be visible and keep its rolled article. Declarative example: "Les étudiants ______ le dictionnaire de la bibliothèque." Negative example (ONLY when clause_form.code is negative): "Les étudiants ne ______ pas ______ le dictionnaire de la bibliothèque." "… du dictionnaire de la bibliothèque" is FORBIDDEN when the rolled object is le/un dictionnaire. Countable CODs never take partitive du/de la (that reads as a locative source: "come down from the dictionary"). Attested: descendre un/le dictionnaire; never descendre du dictionnaire as a direct object. After ne … pas, indefinite/partitive des/du/de la already appear in complement_phrase as de/d' ("de cartons", not "des cartons"). Never restore des under pas. If subject.gender_must_be_visible_in_line1_prompt is true, the cloze MUST mark the rolled gender/number on that pronoun (e.g. "Vous [F/pl] ne ______ pas ______ à l'hôtel.") so a novice does not need Grammar Breakdown to know the participle is feminine plural. Alternatively use a named NP that already encodes that gender/number (Claire et Sophie, Les voyageuses). Never copy [F/pl] into expected_line1_canonical or expected_line2_canonical.
 3. line2_instruction: French only (never mix with English Rewrite / Rewite). Start with Réécrivez. Tell the learner every transformation the canonical Line 2 actually grades: if Line 1 has a named NP subject (Marie, Les voyageuses) and expected_line2_canonical uses the subject pronoun (Elle, Elles), the instruction MUST say to replace the subject with the matching pronoun (le sujet par le pronom correspondant) — do not name elle/il/ils/elles as the answer. Also replace the complement / prepositional phrase; name it (e.g. « de l'escalier », « sa valise ») but NEVER print this drill's target clitic (en, y, le, la, les) as the answer. When determiner_mode is indefinite on a transitive frame, name the complement (e.g. « une clé ») but do NOT print "indefinite un/une → en", "use en", or "not le/la" — that is the solution. Do not call that NP a prepositional object. Apply the rolled clause_form only — do not add negation, interrogation, or imperative unless that is the rolled code.
@@ -475,14 +477,17 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     line2Instruction = "This drill grades conjugation only.";
   }
 
-  return PromptRenderOutputSchema.parse({
-    target_verb_display: targetVerbDisplay,
-    line1_prompt: line1Prompt,
-    line2_instruction: line2Instruction,
-    context_hint: `Auxiliary: ${roll.locked_auxiliary} • Frame: ${roll.syntactic_frame.lemma} • Active mechanics: ${roll.active_mechanics.join(", ") || "core syntax"}`,
-    expected_line1_canonical: canonicalLine1,
-    expected_line2_canonical: canonicalLine2,
-  });
+  return ensureCoordinatedClauses(
+    PromptRenderOutputSchema.parse({
+      target_verb_display: targetVerbDisplay,
+      line1_prompt: line1Prompt,
+      line2_instruction: line2Instruction,
+      context_hint: `Auxiliary: ${roll.locked_auxiliary} • Frame: ${roll.syntactic_frame.lemma} • Active mechanics: ${roll.active_mechanics.join(", ") || "core syntax"}`,
+      expected_line1_canonical: canonicalLine1,
+      expected_line2_canonical: canonicalLine2,
+    }),
+    roll
+  );
 }
 
 export async function renderDrillPrompt(
@@ -509,6 +514,16 @@ export async function renderDrillPrompt(
           : clauseCode === "declarative"
             ? "affirmative_no_ne_pas"
             : clauseCode,
+      coordinated_clause:
+        clauseCode === "coordinated"
+          ? {
+              required: true,
+              conjunctions: ["et", "ou", "mais", "donc", "or", "ni", "car", "puis"],
+              example: "Marie va ouvrir cette cave, et elle part.",
+              forbidden: "Marie va ouvrir cette cave.",
+              note: "Two finite clauses, not two NPs. Keep the rolled blank in the first clause.",
+            }
+          : null,
       tense_mood: { id: roll.tense_mood.node_id, label: roll.tense_mood.lemma, code: roll.tense_mood.metadata.code },
       syntactic_frame: { id: roll.syntactic_frame.node_id, label: roll.syntactic_frame.lemma, code: roll.syntactic_frame.metadata.code },
       verb: { lemma: roll.verb.lemma, metadata: roll.verb.metadata },

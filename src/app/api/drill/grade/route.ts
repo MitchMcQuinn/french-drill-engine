@@ -20,6 +20,7 @@ import {
   viewerDataKey,
 } from "@/lib/api-guard";
 import { roleSkipsPracticeQuota } from "@/lib/access";
+import { promptMatchesRolledClauseForm } from "@/lib/engine/clause-coordination";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { frameRequiresLine2, getFrameCode } from "@/lib/engine/constraints";
 import { analyzeDrillSubmission } from "@/lib/grade-match";
@@ -111,7 +112,7 @@ export async function POST(request: Request) {
       catalog?.conjugationTable ?? (await generateVerbReferenceTable(roll));
     saveSharedDrillConjugationTable(roll, conjugationTable);
 
-    if (grade.is_correct && !catalog?.approved) {
+    if (grade.is_correct && !catalog?.approved && promptMatchesRolledClauseForm(prompt, roll)) {
       try {
         const verdict = await judgeNaturalFrench(prompt, roll);
         if (verdict.decision === "approve") {

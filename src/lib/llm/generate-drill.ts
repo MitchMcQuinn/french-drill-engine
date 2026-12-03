@@ -7,6 +7,11 @@ import {
   getEngineConfig,
   getEngineConfigForViewer,
 } from "@/db/repository";
+import {
+  ensureCoordinatedClauses,
+  judgeCoordinatedClauseShape,
+  promptMatchesRolledClauseForm,
+} from "@/lib/engine/clause-coordination";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { overlayCatalogRoll } from "@/lib/shared-catalog";
@@ -54,11 +59,13 @@ export async function generateOneDrill(
       cached.prompt,
       allNodes
     );
-    return {
-      roll: aligned.roll,
-      prompt: aligned.prompt,
-      llm_provider: "catalog",
-    };
+    if (promptMatchesRolledClauseForm(aligned.prompt, aligned.roll)) {
+      return {
+        roll: aligned.roll,
+        prompt: aligned.prompt,
+        llm_provider: "catalog",
+      };
+    }
   }
   if (
     options?.viewerId &&
@@ -81,17 +88,33 @@ export async function generateOneDrill(
  * Denied payloads never leave this function except after the retry cap.
  * Catalog hits skip Gemini and the quality gate.
  */
+function ensureGeneratedDrillMatchesClauseForm(
+  payload: GeneratedDrillPayload
+): GeneratedDrillPayload {
+  const prompt = ensureCoordinatedClauses(payload.prompt, payload.roll);
+  if (prompt === payload.prompt) return payload;
+  return { ...payload, prompt };
+}
+
 export async function generateApprovedDrill(
   options?: GenerateDrillOptions
 ): Promise<NaturalFrenchGateLoopResult<GeneratedDrillPayload>> {
   const forceDenies = parseForceNaturalGateDenies(options?.forceNaturalGateDenies);
-  return runNaturalFrenchGateLoop({
+  const result = await runNaturalFrenchGateLoop({
     generate: () => generateOneDrill(options),
-    judge: (payload) =>
-      payload.llm_provider === "catalog"
-        ? Promise.resolve({ decision: "approve" as const, reason: "shared_catalog" })
-        : judgeNaturalFrench(payload.prompt, payload.roll),
+    judge: async (payload) => {
+      const structural = judgeCoordinatedClauseShape(payload.prompt, payload.roll);
+      if (structural) return structural;
+      if (payload.llm_provider === "catalog") {
+        return { decision: "approve" as const, reason: "shared_catalog" };
+      }
+      return judgeNaturalFrench(payload.prompt, payload.roll);
+    },
     forceDenies,
     log: logNaturalFrenchGateAttempt,
   });
+  return {
+    ...result,
+    payload: ensureGeneratedDrillMatchesClauseForm(result.payload),
+  };
 }

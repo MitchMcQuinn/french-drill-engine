@@ -2,6 +2,7 @@ import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 import { PromptRenderOutputSchema } from "@/lib/types";
+import { ensureCoordinatedClauses } from "@/lib/engine/clause-coordination";
 import { getFrameCode, getNounMeta, isDirectObjectFrame, isLocativeIntransitiveFrame } from "@/lib/engine/constraints";
 import {
   allowsPartitiveDirectObject,
@@ -83,13 +84,16 @@ export function applyMechanicalNaturalness(
   prompt: PromptRenderOutput,
   roll: RollResult
 ): PromptRenderOutput {
-  return ensureAdverbPositionLocked(
-    ensureImperativePersonVisible(
-      ensureClozeVerbBlanksConsistent(
-        finalizeNaturalPrompt(
-          ensureIndefiniteCodCue(
-            ensureLine2InstructionMatchesGrade(
-              ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+  return ensureCoordinatedClauses(
+    ensureAdverbPositionLocked(
+      ensureImperativePersonVisible(
+        ensureClozeVerbBlanksConsistent(
+          finalizeNaturalPrompt(
+            ensureIndefiniteCodCue(
+              ensureLine2InstructionMatchesGrade(
+                ensureSubjectGenderVisible(ensureRequiredComplementVisible(prompt, roll), roll),
+                roll
+              ),
               roll
             ),
             roll

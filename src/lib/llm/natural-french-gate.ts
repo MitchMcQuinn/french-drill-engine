@@ -56,6 +56,7 @@ APPROVE when:
 DENY when:
 - The French is unidiomatic, calqued, or machine-translated
 - The situation does not make sense (wrong locative, a verb that cannot take that object, Line 1 and Line 2 describe different events)
+- The rolled clause_form is Coordonnée / coordinated and the cloze or canonical Line 1 is a single clause (no et / ou / mais / donc / or / ni / car / puis joining a second finite clause). "Marie va ouvrir cette cave." is DENY. "Marie va ouvrir cette cave, et elle part." is APPROVE. Joining two NPs ("et cette porte") is still DENY.
 
 Keep DENY for real problems, not textbook stiffness. Reason: one short English sentence. Never mention grammar node ids.`;
 
@@ -89,6 +90,7 @@ function gatePrompt(prompt: PromptRenderOutput, roll: RollResult): string {
 
 Verb: ${roll.verb.lemma}
 Frame: ${roll.syntactic_frame.lemma}
+Clause form: ${roll.clause_form.lemma}
 Complement: ${roll.complement_phrase}
 Subject: ${roll.subject.lemma}
 
