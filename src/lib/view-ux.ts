@@ -1,8 +1,11 @@
-/** Fade the leaving view out before the next view starts. */
-export const VIEW_FADE_OUT_MS = 220;
+/** Shared duration for the simultaneous old/new crossfade. */
+export const VIEW_CROSSFADE_MS = 400;
 
-/** Ease the entering view (and revealed content) in. */
-export const VIEW_FADE_IN_MS = 360;
+/** @deprecated Prefer VIEW_CROSSFADE_MS — kept for call sites that still name in/out. */
+export const VIEW_FADE_OUT_MS = VIEW_CROSSFADE_MS;
 
-/** Old view finishes before the new view starts, so the two never overlap. */
-export const VIEW_TRANSITION_MS = VIEW_FADE_OUT_MS + VIEW_FADE_IN_MS;
+/** @deprecated Prefer VIEW_CROSSFADE_MS — kept for call sites that still name in/out. */
+export const VIEW_FADE_IN_MS = VIEW_CROSSFADE_MS;
+
+/** Old and new views animate together for this long. */
+export const VIEW_TRANSITION_MS = VIEW_CROSSFADE_MS;

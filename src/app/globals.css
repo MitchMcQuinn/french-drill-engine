@@ -84,39 +84,38 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
-@keyframes appViewInAfterOut {
-  0%,
-  38% {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  52% {
-    opacity: 0.22;
-  }
-  72% {
-    opacity: 0.7;
-  }
-  100% {
+/*
+ * Simultaneous crossfade (not sequential out-then-in). A held opacity:0 on the
+ * new snapshot lets the live DOM flash through before the enter animation runs.
+ */
+@keyframes appViewCrossfadeOut {
+  from {
     opacity: 1;
-    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes appViewCrossfadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
 .app-view-out {
   animation-name: appViewOut;
-  animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
 }
 
-.app-view-in,
-.app-content-fade {
+.app-view-in {
   animation-name: appViewIn;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-timing-function: ease-in-out;
   animation-fill-mode: both;
-}
-
-.app-content-fade {
-  animation-duration: 360ms;
 }
 
 [data-app-chrome] {
@@ -135,7 +134,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::view-transition-group(encore-view) {
-  animation-duration: 580ms;
+  animation-duration: 400ms;
 }
 
 ::view-transition-image-pair(encore-view) {
@@ -143,14 +142,15 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::view-transition-old(encore-view) {
-  animation: appViewOut 220ms cubic-bezier(0.4, 0, 1, 1) both;
-  mix-blend-mode: normal;
+  animation: appViewCrossfadeOut 400ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
   z-index: 1;
 }
 
 ::view-transition-new(encore-view) {
-  animation: appViewInAfterOut 580ms linear both;
-  mix-blend-mode: normal;
+  animation: appViewCrossfadeIn 400ms ease-in-out both;
+  mix-blend-mode: plus-lighter;
+  z-index: 2;
 }
 
 @keyframes encoreSpin {
@@ -182,7 +182,6 @@ input[type="range"]::-moz-range-thumb {
   .app-view-transition,
   .app-view-in,
   .app-view-out,
-  .app-content-fade,
   ::view-transition-old(encore-view),
   ::view-transition-new(encore-view),
   ::view-transition-group(encore-view) {

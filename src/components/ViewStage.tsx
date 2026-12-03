@@ -12,24 +12,24 @@ function sameAppPath(url: URL, pathname: string): boolean {
 }
 
 /**
- * Snapshot the current view, then ease it out while the next view eases in.
- * Next.js layout `children` is a live slot, so we cannot keep the previous
- * page by holding that element in state — the View Transition API paints it.
+ * Snapshot the current view, then crossfade to the next via the View
+ * Transition API. Next.js layout `children` is a live slot, so we cannot keep
+ * the previous page by holding that element in state — VT paints it.
+ *
+ * Resolve the update callback in useLayoutEffect (DOM already committed) so
+ * the "new" snapshot is the navigated tree, not a half-painted intermediate.
  */
 export function useViewTransitionClicks() {
   const router = useRouter();
   const pathname = usePathname();
   const pendingRef = useRef<{ path: string; resolve: () => void } | null>(null);
+  const activeVtRef = useRef(false);
 
   useLayoutEffect(() => {
     const pending = pendingRef.current;
     if (!pending || pending.path !== pathname) return;
-    const frame = window.requestAnimationFrame(() => {
-      if (pendingRef.current !== pending) return;
-      pendingRef.current = null;
-      pending.resolve();
-    });
-    return () => window.cancelAnimationFrame(frame);
+    pendingRef.current = null;
+    pending.resolve();
   }, [pathname]);
 
   useEffect(() => {
@@ -38,6 +38,11 @@ export function useViewTransitionClicks() {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (prefersReducedMotion()) return;
       if (typeof document.startViewTransition !== "function") return;
+      // One transition at a time — overlapping VT + React remounts flash.
+      if (activeVtRef.current) {
+        event.preventDefault();
+        return;
+      }
 
       const link = (event.target as Element | null)?.closest?.("a");
       if (!link || link.hasAttribute("download") || link.getAttribute("target") === "_blank") {
@@ -58,7 +63,8 @@ export function useViewTransitionClicks() {
 
       event.preventDefault();
       const href = `${url.pathname}${url.search}${url.hash}`;
-      document.startViewTransition(async () => {
+      activeVtRef.current = true;
+      const transition = document.startViewTransition(async () => {
         await new Promise<void>((resolve) => {
           const finish = () => {
             window.clearTimeout(safety);
@@ -68,6 +74,9 @@ export function useViewTransitionClicks() {
           pendingRef.current = { path: url.pathname, resolve: finish };
           router.push(href);
         });
+      });
+      void transition.finished.finally(() => {
+        activeVtRef.current = false;
       });
     };
 

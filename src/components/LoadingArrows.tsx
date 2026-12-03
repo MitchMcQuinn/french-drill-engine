@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { LOADING_FADE_MS, LOADING_REVEAL_DELAY_MS } from "@/lib/loading-ux";
-import { VIEW_FADE_IN_MS } from "@/lib/view-ux";
 
 function useDelayedSpinner(loading: boolean): { mounted: boolean; visible: boolean } {
   const [mounted, setMounted] = useState(false);
@@ -92,6 +91,12 @@ export function PageLoading({
 
   return (
     <div className="relative" aria-busy={loading || undefined}>
+      {/*
+        Route crossfades are owned by the View Transition API on [data-app-view].
+        Do not remount children with a second opacity animation — that causes the
+        fade-out → flash → fade-in Mitch reported. Reveal content at full opacity;
+        only the delayed spinner fades.
+      */}
       {loading ? (
         <div
           className={className}
@@ -99,13 +104,7 @@ export function PageLoading({
           data-app-loading-wait={mounted ? undefined : "true"}
         />
       ) : (
-        <div
-          className="app-content-fade"
-          data-app-content-fade
-          style={{ animationDuration: `${VIEW_FADE_IN_MS}ms` }}
-        >
-          {children}
-        </div>
+        <div data-app-content>{children}</div>
       )}
       {mounted ? (
         <div
