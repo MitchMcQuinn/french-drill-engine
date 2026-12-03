@@ -435,7 +435,6 @@ export function stripAppMechanicsFromFeedback(summary: string): string {
     .replace(/([.!?])\s*,\s*/g, "$1 ")
     .replace(/^(?:and|et)\s+/i, "")
     .replace(/([.!?]\s+)(?:and|et)\s+/gi, "$1")
-    .replace(/,\s*(?:and|et)\s+/gi, ", ")
     .replace(/,\s*,+/g, ",")
     .replace(/\s+and\s+and\s+/gi, " and ");
   out = recapitalizeFeedbackSentences(tidyFeedback(out));

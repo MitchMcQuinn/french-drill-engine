@@ -626,6 +626,15 @@ const SCREENSHOT_APP_MECHANICS_NOTE =
   "Good job! For the conjugated answer, omitting the subject when filling in a blank is completely fine, and the transformation correctly replaces both the noun subject and the prepositional phrase with the appropriate pronouns.";
 
 describe("Learner-facing feedback stays on French grammar", () => {
+  it("does not eat grammar 'and' in a clean pass note", () => {
+    const kept = stripAppMechanicsFromFeedback(
+      "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target."
+    );
+    expect(kept).toBe(
+      "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target."
+    );
+  });
+
   it("strips the blank-fill UI rule from the Correct Execution note", () => {
     const shown = stripAppMechanicsFromFeedback(SCREENSHOT_APP_MECHANICS_NOTE);
     expect(shown.toLowerCase()).not.toMatch(/omitting the subject/);
