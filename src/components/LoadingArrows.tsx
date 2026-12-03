@@ -93,8 +93,8 @@ export function PageLoading({
     <div className="relative" aria-busy={loading || undefined}>
       {/*
         Route transitions are owned by the View Transition API on [data-app-view]
-        (sequential out → empty hold → in). Do not remount children with a second
-        opacity animation during/after the hold — that reintroduces the flash.
+        (A fully out, then B in — no overlap). Do not remount children with a
+        second opacity animation mid-swap — that reintroduces the flash.
         Reveal content at full opacity; only the delayed spinner fades.
       */}
       {loading ? (
