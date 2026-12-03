@@ -92,10 +92,10 @@ export function PageLoading({
   return (
     <div className="relative" aria-busy={loading || undefined}>
       {/*
-        Route crossfades are owned by the View Transition API on [data-app-view].
-        Do not remount children with a second opacity animation — that causes the
-        fade-out → flash → fade-in Mitch reported. Reveal content at full opacity;
-        only the delayed spinner fades.
+        Route transitions are owned by the View Transition API on [data-app-view]
+        (sequential out → empty hold → in). Do not remount children with a second
+        opacity animation during/after the hold — that reintroduces the flash.
+        Reveal content at full opacity; only the delayed spinner fades.
       */}
       {loading ? (
         <div

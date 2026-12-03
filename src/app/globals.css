@@ -85,23 +85,28 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /*
- * Simultaneous crossfade (not sequential out-then-in). A held opacity:0 on the
- * new snapshot lets the live DOM flash through before the enter animation runs.
+ * Sequential: A out → empty hold → B in. No overlapping content.
+ * Keyframe % of 700ms total (280 out + 100 hold + 320 in):
+ *   out ends ~40%, hold ends ~54%, then B fades in.
+ * Opaque black on the group so opacity:0 does not reveal the live DOM
+ * (that flash was the earlier double-fade bug).
  */
-@keyframes appViewCrossfadeOut {
-  from {
+@keyframes appViewSequentialOut {
+  0% {
     opacity: 1;
   }
-  to {
+  40%,
+  100% {
     opacity: 0;
   }
 }
 
-@keyframes appViewCrossfadeIn {
-  from {
+@keyframes appViewSequentialIn {
+  0%,
+  54% {
     opacity: 0;
   }
-  to {
+  100% {
     opacity: 1;
   }
 }
@@ -134,7 +139,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::view-transition-group(encore-view) {
-  animation-duration: 400ms;
+  animation-duration: 700ms;
+  background-color: #000000;
 }
 
 ::view-transition-image-pair(encore-view) {
@@ -142,15 +148,15 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::view-transition-old(encore-view) {
-  animation: appViewCrossfadeOut 400ms ease-in-out both;
-  mix-blend-mode: plus-lighter;
-  z-index: 1;
+  animation: appViewSequentialOut 700ms ease-in-out both;
+  mix-blend-mode: normal;
+  z-index: 2;
 }
 
 ::view-transition-new(encore-view) {
-  animation: appViewCrossfadeIn 400ms ease-in-out both;
-  mix-blend-mode: plus-lighter;
-  z-index: 2;
+  animation: appViewSequentialIn 700ms ease-in-out both;
+  mix-blend-mode: normal;
+  z-index: 1;
 }
 
 @keyframes encoreSpin {

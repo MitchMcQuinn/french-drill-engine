@@ -3,9 +3,9 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { LOADING_FADE_MS, LOADING_REVEAL_DELAY_MS } from "../src/lib/loading-ux";
 import {
-  VIEW_CROSSFADE_MS,
   VIEW_FADE_IN_MS,
   VIEW_FADE_OUT_MS,
+  VIEW_HOLD_MS,
   VIEW_TRANSITION_MS,
 } from "../src/lib/view-ux";
 
@@ -45,11 +45,11 @@ describe("view transitions and loading arrows", () => {
     expect(css).toContain("ease-in-out");
   });
 
-  it("crossfades views simultaneously and does not double-fade content", () => {
-    expect(VIEW_CROSSFADE_MS).toBe(400);
-    expect(VIEW_FADE_OUT_MS).toBe(400);
-    expect(VIEW_FADE_IN_MS).toBe(400);
-    expect(VIEW_TRANSITION_MS).toBe(400);
+  it("fades A out, holds empty, then fades B in — without a second content fade", () => {
+    expect(VIEW_FADE_OUT_MS).toBe(280);
+    expect(VIEW_HOLD_MS).toBe(100);
+    expect(VIEW_FADE_IN_MS).toBe(320);
+    expect(VIEW_TRANSITION_MS).toBe(700);
     const nav = fs.readFileSync(NAV, "utf8");
     const stage = fs.readFileSync(STAGE, "utf8");
     const css = fs.readFileSync(GLOBALS, "utf8");
@@ -67,16 +67,19 @@ describe("view transitions and loading arrows", () => {
     expect(arrows).not.toContain("app-content-fade");
     expect(arrows).toContain("data-app-content");
     expect(css).not.toContain("app-content-fade");
-    expect(css).not.toContain("appViewInAfterOut");
-    expect(css).toContain("@keyframes appViewCrossfadeOut");
-    expect(css).toContain("@keyframes appViewCrossfadeIn");
+    expect(css).not.toContain("appViewCrossfadeOut");
+    expect(css).not.toContain("appViewCrossfadeIn");
+    expect(css).not.toContain("plus-lighter");
+    expect(css).toContain("@keyframes appViewSequentialOut");
+    expect(css).toContain("@keyframes appViewSequentialIn");
     expect(css).toContain("::view-transition-old(encore-view)");
     expect(css).toContain("::view-transition-new(encore-view)");
     expect(css).toContain("::view-transition-group(encore-view)");
-    expect(css).toContain("appViewCrossfadeOut 400ms ease-in-out both");
-    expect(css).toContain("appViewCrossfadeIn 400ms ease-in-out both");
-    expect(css).toContain("animation-duration: 400ms");
-    expect(css).toContain("mix-blend-mode: plus-lighter");
+    expect(css).toContain("appViewSequentialOut 700ms ease-in-out both");
+    expect(css).toContain("appViewSequentialIn 700ms ease-in-out both");
+    expect(css).toContain("animation-duration: 700ms");
+    expect(css).toContain("background-color: #000000");
+    expect(css).toContain("mix-blend-mode: normal");
     expect(css).toContain("@keyframes encoreSpin");
     expect(css).toContain(".encore-loading-arrows");
     expect(css).toContain("prefers-reduced-motion");
