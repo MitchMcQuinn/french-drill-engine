@@ -19,6 +19,7 @@ import { diffFrenchWords } from "@/lib/diff";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { VerbLemmaChip } from "@/components/VerbLemmaChip";
 import { PageLoading } from "@/components/LoadingArrows";
 import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
@@ -67,7 +68,7 @@ import {
   PRACTICE_NEW_EXERCISE_ICON_CLASS,
   PRACTICE_STREAK_COUNT_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
-  PRACTICE_VERB_LEMMA_CHIP_CLASS,
+  practiceVerbGloss,
   practiceAttemptCountsForStreak,
   practiceStreakAfterAttempt,
   practiceSubmitEnabled,
@@ -534,9 +535,10 @@ export function DrillWorkspace() {
                             )}
                           </button>
                         )}
-                        <span className={PRACTICE_VERB_LEMMA_CHIP_CLASS}>
-                          {drill.roll.verb.lemma}
-                        </span>
+                        <VerbLemmaChip
+                          lemma={drill.roll.verb.lemma}
+                          gloss={practiceVerbGloss(drill.roll.verb)}
+                        />
                       </span>
                     </div>
                   </div>

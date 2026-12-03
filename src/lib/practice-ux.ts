@@ -393,6 +393,16 @@ export const PRACTICE_STREAK_COUNT_CLASS = "text-yellow-400 font-semibold" as co
 export const PRACTICE_VERB_LEMMA_CHIP_CLASS =
   "text-xs font-mono text-yellow-400 border border-yellow-400/40 bg-zinc-900 px-2 py-0.5 rounded" as const;
 
+/** English gloss from verb/lexicon metadata — no translation pipeline. */
+export function practiceVerbGloss(
+  verb: { metadata?: Record<string, unknown> | null } | null | undefined
+): string | null {
+  const raw = verb?.metadata?.gloss;
+  if (typeof raw !== "string") return null;
+  const gloss = raw.trim();
+  return gloss.length > 0 ? gloss : null;
+}
+
 /** Admin skip-without-grading control: icon only, sits left of the infinitive chip. */
 export const PRACTICE_NEW_EXERCISE_ICON_CLASS =
   "inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer" as const;
