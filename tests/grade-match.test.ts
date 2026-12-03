@@ -8,6 +8,7 @@ import {
   formatGradeFeedback,
   isAuxiliaryToken,
   rewriteLineNumberLabels,
+  stripAppMechanicsFromFeedback,
   subjectAliasFromLemma,
 } from "@/lib/grade-match";
 import { gradeDrillResponse } from "@/lib/llm/grader";
@@ -618,6 +619,76 @@ describe("Line 1 conjugated blank fills", () => {
     expect(guarded.is_correct).toBe(true);
     expect(guarded.feedback_summary).not.toMatch(/missing the subject|full subject/i);
     expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+});
+
+const SCREENSHOT_APP_MECHANICS_NOTE =
+  "Good job! For the conjugated answer, omitting the subject when filling in a blank is completely fine, and the transformation correctly replaces both the noun subject and the prepositional phrase with the appropriate pronouns.";
+
+describe("Learner-facing feedback stays on French grammar", () => {
+  it("strips the blank-fill UI rule from the Correct Execution note", () => {
+    const shown = stripAppMechanicsFromFeedback(SCREENSHOT_APP_MECHANICS_NOTE);
+    expect(shown.toLowerCase()).not.toMatch(/omitting the subject/);
+    expect(shown.toLowerCase()).not.toMatch(/filling in a blank/);
+    expect(shown.toLowerCase()).not.toMatch(/\bblank\b/);
+    expect(shown.toLowerCase()).toMatch(/pronoun/);
+    expect(shown.toLowerCase()).toMatch(/prepositional phrase|transformation/);
+  });
+
+  it("formatGradeFeedback drops app mechanics even when Line 1 labels are still present", () => {
+    const shown = formatGradeFeedback(
+      "Good job! For Line 1, omitting the subject when filling in a blank is completely fine, and Line 2 correctly replaces both the noun subject and the prepositional phrase with the appropriate pronouns."
+    );
+    expect(shown.toLowerCase()).not.toMatch(/omitting the subject|filling in a blank|\bblank\b/);
+    expect(shown).not.toMatch(/\bLine 1\b/i);
+    expect(shown).not.toMatch(/\bLine 2\b/i);
+    expect(shown.toLowerCase()).toMatch(/pronoun/);
+  });
+
+  it("applyMechanicalGuards keeps a nothing-red PASS but does not narrate the blank-fill rule", () => {
+    const roll = screenshotRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: SCREENSHOT.canonicalLine1,
+      canonicalLine2: SCREENSHOT.canonicalLine2,
+      userLine1: SCREENSHOT.canonicalLine1,
+      userLine2: SCREENSHOT.canonicalLine2,
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line2Correct).toBe(true);
+
+    const geminiPass: GradeOutput = {
+      is_correct: true,
+      line1_correct: true,
+      line2_correct: true,
+      canonical_correction: `${SCREENSHOT.canonicalLine1}  →  ${SCREENSHOT.canonicalLine2}`,
+      canonical_line1: SCREENSHOT.canonicalLine1,
+      canonical_line2: SCREENSHOT.canonicalLine2,
+      feedback_summary: SCREENSHOT_APP_MECHANICS_NOTE,
+      error_nodes: [],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiPass,
+      analysis,
+      geminiPass.mastered_nodes,
+      roll
+    );
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.line2_correct).toBe(true);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /omitting the subject|filling in a blank|\bblank\b/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(
+      /pronoun|clitic|agreement|auxiliary|transformation/
+    );
   });
 });
 

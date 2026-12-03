@@ -400,6 +400,49 @@ function tidyFeedback(text: string): string {
 }
 
 /**
+ * Gemini sometimes narrates internal blank-fill policy in the learner-facing
+ * note. Keep the grammar clauses; drop app/UI mechanics.
+ */
+const APP_MECHANICS_CLAUSE =
+  /omitting the subject(?: pronoun)?(?: when filling in (?:a|the) blank)? is (?:completely )?(?:fine|allowed|ok|okay|acceptable)|(?:when |by )?filling in (?:a|the) blanks?|you (?:may|can|are allowed to) (?:omit|leave out) the subject(?: pronoun)?|(?:a |the )?(?:partial|blank)(?:[- ]fill)?(?: answer)? is (?:completely )?(?:fine|allowed|ok|okay|acceptable)|nothing (?:is )?(?:marked )?red|(?:the |this )?(?:app|UI|interface) (?:allows|lets you|accepts)|\bcloze\b|(?:do not|don't) need (?:to )?(?:write|include) (?:the )?(?:full )?sentence|(?:writing|providing|entering) only (?:the )?(?:conjugated )?(?:verb|blank|form)(?: phrase)? is (?:completely )?(?:fine|enough|allowed|acceptable)|(?:it is|it's) (?:completely )?(?:fine|ok|okay|allowed) to omit the subject/gi;
+
+function recapitalizeFeedbackSentences(text: string): string {
+  return text.replace(/(^|[.!?]\s+)([a-zàâäéèêëïîôùûüç])/g, (_m, lead: string, ch: string) => {
+    return `${lead}${ch.toUpperCase()}`;
+  });
+}
+
+function isPraiseOnlyFeedback(text: string): boolean {
+  return /^(?:good job|great job|well done|exact match|parfait|bravo|nice work)[!.,\s]*$/i.test(
+    text.trim()
+  );
+}
+
+export function feedbackMentionsAppMechanics(summary: string): boolean {
+  APP_MECHANICS_CLAUSE.lastIndex = 0;
+  return APP_MECHANICS_CLAUSE.test(summary);
+}
+
+export function stripAppMechanicsFromFeedback(summary: string): string {
+  let out = summary.replace(APP_MECHANICS_CLAUSE, "");
+  out = tidyFeedback(out);
+  out = out
+    .replace(/\bfor (?:the conjugated answer|line 1)\s*,\s*(?:and\s+)?/gi, "")
+    .replace(/\bfor (?:the transformation|line 2)\s*,\s*(?:and\s+)?/gi, "")
+    .replace(/\bfor (?:the conjugated answer|line 1)\s*[.,]?\s*$/gi, "")
+    .replace(/\bfor (?:the transformation|line 2)\s*[.,]?\s*$/gi, "")
+    .replace(/([.!?])\s*,\s*(?:and|et)\s+/gi, "$1 ")
+    .replace(/([.!?])\s*,\s*/g, "$1 ")
+    .replace(/^(?:and|et)\s+/i, "")
+    .replace(/([.!?]\s+)(?:and|et)\s+/gi, "$1")
+    .replace(/,\s*(?:and|et)\s+/gi, ", ")
+    .replace(/,\s*,+/g, ",")
+    .replace(/\s+and\s+and\s+/gi, " and ");
+  out = recapitalizeFeedbackSentences(tidyFeedback(out));
+  return tidyFeedback(out);
+}
+
+/**
  * Drop n'ont / ne ont (etc.) when the required auxiliary is the other family.
  * Canonical être (ne sont) must not tell the learner to write n'ont.
  */
@@ -500,7 +543,7 @@ export function formatGradeFeedback(
   const labeled = roll
     ? rewriteLine1OnlyFeedback(rewriteIndefiniteCodFeedback(afterElision, roll), roll)
     : afterElision;
-  return rewriteLineNumberLabels(labeled);
+  return stripAppMechanicsFromFeedback(rewriteLineNumberLabels(labeled));
 }
 
 export function subjectAliasFromRoll(roll: RollResult): SubjectAlias {
@@ -1232,6 +1275,17 @@ export function applyMechanicalGuards(
   }
 
   feedback = rewriteLine1OnlyFeedback(feedback, roll);
+  feedback = stripAppMechanicsFromFeedback(feedback);
+  if (!feedback.trim() || isPraiseOnlyFeedback(feedback)) {
+    feedback = buildMechanicalFeedback(
+      {
+        ...analysis,
+        line1Correct,
+        line2Correct,
+      },
+      roll
+    );
+  }
 
   return {
     ...grade,

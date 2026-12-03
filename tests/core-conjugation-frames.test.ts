@@ -364,4 +364,11 @@ describe("Line-1-only grade copy", () => {
     expect(src).toMatch(/this drill has only Line 1/);
     expect(src).toMatch(/conjugated fill is a complete Line 1/);
   });
+
+  it("tells Gemini that learner-facing notes must not narrate blank-fill UI rules", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "src/lib/llm/grader.ts"), "utf8");
+    expect(src).toMatch(/feedback_summary must discuss only French grammar/);
+    expect(src).toMatch(/Never mention fill-in-the-blank, omitting the subject/);
+    expect(src).toMatch(/internal grading rules, not tutor copy/);
+  });
 });
