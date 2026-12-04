@@ -182,6 +182,56 @@ input[type="range"]::-moz-range-thumb {
   opacity: 1;
 }
 
+/* Practice generate wait: dependency-tree walkthrough */
+@keyframes rollTreeCopyIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rollTreeBar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes rollTreePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.roll-tree-wait-copy {
+  animation: rollTreeCopyIn 280ms ease-out both;
+}
+
+.roll-tree-wait-bar {
+  transform-origin: left center;
+  animation: rollTreeBar linear both;
+}
+
+.roll-tree-chip-active,
+.roll-tree-node-active {
+  animation: rollTreePulse 1.1s ease-in-out infinite;
+}
+
+.roll-tree-edge-lit {
+  stroke-dasharray: 4 3;
+  animation: rollTreePulse 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .practice-exercise-fade,
   .app-view-transition,
@@ -199,5 +249,13 @@ input[type="range"]::-moz-range-thumb {
 
   .encore-loading-fade {
     transition: none;
+  }
+
+  .roll-tree-wait-copy,
+  .roll-tree-wait-bar,
+  .roll-tree-chip-active,
+  .roll-tree-node-active,
+  .roll-tree-edge-lit {
+    animation: none;
   }
 }

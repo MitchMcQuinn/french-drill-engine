@@ -624,14 +624,15 @@ describe("Next Exercise transition", () => {
     expect(src).toContain('data-practice-exercise-surface="skeleton"');
     expect(src).toContain('data-practice-exercise-surface="drill"');
     expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");
-    expect(src).toContain("PageLoading");
+    expect(src).toContain("RollTreeWaitAnimation");
     expect(src).not.toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
-    expect(src).toContain('loading={exerciseSurface === "skeleton"}');
+    expect(src).toContain('data-practice-exercise-surface="skeleton"');
     const skeletonBlock = src.slice(
       src.indexOf('data-practice-exercise-surface="skeleton"'),
       src.indexOf('data-practice-exercise-surface="drill"')
     );
     expect(skeletonBlock).toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(skeletonBlock).toContain("RollTreeWaitAnimation");
     expect(skeletonBlock).not.toContain("animate-pulse");
     expect(src).toContain("setFocusedField(null)");
     expect(src).not.toContain("loadingExercise && !drill");

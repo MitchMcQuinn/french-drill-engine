@@ -94,8 +94,9 @@ describe("view transitions and loading arrows", () => {
     expect(dash).not.toContain("Loading analytics...");
     expect(grammar).toContain("PageLoading");
     expect(grammar).not.toContain("Loading grammar...");
-    expect(workspace).toContain("PageLoading");
-    expect(workspace).toContain('loading={exerciseSurface === "skeleton"}');
+    expect(workspace).toContain("RollTreeWaitAnimation");
+    expect(workspace).toContain('data-practice-exercise-surface="skeleton"');
+    expect(workspace).toContain("Generating your next exercise");
     expect(workspace).not.toContain("Generating your next exercise...");
     expect(workspace).not.toContain("animate-pulse");
   });

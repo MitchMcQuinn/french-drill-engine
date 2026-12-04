@@ -20,8 +20,8 @@ import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/e
 import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { VerbLemmaChip } from "@/components/VerbLemmaChip";
-import { PageLoading } from "@/components/LoadingArrows";
 import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
+import { RollTreeWaitAnimation } from "@/components/RollTreeWaitAnimation";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
@@ -131,6 +131,7 @@ export function DrillWorkspace() {
   const [viewerRole, setViewerRole] = useState<AppRole | null>(null);
   const [headerSlot, setHeaderSlot] = useState<Element | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [forceWaitAnim, setForceWaitAnim] = useState(false);
   const skipRestoredGradeScrollRef = useRef(false);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
     null
@@ -139,6 +140,9 @@ export function DrillWorkspace() {
   useEffect(() => {
     setMounted(true);
     setHeaderSlot(document.querySelector("[data-app-header-end]"));
+    setForceWaitAnim(
+      new URLSearchParams(window.location.search).get("forceWaitAnim") === "1"
+    );
     return () => {
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
     };
@@ -437,8 +441,8 @@ export function DrillWorkspace() {
   const line2Placeholder = practiceLine2Placeholder();
   const line1TenseCode = drill ? getTenseCode(drill.roll.tense_mood) : "";
   const exerciseSurface = practiceExerciseSurface(
-    loadingExercise || !sessionReady,
-    Boolean(drill)
+    loadingExercise || !sessionReady || forceWaitAnim,
+    forceWaitAnim ? false : Boolean(drill)
   );
   const showExerciseChrome = shouldShowPracticeExerciseChrome(Boolean(result));
   const showNewExercise = shouldShowPracticeNewExercise(viewerRole);
@@ -474,18 +478,18 @@ export function DrillWorkspace() {
 
       {/* Main Exercise Card */}
       {showExerciseChrome && (
-        <PageLoading
-          loading={exerciseSurface === "skeleton"}
-          label="Generating your next exercise"
-          className={`${PRACTICE_EXERCISE_CARD_CLASS} min-h-[40vh]`}
-        >
+        <>
       {exerciseSurface === "skeleton" ? (
         <div
           key="practice-skeleton"
           data-practice-generating
           data-practice-exercise-surface="skeleton"
           className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
-        />
+          role="status"
+          aria-label="Generating your next exercise"
+        >
+          <RollTreeWaitAnimation active />
+        </div>
       ) : drill ? (
         <div
           key={drill.roll.roll_id}
@@ -745,7 +749,7 @@ export function DrillWorkspace() {
             </form>
         </div>
       ) : null}
-        </PageLoading>
+        </>
       )}
 
       {/* Instant Breakdown & Diff Panel */}
