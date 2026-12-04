@@ -1,9 +1,10 @@
 import type { DrillAttemptReportRecord } from "@/db/repository";
 import { getNodeById } from "@/db/repository";
+import { renderBottleneckOverview } from "@/lib/bottleneck-overview";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { practiceErrorLabel } from "@/lib/error-labels";
-import { analyzeDrillSubmission, formatGradeFeedback } from "@/lib/grade-match";
+import { analyzeDrillSubmission } from "@/lib/grade-match";
 import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import {
   pinLocalFacts,
@@ -83,7 +84,12 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
     canonical_line2: expected.line2,
     line1_correct,
     line2_correct,
-    feedback_summary: formatGradeFeedback(report.feedbackSummary, roll.locked_auxiliary, roll),
+    feedback_summary: renderBottleneckOverview({
+      analysis,
+      roll,
+      line1Correct: line1_correct,
+      line2Correct: line2_correct,
+    }),
     error_tags: report.errorNodes.map((id) => ({
       id,
       label: practiceErrorLabel(id, getNodeById(id) ?? undefined),

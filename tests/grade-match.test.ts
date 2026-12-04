@@ -935,3 +935,171 @@ describe("Learner-facing copy drops Line 1 / Line 2", () => {
     expect(shown).not.toMatch(/\bLine 2\b/i);
   });
 });
+
+function seServirFuturProcheRoll(): RollResult {
+  return {
+    roll_id: "test-se-servir-futur-proche",
+    mode_used: "static",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_futur_proche"),
+    syntactic_frame: node("frame_reflexive_preposition"),
+    verb: node("verb_se_servir"),
+    locked_auxiliary: "être",
+    locked_preposition: "de",
+    complement_noun: node("noun_dictionnaire"),
+    determiner_mode: "definite",
+    determiner_surface: "du",
+    complement_phrase: "du dictionnaire",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["en", "te"],
+    subject: node("subj_tu"),
+    active_mechanics: ["reflexive_clustering", "en_replacement"],
+    stage_audits: [],
+  };
+}
+
+describe("Deterministic Grammar Bottleneck overview", () => {
+  it("keeps compound-tense adverb advice only for aux+pp adverb mismatches", () => {
+    const roll = screenshotRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: SCREENSHOT.canonicalLine1,
+      canonicalLine2: SCREENSHOT.canonicalLine2,
+      userLine1: SCREENSHOT.userLine1,
+      userLine2: SCREENSHOT.userLine2,
+    });
+    expect(analysis.line1.adverbParticipleOrderMismatch).toBe(true);
+
+    const guarded = applyMechanicalGuards(
+      {
+        is_correct: true,
+        line1_correct: true,
+        line2_correct: true,
+        canonical_correction: `${SCREENSHOT.canonicalLine1}  →  ${SCREENSHOT.canonicalLine2}`,
+        canonical_line1: SCREENSHOT.canonicalLine1,
+        canonical_line2: SCREENSHOT.canonicalLine2,
+        feedback_summary: "Looks great overall!",
+        error_nodes: [],
+        mastered_nodes: [
+          roll.clause_form.node_id,
+          roll.tense_mood.node_id,
+          roll.syntactic_frame.node_id,
+          roll.verb.node_id,
+          roll.modifier_adverb!.node_id,
+        ],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+        roll.modifier_adverb!.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.is_correct).toBe(false);
+    expect(guarded.feedback_summary).toMatch(/immédiatement/i);
+    expect(guarded.feedback_summary).toMatch(/between the auxiliary and the past participle/i);
+  });
+
+  it("never mentions compound-tense adverb advice on futur proche se servir word-order misses", () => {
+    const roll = seServirFuturProcheRoll();
+    const canonicalLine1 = "Tu vas te servir du dictionnaire.";
+    const canonicalLine2 = "Tu vas t'en servir.";
+    const userLine1 = "Tu te vas servir du dictionnaire.";
+    const userLine2 = "Tu t'en vas servir.";
+
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1,
+      userLine2,
+    });
+    expect(analysis.line1Correct).toBe(false);
+    expect(analysis.line1.orderMismatch || analysis.line2.orderMismatch).toBe(true);
+    // Raw adverb/pp detection may fire on aller forms; compound+adverb gating
+    // in the overview renderer is what keeps advice accurate.
+
+    const gemini: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: false,
+      canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+      canonical_line1: canonicalLine1,
+      canonical_line2: canonicalLine2,
+      feedback_summary:
+        "Word order is not quite right. In compound tenses, a short adverb such as « immédiatement » belongs between the auxiliary and the past participle (ont immédiatement monté), not after the participle.",
+      error_nodes: [roll.verb.node_id, roll.tense_mood.node_id],
+      mastered_nodes: [roll.clause_form.node_id, roll.syntactic_frame.node_id],
+    };
+
+    const guarded = applyMechanicalGuards(
+      gemini,
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/immédiatement/);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /between the auxiliary and the past participle/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/compound tenses/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/word order|clitic|transformation/);
+  });
+
+  it("always overwrites free-form Gemini prose with the structured overview", () => {
+    const roll = seServirFuturProcheRoll();
+    const canonicalLine1 = "Tu vas te servir du dictionnaire.";
+    const canonicalLine2 = "Tu vas t'en servir.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1: "Tu vas te servir du dictionnaire.",
+      userLine2: "Tu vas le servir.",
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line2Correct).toBe(false);
+
+    const guarded = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary:
+          "Nice try, but remember that in compound tenses adverbs like immédiatement sit between auxiliary and past participle.",
+        error_nodes: [roll.verb.node_id],
+        mastered_nodes: [
+          roll.clause_form.node_id,
+          roll.tense_mood.node_id,
+          roll.syntactic_frame.node_id,
+        ],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/immédiatement|compound tenses/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/transformation|clitic/);
+  });
+});

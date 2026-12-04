@@ -1,3 +1,4 @@
+import { renderBottleneckOverview } from "@/lib/bottleneck-overview";
 import {
   frameRequiresLine2,
   getFrameCode,
@@ -419,12 +420,6 @@ function recapitalizeFeedbackSentences(text: string): string {
   return text.replace(/(^|[.!?]\s+)([a-zàâäéèêëïîôùûüç])/g, (_m, lead: string, ch: string) => {
     return `${lead}${ch.toUpperCase()}`;
   });
-}
-
-function isPraiseOnlyFeedback(text: string): boolean {
-  return /^(?:good job|great job|well done|exact match|parfait|bravo|nice work)[!.,\s]*$/i.test(
-    text.trim()
-  );
 }
 
 export function feedbackMentionsAppMechanics(summary: string): boolean {
@@ -1188,94 +1183,19 @@ export function buildMechanicalFeedback(
   analysis: MechanicalAnalysis,
   roll?: RollResult
 ): string {
-  const { alias, line1, line2, line1Correct, line2Correct, elision } = analysis;
-  const line1Only = roll ? !frameRequiresLine2(getFrameCode(roll.syntactic_frame)) : false;
-  const pronounNote = line1.subjectPronounAccepted || line2.subjectPronounAccepted
-    ? `« ${capitalize(alias.pronoun)} » is a valid subject pronoun for « ${alias.namedSurface} ».`
-    : null;
-  const orderNote =
-    "In compound tenses, a short adverb such as « immédiatement » belongs between the auxiliary and the past participle (ont immédiatement monté), not after the participle.";
-  const accentNote = formatMissingAccentNote(allMissingAccents(analysis));
-
-  if (line1Correct && line2Correct) {
-    if (line1Only) {
-      const bits = [
-        "Exact match! The conjugated form matches the subject and tense.",
-        accentNote,
-      ].filter(Boolean);
-      return bits.join(" ");
+  if (!roll) {
+    // Analyzer-only callers without a roll keep a minimal fallback.
+    if (analysis.line1Correct && analysis.line2Correct) {
+      return "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target.";
     }
-    if (accentNote) {
-      const bits = [pronounNote, "Auxiliary choice, clitic ordering, and agreement are all on target.", accentNote]
-        .filter(Boolean);
-      return bits.join(" ");
-    }
-    return pronounNote
-      ? `Exact match. ${pronounNote} Auxiliary choice, clitic ordering, and agreement are all on target.`
-      : "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target.";
+    return "There's still a grammar issue. Check the highlighted differences below.";
   }
-
-  const parts: string[] = [];
-  if (pronounNote) parts.push(pronounNote);
-
-  const orderLines: string[] = [];
-  const line1OnlyElision =
-    !line1Correct &&
-    elision.missingRequiredElision &&
-    !elision.usedWrongAuxiliaryFamily &&
-    line1.equivalent &&
-    !line1.orderMismatch &&
-    !line1.participleAccentMismatch;
-  if (!line1Correct && (line1.orderMismatch || line1.adverbParticipleOrderMismatch)) {
-    orderLines.push("Conjugation");
-  } else if (!line1Correct && line1.participleAccentMismatch) {
-    parts.push(
-      "The conjugated answer still needs the expected past participle (é vs e changes the conjugation)."
-    );
-  } else if (!line1Correct && !line1OnlyElision) {
-    parts.push(
-      "The conjugated answer still needs the expected conjugation, auxiliary, or complement."
-    );
-  }
-
-  if (!line1Only && !line2Correct && (line2.orderMismatch || line2.adverbParticipleOrderMismatch)) {
-    orderLines.push("Transformation");
-  } else if (!line1Only && !line2Correct && line2.participleAccentMismatch) {
-    parts.push(
-      "The transformation still needs the expected past participle (é vs e changes the conjugation)."
-    );
-  } else if (!line1Only && !line2Correct && roll && isTransitiveIndefiniteCod(roll)) {
-    parts.push(
-      `The transformation still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`
-    );
-  } else if (!line1Only && !line2Correct) {
-    parts.push("The transformation still needs the expected clitic transformation and agreement.");
-  }
-
-  if (orderLines.length === 2) {
-    parts.push(`Word order is not quite right on both lines. ${orderNote}`);
-  } else if (orderLines.length === 1) {
-    parts.push(`${orderLines[0]} word order is not quite right. ${orderNote}`);
-  }
-
-  if (
-    elision.missingRequiredElision &&
-    elision.requiredElidedForms.length > 0 &&
-    !elision.usedWrongAuxiliaryFamily
-  ) {
-    const form = elision.requiredElidedForms[0] ?? "";
-    const unelided = form.replace(/^n'/i, "ne ");
-    parts.push(`Missing elision on the required auxiliary: « ${form} », not « ${unelided} ».`);
-  }
-
-  if (accentNote) parts.push(accentNote);
-
-  return parts.join(" ");
-}
-
-function capitalize(str: string): string {
-  if (!str) return str;
-  return str.charAt(0).toUpperCase() + str.slice(1);
+  return renderBottleneckOverview({
+    analysis,
+    roll,
+    line1Correct: analysis.line1Correct,
+    line2Correct: analysis.line2Correct,
+  });
 }
 
 /**
@@ -1363,88 +1283,16 @@ export function applyMechanicalGuards(
   const errorList = Array.from(errorNodes).filter((id) => candidateNodeIds.includes(id));
   const masteredList = candidateNodeIds.filter((id) => !errorNodes.has(id));
 
-  const modelMissedOrder =
-    (grade.line1_correct && !line1Correct) || (grade.line2_correct && !line2Correct);
-  const modelMissedPronoun =
-    (analysis.line1.subjectPronounAccepted && !grade.line2_correct && line2Correct) ||
-    (analysis.line1.subjectPronounAccepted && !grade.line1_correct && line1Correct) ||
-    (analysis.line2.subjectPronounAccepted && !grade.line2_correct && line2Correct);
-  const modelMissedNegatedArticle =
-    (analysis.line1Correct && !grade.line1_correct) ||
-    (analysis.line2Correct && !grade.line2_correct) ||
-    ((analysis.line1.negatedArticleAccepted || analysis.line2.negatedArticleAccepted) &&
-      /\bde\b.{0,24}\bdes\b|\binstead of ['']des['']/i.test(grade.feedback_summary));
-  const modelMissedAccentPolicy =
-    /missing accent|accent(s)? (on|for)|diacritic/i.test(grade.feedback_summary) &&
-    (line1Correct || line2Correct) &&
-    allMissingAccents(analysis).length > 0 &&
-    !analysis.line1.participleAccentMismatch &&
-    !analysis.line2.participleAccentMismatch;
-  const modelMislabelledIndefiniteCod =
-    isTransitiveIndefiniteCod(roll) &&
-    /prepositional (?:object|phrase|complement)/i.test(grade.feedback_summary);
-  const modelBlamedBlankFillOmission = feedbackMentionsBlankFillOmissionBlame(
-    grade.feedback_summary
+  // Learner-facing Grammar Bottleneck overview is always deterministic from
+  // final structured issues. Free-form model prose never reaches the UI.
+  const feedback = buildMechanicalFeedback(
+    {
+      ...analysis,
+      line1Correct,
+      line2Correct,
+    },
+    roll
   );
-  const modelMissedRequiredElision = analysis.elision.missingRequiredElision;
-
-  let feedback = grade.feedback_summary;
-  if (
-    modelMissedOrder ||
-    modelMissedPronoun ||
-    modelMissedNegatedArticle ||
-    modelMissedAccentPolicy ||
-    modelMissedRequiredElision ||
-    (modelBlamedBlankFillOmission && (isCorrect || modelMissedRequiredElision)) ||
-    !feedback.trim()
-  ) {
-    feedback = buildMechanicalFeedback(
-      {
-        ...analysis,
-        line1Correct,
-        line2Correct,
-      },
-      roll
-    );
-  } else {
-    feedback = appendAccentNote(feedback, analysis);
-  }
-
-  feedback = stripWrongAuxiliaryElisionAdvice(feedback, roll.locked_auxiliary);
-  if (
-    !feedback.trim() ||
-    feedbackMentionsWrongAuxiliaryElision(feedback, roll.locked_auxiliary)
-  ) {
-    feedback = buildMechanicalFeedback(
-      {
-        ...analysis,
-        line1Correct,
-        line2Correct,
-      },
-      roll
-    );
-  }
-
-  if (modelMislabelledIndefiniteCod || isTransitiveIndefiniteCod(roll)) {
-    feedback = rewriteIndefiniteCodFeedback(feedback, roll);
-  }
-
-  feedback = rewriteLine1OnlyFeedback(feedback, roll);
-  feedback = stripAppMechanicsFromFeedback(feedback);
-  if (
-    !feedback.trim() ||
-    isPraiseOnlyFeedback(feedback) ||
-    feedbackMentionsBlankFillOmissionBlame(feedback)
-  ) {
-    feedback = buildMechanicalFeedback(
-      {
-        ...analysis,
-        line1Correct,
-        line2Correct,
-      },
-      roll
-    );
-  }
 
   return {
     ...grade,
