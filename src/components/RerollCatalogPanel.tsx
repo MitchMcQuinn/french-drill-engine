@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronRight, Loader2, Search } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { PageLoading } from "@/components/LoadingArrows";
 import { roleAtLeast, type AppRole } from "@/lib/access";
@@ -27,6 +27,8 @@ export function RerollCatalogPanel() {
   const [filters, setFilters] = useState<RerollCatalogFilters>(EMPTY_REROLL_FILTERS);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchNote, setBatchNote] = useState<string | null>(null);
 
   useEffect(() => {
     void fetch("/api/auth/me")
@@ -41,9 +43,8 @@ export function RerollCatalogPanel() {
       .catch(() => window.location.replace("/"));
   }, []);
 
-  useEffect(() => {
-    if (!allowed) return;
-    void fetch("/api/rerolls")
+  const reloadCatalog = useCallback(() => {
+    return fetch("/api/rerolls")
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Could not load the reroll catalog.");
@@ -55,7 +56,12 @@ export function RerollCatalogPanel() {
         setAllItems([]);
         setFacets(EMPTY_REROLL_FACETS);
       });
-  }, [allowed]);
+  }, []);
+
+  useEffect(() => {
+    if (!allowed) return;
+    void reloadCatalog();
+  }, [allowed, reloadCatalog]);
 
   const items = useMemo(
     () => (allItems ? filterRerollCatalogItems(allItems, filters) : null),
@@ -67,16 +73,64 @@ export function RerollCatalogPanel() {
     setOpenId(null);
   }
 
+  async function runBatchGenerate(count: number) {
+    setBatchRunning(true);
+    setBatchNote(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/rerolls/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Batch generate failed.");
+      setBatchNote(
+        `Generated ${data.completed}/${data.requested}. Denials logged: ${data.denials_logged}.` +
+          (data.deny_reasons && Object.keys(data.deny_reasons).length
+            ? ` Top reasons: ${Object.entries(data.deny_reasons as Record<string, number>)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(([reason, n]) => `${reason} (${n})`)
+                .join(", ")}.`
+            : "")
+      );
+      await reloadCatalog();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Batch generate failed.");
+    } finally {
+      setBatchRunning(false);
+    }
+  }
+
   return (
     <PageLoading loading={allowed !== true || !items} label="Loading reroll catalog">
       {allowed === true && items ? (
         <div className="space-y-6" data-reroll-catalog>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-              Reroll catalog
-            </h1>
-            <p className="text-sm text-zinc-400 mt-0.5">{rerollCatalogPageBlurb()}</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
+                Reroll catalog
+              </h1>
+              <p className="text-sm text-zinc-400 mt-0.5">{rerollCatalogPageBlurb()}</p>
+            </div>
+            <button
+              type="button"
+              data-reroll-batch-generate
+              disabled={batchRunning}
+              onClick={() => void runBatchGenerate(100)}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-600 bg-zinc-900 px-3 py-2 text-sm text-white hover:border-zinc-400 disabled:opacity-60 cursor-pointer shrink-0"
+            >
+              {batchRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {batchRunning ? "Generating 100…" : "Generate 100 exercises"}
+            </button>
           </div>
+
+          {batchNote ? (
+            <div className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300">
+              {batchNote}
+            </div>
+          ) : null}
 
           {error ? (
             <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
