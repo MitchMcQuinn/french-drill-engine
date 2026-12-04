@@ -1,4 +1,4 @@
-import type { GateRerollRecord } from "@/db/repository";
+import type { GateRerollRecord, GenerationOutcomeRecord } from "@/db/repository";
 
 export function rerollCatalogPageBlurb(): string {
   return "Natural-French gate denials that triggered a regenerate. Use these reasons to spot recurring prompt or roll problems.";
@@ -70,4 +70,64 @@ export function filterRerollCatalogItems(
 
 export function rerollOutcomeLabel(item: GateRerollRecord): string {
   return item.will_reroll ? "Rerolled" : "Retry cap";
+}
+
+
+export type RerollHealthPoint = {
+  bucket_start: string;
+  total: number;
+  reroll_required: number;
+  first_pass: number;
+  fallback_or_cap: number;
+  error_rate_pct: number;
+};
+
+export function rerollHealthSummary(rows: GenerationOutcomeRecord[]): {
+  total: number;
+  first_pass: number;
+  reroll_required: number;
+  fallback_or_cap: number;
+  error_rate_pct: number;
+} {
+  const total = rows.length;
+  const rerollRequired = rows.filter((r) => r.reroll_count > 0 || r.outcome !== "approve").length;
+  const firstPass = rows.filter((r) => r.reroll_count === 0 && r.outcome === "approve").length;
+  const fallbackOrCap = rows.filter((r) => r.outcome !== "approve").length;
+  return {
+    total,
+    first_pass: firstPass,
+    reroll_required: rerollRequired,
+    fallback_or_cap: fallbackOrCap,
+    error_rate_pct: total > 0 ? Math.round((rerollRequired / total) * 1000) / 10 : 0,
+  };
+}
+
+function utcHourBucket(iso: string): string {
+  const d = new Date(iso);
+  d.setUTCMinutes(0, 0, 0);
+  return d.toISOString();
+}
+
+export function buildRerollHealthTimeline(rows: GenerationOutcomeRecord[]): RerollHealthPoint[] {
+  const ordered = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const buckets = new Map<string, RerollHealthPoint>();
+  for (const row of ordered) {
+    const key = utcHourBucket(row.created_at);
+    const current = buckets.get(key) ?? {
+      bucket_start: key,
+      total: 0,
+      reroll_required: 0,
+      first_pass: 0,
+      fallback_or_cap: 0,
+      error_rate_pct: 0,
+    };
+    current.total += 1;
+    const rerolled = row.reroll_count > 0 || row.outcome !== "approve";
+    if (rerolled) current.reroll_required += 1;
+    else current.first_pass += 1;
+    if (row.outcome !== "approve") current.fallback_or_cap += 1;
+    current.error_rate_pct = Math.round((current.reroll_required / current.total) * 1000) / 10;
+    buckets.set(key, current);
+  }
+  return [...buckets.values()];
 }

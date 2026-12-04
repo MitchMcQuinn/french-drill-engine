@@ -163,11 +163,12 @@ export async function generateApprovedDrill(
     },
   });
 
+  let finalResult: NaturalFrenchGateLoopResult<GeneratedDrillPayload>;
   if (result.outcome === "retry_cap") {
     const fallback = pickApprovedCatalogDrillForConfig(allNodes);
     if (fallback) {
       const aligned = alignDrillToClozePolarity(fallback.roll, fallback.prompt, allNodes);
-      return {
+      finalResult = {
         ...result,
         outcome: "catalog_fallback",
         payload: ensureGeneratedDrillMatchesClauseForm({
@@ -176,11 +177,30 @@ export async function generateApprovedDrill(
           llm_provider: "catalog",
         }),
       };
+    } else {
+      finalResult = {
+        ...result,
+        payload: ensureGeneratedDrillMatchesClauseForm(result.payload),
+      };
     }
+  } else {
+    finalResult = {
+      ...result,
+      payload: ensureGeneratedDrillMatchesClauseForm(result.payload),
+    };
   }
 
-  return {
-    ...result,
-    payload: ensureGeneratedDrillMatchesClauseForm(result.payload),
-  };
+  try {
+    recordGenerationOutcome({
+      outcome: finalResult.outcome,
+      attempts: finalResult.attempts,
+      llmProvider: finalResult.payload.llm_provider,
+      verb: finalResult.payload.roll.verb.lemma ?? "",
+      viewerId: options?.viewerId ?? "",
+    });
+  } catch (err) {
+    console.error("[natural-french-gate] failed to persist generation outcome:", err);
+  }
+
+  return finalResult;
 }

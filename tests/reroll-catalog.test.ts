@@ -1,10 +1,12 @@
 import fs from "fs";
 import path from "path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { listGateRerolls, recordGateReroll } from "@/db/repository";
+import { listGateRerolls, listGenerationOutcomes, recordGateReroll, recordGenerationOutcome } from "@/db/repository";
 import {
+  buildRerollHealthTimeline,
   filterRerollCatalogItems,
   rerollCatalogFacets,
+  rerollHealthSummary,
   rerollOutcomeLabel,
 } from "@/lib/reroll-catalog-ux";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
@@ -162,6 +164,23 @@ describe("reroll catalog", () => {
     ]);
   });
 
+
+  it("tracks generation outcomes and builds a reroll error-rate timeline", () => {
+    recordGenerationOutcome({ outcome: "approve", attempts: 1, llmProvider: "gemini", verb: "avoir" });
+    recordGenerationOutcome({ outcome: "approve", attempts: 3, llmProvider: "gemini", verb: "être" });
+    recordGenerationOutcome({ outcome: "catalog_fallback", attempts: 3, llmProvider: "catalog", verb: "aller" });
+    const rows = listGenerationOutcomes(10);
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    const summary = rerollHealthSummary(rows.slice(0, 3));
+    expect(summary.total).toBe(3);
+    expect(summary.first_pass).toBe(1);
+    expect(summary.reroll_required).toBe(2);
+    expect(summary.fallback_or_cap).toBe(1);
+    const timeline = buildRerollHealthTimeline(rows.slice(0, 3));
+    expect(timeline.length).toBeGreaterThanOrEqual(1);
+    expect(timeline.at(-1)?.error_rate_pct).toBeGreaterThanOrEqual(0);
+  });
+
   it("wires the admin menu, page, and API", () => {
     const nav = fs.readFileSync(path.resolve(ROOT, "src/components/NavShell.tsx"), "utf8");
     const access = fs.readFileSync(path.resolve(ROOT, "src/lib/access.ts"), "utf8");
@@ -174,7 +193,14 @@ describe("reroll catalog", () => {
     expect(access).toContain('"/rerolls"');
     expect(generate).toContain("recordGateReroll");
     expect(generate).toContain("onDeniedAttempt");
+    const route = fs.readFileSync(path.resolve(ROOT, "src/app/api/rerolls/route.ts"), "utf8");
+    const panel = fs.readFileSync(path.resolve(ROOT, "src/components/RerollCatalogPanel.tsx"), "utf8");
     expect(fs.existsSync(path.resolve(ROOT, "src/app/rerolls/page.tsx"))).toBe(true);
     expect(fs.existsSync(path.resolve(ROOT, "src/app/api/rerolls/route.ts"))).toBe(true);
+    expect(generate).toContain("recordGenerationOutcome");
+    expect(route).toContain("generation_summary");
+    expect(route).toContain("generation_timeline");
+    expect(panel).toContain("Generation health");
+    expect(panel).toContain("RerollHealthChart");
   });
 });

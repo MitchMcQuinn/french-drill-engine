@@ -6,6 +6,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { PageLoading } from "@/components/LoadingArrows";
 import { roleAtLeast, type AppRole } from "@/lib/access";
 import type { GateRerollRecord } from "@/db/repository";
+import type { RerollHealthPoint } from "@/lib/reroll-catalog-ux";
 import {
   EMPTY_REROLL_FACETS,
   EMPTY_REROLL_FILTERS,
@@ -20,6 +21,47 @@ import {
 const SELECT_CLASS =
   "w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white";
 
+type GenerationSummary = {
+  total: number;
+  first_pass: number;
+  reroll_required: number;
+  fallback_or_cap: number;
+  error_rate_pct: number;
+};
+
+function RerollHealthChart({ points }: { points: RerollHealthPoint[] }) {
+  const width = 720;
+  const height = 180;
+  const pad = { top: 16, right: 12, bottom: 26, left: 36 };
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+  const safe = points.length > 0 ? points : [{ bucket_start: new Date().toISOString(), total: 0, reroll_required: 0, first_pass: 0, fallback_or_cap: 0, error_rate_pct: 0 }];
+  const maxY = Math.max(5, ...safe.map((p) => p.error_rate_pct), 100);
+  const xOf = (idx: number) => pad.left + (safe.length <= 1 ? innerW / 2 : (idx / (safe.length - 1)) * innerW);
+  const yOf = (v: number) => pad.top + innerH - (v / maxY) * innerH;
+  const pts = safe.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.error_rate_pct).toFixed(1)}`).join(" ");
+  const last = safe[safe.length - 1];
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="w-full h-[180px]" role="img" aria-label="Reroll error rate over time">
+      {[0, 25, 50, 75, 100].map((tick) => {
+        const y = yOf(tick);
+        return (
+          <g key={tick}>
+            <line x1={pad.left} x2={pad.left + innerW} y1={y} y2={y} stroke="#27272a" strokeWidth="1" />
+            <text x={pad.left - 6} y={y + 3} textAnchor="end" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">{tick}%</text>
+          </g>
+        );
+      })}
+      <polyline fill="none" stroke="#facc15" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={pts} />
+      {safe.map((p, i) => (
+        <circle key={p.bucket_start} cx={xOf(i)} cy={yOf(p.error_rate_pct)} r="3.5" fill="#09090b" stroke="#facc15" />
+      ))}
+      <text x={pad.left} y={height - 8} textAnchor="start" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">{safe[0]?.bucket_start.slice(11, 16) ?? ""} UTC</text>
+      <text x={pad.left + innerW} y={height - 8} textAnchor="end" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">{last?.bucket_start.slice(11, 16) ?? ""} UTC</text>
+    </svg>
+  );
+}
+
 export function RerollCatalogPanel() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [allItems, setAllItems] = useState<GateRerollRecord[] | null>(null);
@@ -29,6 +71,8 @@ export function RerollCatalogPanel() {
   const [error, setError] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchNote, setBatchNote] = useState<string | null>(null);
+  const [generationSummary, setGenerationSummary] = useState<GenerationSummary | null>(null);
+  const [generationTimeline, setGenerationTimeline] = useState<RerollHealthPoint[]>([]);
 
   useEffect(() => {
     void fetch("/api/auth/me")
@@ -50,11 +94,15 @@ export function RerollCatalogPanel() {
         if (!res.ok) throw new Error(data.error || "Could not load the reroll catalog.");
         setAllItems(data.items ?? []);
         setFacets(data.facets ?? rerollCatalogFacets(data.items ?? []));
+        setGenerationSummary(data.generation_summary ?? null);
+        setGenerationTimeline(data.generation_timeline ?? []);
       })
       .catch((err: Error) => {
         setError(err.message);
         setAllItems([]);
         setFacets(EMPTY_REROLL_FACETS);
+        setGenerationSummary(null);
+        setGenerationTimeline([]);
       });
   }, []);
 
@@ -135,6 +183,32 @@ export function RerollCatalogPanel() {
           {error ? (
             <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
               {error}
+            </div>
+          ) : null}
+
+          {generationSummary ? (
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden" data-reroll-health>
+              <div className="px-5 sm:px-6 py-4 border-b border-zinc-800">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-base font-semibold text-white">Generation health</h2>
+                  <InfoTooltip text="Tracks whether a drill was approved on the first pass or needed one or more rerolls before a usable exercise was returned." />
+                </div>
+              </div>
+              <div className="px-5 sm:px-6 py-4 space-y-4">
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div className="rounded-lg border border-zinc-800 bg-black/40 px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-zinc-500">Generations</div><div className="mt-1 text-xl font-semibold text-white">{generationSummary.total}</div></div>
+                  <div className="rounded-lg border border-zinc-800 bg-black/40 px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-zinc-500">First pass</div><div className="mt-1 text-xl font-semibold text-emerald-300">{generationSummary.first_pass}</div></div>
+                  <div className="rounded-lg border border-zinc-800 bg-black/40 px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-zinc-500">Needed reroll</div><div className="mt-1 text-xl font-semibold text-amber-300">{generationSummary.reroll_required}</div></div>
+                  <div className="rounded-lg border border-zinc-800 bg-black/40 px-4 py-3"><div className="text-[11px] uppercase tracking-wide text-zinc-500">Error rate</div><div className="mt-1 text-xl font-semibold text-white">{generationSummary.error_rate_pct}%</div></div>
+                </div>
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-xs text-zinc-400">
+                    <span>Reroll-required rate by UTC hour</span>
+                    <span>{generationTimeline.length} bucket{generationTimeline.length === 1 ? "" : "s"}</span>
+                  </div>
+                  <RerollHealthChart points={generationTimeline} />
+                </div>
+              </div>
             </div>
           ) : null}
 

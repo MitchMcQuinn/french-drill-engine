@@ -1,8 +1,10 @@
-import { listGateRerolls } from "@/db/repository";
+import { listGateRerolls, listGenerationOutcomes } from "@/db/repository";
 import {
   EMPTY_REROLL_FILTERS,
+  buildRerollHealthTimeline,
   filterRerollCatalogItems,
   rerollCatalogFacets,
+  rerollHealthSummary,
   type RerollCatalogFilters,
 } from "@/lib/reroll-catalog-ux";
 import { API_RATE_LIMITS, jsonPrivate, requireApiCaller, requireRole } from "@/lib/api-guard";
@@ -26,9 +28,12 @@ export async function GET(request: Request) {
     reason: url.searchParams.get("reason") ?? EMPTY_REROLL_FILTERS.reason,
   };
   const all = listGateRerolls();
+  const generation = listGenerationOutcomes();
   return jsonPrivate({
     items: filterRerollCatalogItems(all, filters),
     facets: rerollCatalogFacets(all),
     total: all.length,
+    generation_summary: rerollHealthSummary(generation),
+    generation_timeline: buildRerollHealthTimeline(generation),
   });
 }

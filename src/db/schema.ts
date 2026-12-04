@@ -103,6 +103,18 @@ export const gateRerolls = sqliteTable("gate_rerolls", {
   viewerId: text("viewer_id").notNull().default(""),
 });
 
+/** One row per generate call so admin can track reroll/error rate over time. */
+export const generationOutcomes = sqliteTable("generation_outcomes", {
+  id: text("id").primaryKey(),
+  createdAt: text("created_at").notNull(),
+  viewerId: text("viewer_id").notNull().default(""),
+  outcome: text("outcome").notNull().default("approve"),
+  attempts: integer("attempts").notNull().default(1),
+  rerollCount: integer("reroll_count").notNull().default(0),
+  llmProvider: text("llm_provider").notNull().default(""),
+  verb: text("verb").notNull().default(""),
+});
+
 /**
  * Roll catalog keys rejected by the natural-French gate.
  * Future rolls with the same key are denied without another LLM review.

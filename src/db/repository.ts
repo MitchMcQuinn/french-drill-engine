@@ -9,6 +9,7 @@ import {
   nodes,
   nodeWeightHistory,
   gateRerolls,
+  generationOutcomes,
   nullExercises,
   sharedDrills,
   usageDaily,
@@ -1422,6 +1423,71 @@ function gateRerollFromRow(row: typeof gateRerolls.$inferSelect): GateRerollReco
     prompt: parseCatalogJson<PromptRenderOutput>(row.promptJson),
     viewer_id: row.viewerId,
   };
+}
+
+export type GenerationOutcomeRecord = {
+  id: string;
+  created_at: string;
+  viewer_id: string;
+  outcome: "approve" | "catalog_fallback" | "retry_cap";
+  attempts: number;
+  reroll_count: number;
+  llm_provider: string;
+  verb: string;
+};
+
+export function recordGenerationOutcome(params: {
+  outcome: "approve" | "catalog_fallback" | "retry_cap";
+  attempts: number;
+  llmProvider: string;
+  verb?: string;
+  viewerId?: string;
+}): GenerationOutcomeRecord {
+  const id = `gen_${crypto.randomUUID().slice(0, 12)}`;
+  const createdAt = new Date().toISOString();
+  const rerollCount = Math.max(0, params.attempts - 1);
+  getDb()
+    .insert(generationOutcomes)
+    .values({
+      id,
+      createdAt,
+      viewerId: params.viewerId ?? "",
+      outcome: params.outcome,
+      attempts: Math.max(1, params.attempts),
+      rerollCount,
+      llmProvider: params.llmProvider ?? "",
+      verb: params.verb ?? "",
+    })
+    .run();
+  return {
+    id,
+    created_at: createdAt,
+    viewer_id: params.viewerId ?? "",
+    outcome: params.outcome,
+    attempts: Math.max(1, params.attempts),
+    reroll_count: rerollCount,
+    llm_provider: params.llmProvider ?? "",
+    verb: params.verb ?? "",
+  };
+}
+
+export function listGenerationOutcomes(limit = 1000): GenerationOutcomeRecord[] {
+  const rows = getDb()
+    .select()
+    .from(generationOutcomes)
+    .orderBy(desc(generationOutcomes.createdAt))
+    .limit(Math.max(1, Math.min(limit, 5000)))
+    .all();
+  return rows.map((row) => ({
+    id: row.id,
+    created_at: row.createdAt,
+    viewer_id: row.viewerId,
+    outcome: row.outcome as "approve" | "catalog_fallback" | "retry_cap",
+    attempts: row.attempts,
+    reroll_count: row.rerollCount,
+    llm_provider: row.llmProvider,
+    verb: row.verb,
+  }));
 }
 
 export function listGateRerolls(limit = 200): GateRerollRecord[] {

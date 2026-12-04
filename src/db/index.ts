@@ -157,6 +157,18 @@ function createTables(sqlite: Database.Database) {
 
     CREATE INDEX IF NOT EXISTS idx_gate_rerolls_created ON gate_rerolls(created_at);
 
+    CREATE TABLE IF NOT EXISTS generation_outcomes (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      viewer_id TEXT NOT NULL DEFAULT '',
+      outcome TEXT NOT NULL DEFAULT 'approve',
+      attempts INTEGER NOT NULL DEFAULT 1,
+      reroll_count INTEGER NOT NULL DEFAULT 0,
+      llm_provider TEXT NOT NULL DEFAULT '',
+      verb TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at);
+
     CREATE TABLE IF NOT EXISTS null_exercises (
       catalog_key TEXT PRIMARY KEY,
       reason TEXT NOT NULL,
@@ -201,6 +213,7 @@ function migrateSchema(sqlite: Database.Database) {
     }
   }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at)`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {
