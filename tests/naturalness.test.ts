@@ -141,35 +141,35 @@ describe("Lexicon collocation constraints", () => {
 });
 
 describe("Dice roll never emits du dictionnaire as a COD", () => {
-  it("forced descendre + dictionnaire + partitive request yields un dictionnaire → en", () => {
+  it("forced descendre + valise + partitive request yields une valise → en", () => {
     const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
       rng: makeSeededRng(7),
       forceClauseNodeId: "clause_negative",
       forceTenseNodeId: "tense_passe_compose",
       forceFrameNodeId: "frame_labile_transitive",
       forceVerbNodeId: "verb_descendre",
-      forceNounNodeId: "noun_dictionnaire",
+      forceNounNodeId: "noun_valise",
       forceDeterminerMode: "indefinite_partitive",
     });
-    expect(roll.complement_phrase).toBe("un dictionnaire");
+    expect(roll.complement_phrase).toBe("une valise");
     expect(roll.determiner_mode).toBe("indefinite");
     expect(roll.target_clitics).toEqual(["en"]);
     expect(roll.complement_phrase).not.toMatch(/\bdu dictionnaire\b/);
     expect(evaluateRollNaturalness(roll)).toEqual([]);
   });
 
-  it("forced descendre + dictionnaire + definite yields le dictionnaire → le", () => {
+  it("forced descendre + valise + definite yields la valise → la", () => {
     const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
       rng: makeSeededRng(8),
       forceClauseNodeId: "clause_negative",
       forceTenseNodeId: "tense_passe_compose",
       forceFrameNodeId: "frame_labile_transitive",
       forceVerbNodeId: "verb_descendre",
-      forceNounNodeId: "noun_dictionnaire",
+      forceNounNodeId: "noun_valise",
       forceDeterminerMode: "definite",
     });
-    expect(roll.complement_phrase).toBe("le dictionnaire");
-    expect(roll.target_clitics).toEqual(["le"]);
+    expect(roll.complement_phrase).toBe("la valise");
+    expect(roll.target_clitics).toEqual(["la"]);
   });
 
   it("never produces partitive du/de la on countable labile-transitive objects", () => {
@@ -260,21 +260,21 @@ describe("Naturalness filter (screenshot: du dictionnaire → le/un dictionnaire
     expect(extractObjectArticle("du dictionnaire", node("noun_dictionnaire"))).toBe("du");
   });
 
-  it("fallback renderer for descendre + dictionnaire never surfaces du dictionnaire", async () => {
+  it("fallback renderer for descendre + valise never surfaces du/de la valise as partitive COD", async () => {
     const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
       rng: makeSeededRng(11),
       forceClauseNodeId: "clause_negative",
       forceTenseNodeId: "tense_passe_compose",
       forceFrameNodeId: "frame_labile_transitive",
       forceVerbNodeId: "verb_descendre",
-      forceNounNodeId: "noun_dictionnaire",
+      forceNounNodeId: "noun_valise",
       forceDeterminerMode: "indefinite_partitive",
     });
     const { data, provider } = await renderDrillPrompt(roll);
     expect(provider).toBe("fallback");
-    expect(data.expected_line1_canonical.toLowerCase()).toContain("un dictionnaire");
-    expect(data.expected_line1_canonical).not.toMatch(/\bdu dictionnaire\b/i);
-    expect(data.line1_prompt).not.toMatch(/\bdu dictionnaire\b/i);
+    expect(data.expected_line1_canonical.toLowerCase()).toContain("une valise");
+    expect(data.expected_line1_canonical).not.toMatch(/\bde la valise\b/i);
+    expect(data.line1_prompt).not.toMatch(/\bde la valise\b/i);
     expect(data.expected_line2_canonical.toLowerCase()).toMatch(/\ben\b/);
     expect(evaluatePromptNaturalness(data, roll)).toEqual([]);
   });

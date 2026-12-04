@@ -267,10 +267,17 @@ export function executeSixStageRoll(
   const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode).filter((n) =>
     isIntransitiveLocative ? nounAllowsLocativePP(n) : true
   );
-  const nounPool = compatibleNouns.length > 0 ? compatibleNouns : enabledNouns;
+  // Never fall back to the full lexicon — that is how odd CODs (passer une clé…) leaked in.
+  if (compatibleNouns.length === 0) {
+    throw new Error(
+      `No compatible complement nouns for '${verb.lemma}' on frame '${frameCode}'.`
+    );
+  }
+  const nounPool = compatibleNouns;
   let complementNoun: NodeRecord;
   let sampledNounProbability = 1;
   if (options?.forceNounNodeId) {
+    // Force may intentionally pin edge-case nouns in tests; random rolls never leave nounPool.
     const forcedNoun =
       nounPool.find((n) => n.node_id === options.forceNounNodeId) ??
       enabledNouns.find((n) => n.node_id === options.forceNounNodeId);

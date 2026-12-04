@@ -337,6 +337,29 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         changed = true;
       }
 
+      // Keep collocation tags / valency in sync with seed so production picks up
+      // tighter labile COD allowlists without a destructive reseed.
+      for (const field of [
+        "required_object_tags",
+        "required_location_tags",
+        "semantic_tags",
+        "valency",
+        "aux_transitive",
+        "forbids_partitive_object",
+      ] as const) {
+        if (seed.metadata[field] === undefined) {
+          if (parsed[field] !== undefined) {
+            delete parsed[field];
+            changed = true;
+          }
+          continue;
+        }
+        if (JSON.stringify(parsed[field]) !== JSON.stringify(seed.metadata[field])) {
+          parsed[field] = seed.metadata[field];
+          changed = true;
+        }
+      }
+
       if (changed) {
         db.update(schema.nodes)
           .set({ metadataJson: JSON.stringify(parsed) })

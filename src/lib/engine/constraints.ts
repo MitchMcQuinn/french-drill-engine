@@ -224,6 +224,8 @@ export function isVerbCompatibleWithFrame(
 
 /**
  * Returns nouns semantically compatible with the rolled verb + frame.
+ * Direct-object frames require object tags (no silent fall-back to location tags
+ * or to the full lexicon). Locative intransitive frames use location tags.
  */
 export function getCompatibleNouns(
   nouns: NodeRecord[],
@@ -235,11 +237,12 @@ export function getCompatibleNouns(
     ? meta.required_location_tags && meta.required_location_tags.length > 0
       ? meta.required_location_tags
       : meta.required_object_tags ?? []
-    : meta.required_object_tags && meta.required_object_tags.length > 0
-      ? meta.required_object_tags
-      : meta.required_location_tags ?? [];
+    : meta.required_object_tags ?? [];
 
-  if (requiredTags.length === 0) return nouns;
+  if (requiredTags.length === 0) {
+    // No tag allowlist on a COD frame ⇒ nothing is known-safe (do not return all nouns).
+    return isDirectObjectFrame(frameCode) || isLocativeIntransitiveFrame(frameCode) ? [] : nouns;
+  }
 
   const matched = nouns.filter((n) => {
     const tags = getNounMeta(n).semantic_tags;
