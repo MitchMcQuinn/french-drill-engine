@@ -4,19 +4,12 @@ import {
   API_MAX_ID_CHARS,
   API_RATE_LIMITS,
   jsonPrivate,
-  PRIVATE_NO_STORE,
   readJsonBody,
   requireApiCaller,
   viewerDataKey,
 } from "@/lib/api-guard";
 import { DailyGenerateLimitError } from "@/db/repository";
 import { roleSkipsPracticeQuota } from "@/lib/access";
-import {
-  decisionsEventFromRoll,
-  encodeNdjsonLine,
-  GENERATE_NDJSON_CONTENT_TYPE,
-  type GenerateStreamEvent,
-} from "@/lib/generate-progress";
 import { generateApprovedDrill } from "@/lib/llm/generate-drill";
 import { parseForceNaturalGateDenies } from "@/lib/llm/natural-french-gate";
 
@@ -48,66 +41,24 @@ export async function POST(request: Request) {
 
     const parsed = GenerateRequestSchema.safeParse(body.value);
     const options = parsed.success ? parsed.data : undefined;
-
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        const encoder = new TextEncoder();
-        const write = (event: GenerateStreamEvent) => {
-          controller.enqueue(encoder.encode(encodeNdjsonLine(event)));
-        };
-
-        try {
-          const gated = await generateApprovedDrill(
-            options
-              ? {
-                  ...options,
-                  forceNaturalGateDenies: parseForceNaturalGateDenies(
-                    options.forceNaturalGateDenies
-                  ),
-                  viewerId: viewerDataKey(caller),
-                  skipDailyQuota: roleSkipsPracticeQuota(caller.role),
-                  onRollSampled: (roll) => {
-                    write(decisionsEventFromRoll(roll));
-                  },
-                }
-              : {
-                  viewerId: viewerDataKey(caller),
-                  skipDailyQuota: roleSkipsPracticeQuota(caller.role),
-                  onRollSampled: (roll) => {
-                    write(decisionsEventFromRoll(roll));
-                  },
-                }
-          );
-
-          write({
-            type: "complete",
-            roll: gated.payload.roll,
-            prompt: gated.payload.prompt,
-            llm_provider: gated.payload.llm_provider,
-          });
-          controller.close();
-        } catch (err) {
-          if (err instanceof DailyGenerateLimitError) {
-            write({
-              type: "error",
-              error:
-                "Daily new-exercise limit reached. Try a cached drill later, or come back tomorrow.",
-            });
-          } else {
-            const message = err instanceof Error ? err.message : "Failed to generate drill.";
-            write({ type: "error", error: message });
+    const gated = await generateApprovedDrill(
+      options
+        ? {
+            ...options,
+            forceNaturalGateDenies: parseForceNaturalGateDenies(options.forceNaturalGateDenies),
+            viewerId: viewerDataKey(caller),
+            skipDailyQuota: roleSkipsPracticeQuota(caller.role),
           }
-          controller.close();
-        }
-      },
-    });
+        : {
+            viewerId: viewerDataKey(caller),
+            skipDailyQuota: roleSkipsPracticeQuota(caller.role),
+          }
+    );
 
-    return new Response(stream, {
-      status: 200,
-      headers: {
-        ...PRIVATE_NO_STORE,
-        "Content-Type": GENERATE_NDJSON_CONTENT_TYPE,
-      },
+    return jsonPrivate({
+      roll: gated.payload.roll,
+      prompt: gated.payload.prompt,
+      llm_provider: gated.payload.llm_provider,
     });
   } catch (err) {
     if (err instanceof DailyGenerateLimitError) {

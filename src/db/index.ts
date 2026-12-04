@@ -131,6 +131,30 @@ function createTables(sqlite: Database.Database) {
       grades INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (viewer_id, day)
     );
+
+    CREATE TABLE IF NOT EXISTS gate_rerolls (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      attempt INTEGER NOT NULL,
+      max_attempts INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      will_reroll INTEGER NOT NULL,
+      verb TEXT NOT NULL DEFAULT '',
+      tense TEXT NOT NULL DEFAULT '',
+      clause_form TEXT NOT NULL DEFAULT '',
+      frame TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL DEFAULT '',
+      complement TEXT NOT NULL DEFAULT '',
+      line1_prompt TEXT NOT NULL DEFAULT '',
+      expected_line1 TEXT NOT NULL DEFAULT '',
+      expected_line2 TEXT NOT NULL DEFAULT '',
+      llm_provider TEXT NOT NULL DEFAULT '',
+      roll_json TEXT NOT NULL,
+      prompt_json TEXT NOT NULL,
+      viewer_id TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_gate_rerolls_created ON gate_rerolls(created_at);
   `);
 }
 

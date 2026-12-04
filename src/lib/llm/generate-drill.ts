@@ -6,6 +6,7 @@ import {
   getApprovedSharedDrill,
   getEngineConfig,
   getEngineConfigForViewer,
+  recordGateReroll,
 } from "@/db/repository";
 import {
   ensureCoordinatedClauses,
@@ -15,7 +16,7 @@ import {
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { overlayCatalogRoll } from "@/lib/shared-catalog";
-import type { GeneratedDrillPayload, RollResult } from "@/lib/types";
+import type { GeneratedDrillPayload } from "@/lib/types";
 import { renderDrillPrompt } from "./prompt-renderer";
 import {
   judgeNaturalFrench,
@@ -29,8 +30,6 @@ export type GenerateDrillOptions = DiceRollOptions & {
   forceNaturalGateDenies?: number;
   viewerId?: string;
   skipDailyQuota?: boolean;
-  /** Fired after each sampled roll, before slow prompt rendering. */
-  onRollSampled?: (roll: RollResult) => void;
 };
 
 function rollOptionsFrom(options?: GenerateDrillOptions): DiceRollOptions | undefined {
@@ -39,7 +38,6 @@ function rollOptionsFrom(options?: GenerateDrillOptions): DiceRollOptions | unde
     forceNaturalGateDenies: _omitForce,
     viewerId: _omitViewer,
     skipDailyQuota: _omitQuota,
-    onRollSampled: _omitProgress,
     ...rollOptions
   } = options;
   return rollOptions;
@@ -63,17 +61,13 @@ export async function generateOneDrill(
       allNodes
     );
     if (promptMatchesRolledClauseForm(aligned.prompt, aligned.roll)) {
-      const payload = {
+      return {
         roll: aligned.roll,
         prompt: aligned.prompt,
-        llm_provider: "catalog" as const,
+        llm_provider: "catalog",
       };
-      options?.onRollSampled?.(payload.roll);
-      return payload;
     }
   }
-  // Emit the real roll before the slow LLM so the wait UI can stay honest.
-  options?.onRollSampled?.(roll);
   if (
     options?.viewerId &&
     !options.skipDailyQuota &&
@@ -119,6 +113,22 @@ export async function generateApprovedDrill(
     },
     forceDenies,
     log: logNaturalFrenchGateAttempt,
+    onDeniedAttempt: ({ entry, payload, willReroll, maxAttempts }) => {
+      try {
+        recordGateReroll({
+          attempt: entry.attempt,
+          maxAttempts,
+          reason: entry.reason,
+          willReroll,
+          roll: payload.roll,
+          prompt: payload.prompt,
+          llmProvider: payload.llm_provider,
+          viewerId: options?.viewerId ?? "",
+        });
+      } catch (err) {
+        console.error("[natural-french-gate] failed to persist reroll catalog entry:", err);
+      }
+    },
   });
   return {
     ...result,

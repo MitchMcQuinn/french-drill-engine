@@ -8,6 +8,7 @@ import {
   engineConfig,
   nodes,
   nodeWeightHistory,
+  gateRerolls,
   sharedDrills,
   usageDaily,
   viewerEngineConfig,
@@ -1233,4 +1234,127 @@ export class DailyGenerateLimitError extends Error {
     super("Daily uncached generation limit reached");
     this.name = "DailyGenerateLimitError";
   }
+}
+
+export type GateRerollRecord = {
+  id: string;
+  created_at: string;
+  attempt: number;
+  max_attempts: number;
+  reason: string;
+  will_reroll: boolean;
+  verb: string;
+  tense: string;
+  clause_form: string;
+  frame: string;
+  subject: string;
+  complement: string;
+  line1_prompt: string;
+  expected_line1: string;
+  expected_line2: string;
+  llm_provider: string;
+  roll: RollResult | null;
+  prompt: PromptRenderOutput | null;
+  viewer_id: string;
+};
+
+export function recordGateReroll(params: {
+  attempt: number;
+  maxAttempts: number;
+  reason: string;
+  willReroll: boolean;
+  roll: RollResult;
+  prompt: PromptRenderOutput;
+  llmProvider: string;
+  viewerId?: string;
+}): GateRerollRecord {
+  const id = `reroll_${crypto.randomUUID().slice(0, 12)}`;
+  const createdAt = new Date().toISOString();
+  const rollMetaLabel = (node: { lemma?: string; metadata?: Record<string, unknown> } | null) => {
+    if (!node) return "";
+    const label =
+      typeof node.metadata?.label === "string" ? node.metadata.label.trim() : "";
+    return label || node.lemma?.trim() || "";
+  };
+
+  getDb()
+    .insert(gateRerolls)
+    .values({
+      id,
+      createdAt,
+      attempt: params.attempt,
+      maxAttempts: params.maxAttempts,
+      reason: params.reason.trim() || "unspecified",
+      willReroll: params.willReroll,
+      verb: params.roll.verb.lemma ?? "",
+      tense: rollMetaLabel(params.roll.tense_mood),
+      clauseForm: rollMetaLabel(params.roll.clause_form),
+      frame: rollMetaLabel(params.roll.syntactic_frame),
+      subject: params.roll.subject.lemma ?? "",
+      complement: params.roll.complement_phrase ?? params.roll.complement_noun?.lemma ?? "",
+      line1Prompt: params.prompt.line1_prompt ?? "",
+      expectedLine1: params.prompt.expected_line1_canonical ?? "",
+      expectedLine2: params.prompt.expected_line2_canonical ?? "",
+      llmProvider: params.llmProvider,
+      rollJson: JSON.stringify(params.roll),
+      promptJson: JSON.stringify(params.prompt),
+      viewerId: params.viewerId ?? "",
+    })
+    .run();
+
+  return {
+    id,
+    created_at: createdAt,
+    attempt: params.attempt,
+    max_attempts: params.maxAttempts,
+    reason: params.reason.trim() || "unspecified",
+    will_reroll: params.willReroll,
+    verb: params.roll.verb.lemma ?? "",
+    tense: rollMetaLabel(params.roll.tense_mood),
+    clause_form: rollMetaLabel(params.roll.clause_form),
+    frame: rollMetaLabel(params.roll.syntactic_frame),
+    subject: params.roll.subject.lemma ?? "",
+    complement: params.roll.complement_phrase ?? params.roll.complement_noun?.lemma ?? "",
+    line1_prompt: params.prompt.line1_prompt ?? "",
+    expected_line1: params.prompt.expected_line1_canonical ?? "",
+    expected_line2: params.prompt.expected_line2_canonical ?? "",
+    llm_provider: params.llmProvider,
+    roll: params.roll,
+    prompt: params.prompt,
+    viewer_id: params.viewerId ?? "",
+  };
+}
+
+function gateRerollFromRow(row: typeof gateRerolls.$inferSelect): GateRerollRecord {
+  return {
+    id: row.id,
+    created_at: row.createdAt,
+    attempt: row.attempt,
+    max_attempts: row.maxAttempts,
+    reason: row.reason,
+    will_reroll: Boolean(row.willReroll),
+    verb: row.verb,
+    tense: row.tense,
+    clause_form: row.clauseForm,
+    frame: row.frame,
+    subject: row.subject,
+    complement: row.complement,
+    line1_prompt: row.line1Prompt,
+    expected_line1: row.expectedLine1,
+    expected_line2: row.expectedLine2,
+    llm_provider: row.llmProvider,
+    roll: parseCatalogJson<RollResult>(row.rollJson),
+    prompt: parseCatalogJson<PromptRenderOutput>(row.promptJson),
+    viewer_id: row.viewerId,
+  };
+}
+
+export function listGateRerolls(limit = 200): GateRerollRecord[] {
+  const rows = getDb()
+    .select()
+    .from(gateRerolls)
+    .orderBy(desc(gateRerolls.createdAt))
+    .limit(Math.max(1, Math.min(limit, 500)))
+    .all();
+  return rows.map(gateRerollFromRow);
 }

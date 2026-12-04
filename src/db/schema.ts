@@ -79,6 +79,29 @@ export const sharedDrills = sqliteTable("shared_drills", {
   updatedAt: text("updated_at").notNull(),
 });
 
+/** Natural-French gate denials that caused (or ended) a regenerate. */
+export const gateRerolls = sqliteTable("gate_rerolls", {
+  id: text("id").primaryKey(),
+  createdAt: text("created_at").notNull(),
+  attempt: integer("attempt").notNull(),
+  maxAttempts: integer("max_attempts").notNull(),
+  reason: text("reason").notNull(),
+  willReroll: integer("will_reroll", { mode: "boolean" }).notNull(),
+  verb: text("verb").notNull().default(""),
+  tense: text("tense").notNull().default(""),
+  clauseForm: text("clause_form").notNull().default(""),
+  frame: text("frame").notNull().default(""),
+  subject: text("subject").notNull().default(""),
+  complement: text("complement").notNull().default(""),
+  line1Prompt: text("line1_prompt").notNull().default(""),
+  expectedLine1: text("expected_line1").notNull().default(""),
+  expectedLine2: text("expected_line2").notNull().default(""),
+  llmProvider: text("llm_provider").notNull().default(""),
+  rollJson: text("roll_json").notNull(),
+  promptJson: text("prompt_json").notNull(),
+  viewerId: text("viewer_id").notNull().default(""),
+});
+
 export const viewerNodeStats = sqliteTable(
   "viewer_node_stats",
   {

@@ -1,0 +1,178 @@
+import fs from "fs";
+import path from "path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { listGateRerolls, recordGateReroll } from "@/db/repository";
+import {
+  filterRerollCatalogItems,
+  rerollCatalogFacets,
+  rerollOutcomeLabel,
+} from "@/lib/reroll-catalog-ux";
+import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
+import { runNaturalFrenchGateLoop } from "@/lib/llm/natural-french-gate";
+
+const ROOT = process.cwd();
+
+function stubNode(id: string, category: NodeRecord["category"], lemma: string): NodeRecord {
+  return {
+    node_id: id,
+    category,
+    lemma,
+    metadata: { label: lemma },
+    config: { enabled: true, static_weight: 50, dynamic_weight: 50 },
+    stats: { attempts: 0, errors: 0, last_seen: null },
+  };
+}
+
+function stubRoll(): RollResult {
+  return {
+    roll_id: "roll-reroll-test",
+    mode_used: "static",
+    clause_form: stubNode("clause_aff", "clause_form", "Affirmative"),
+    tense_mood: stubNode("tense_pres", "tense_mood", "Présent"),
+    syntactic_frame: stubNode("frame_cop", "syntactic_frame", "Copula"),
+    verb: stubNode("verb_etre", "verb", "être"),
+    locked_auxiliary: "être",
+    locked_preposition: null,
+    complement_noun: null,
+    determiner_mode: "none",
+    determiner_surface: null,
+    complement_phrase: "à la gare",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: stubNode("subj_marie", "subject", "Marie"),
+    active_mechanics: [],
+    stage_audits: [],
+  };
+}
+
+function stubPrompt(): PromptRenderOutput {
+  return {
+    target_verb_display: "être",
+    line1_prompt: "Marie ___ à la gare.",
+    line2_instruction: "Rewrite",
+    context_hint: "",
+    expected_line1_canonical: "Marie est à la gare.",
+    expected_line2_canonical: "Elle y est.",
+  };
+}
+
+describe("reroll catalog", () => {
+  beforeEach(() => {
+    // Isolation: each test records distinct reasons; list reads newest first.
+  });
+
+  it("persists denied drafts with the gate reason", () => {
+    const marker = `test_reason_${Date.now()}`;
+    const saved = recordGateReroll({
+      attempt: 1,
+      maxAttempts: 3,
+      reason: marker,
+      willReroll: true,
+      roll: stubRoll(),
+      prompt: stubPrompt(),
+      llmProvider: "fallback",
+      viewerId: "test:viewer",
+    });
+    expect(saved.reason).toBe(marker);
+    expect(saved.will_reroll).toBe(true);
+    expect(saved.verb).toBe("être");
+    expect(saved.subject).toBe("Marie");
+
+    const listed = listGateRerolls();
+    const found = listed.find((row) => row.id === saved.id);
+    expect(found?.reason).toBe(marker);
+    expect(found?.line1_prompt).toContain("Marie");
+  });
+
+  it("filters and labels catalog rows", () => {
+    const items = [
+      {
+        id: "a",
+        created_at: "2026-01-01T00:00:00.000Z",
+        attempt: 1,
+        max_attempts: 3,
+        reason: "unidiomatic",
+        will_reroll: true,
+        verb: "ouvrir",
+        tense: "Présent",
+        clause_form: "Affirmative",
+        frame: "COD",
+        subject: "Nous",
+        complement: "la porte",
+        line1_prompt: "Nous ___ la porte.",
+        expected_line1: "Nous ouvrons la porte.",
+        expected_line2: "Nous l'ouvrons.",
+        llm_provider: "gemini",
+        roll: null,
+        prompt: null,
+        viewer_id: "",
+      },
+      {
+        id: "b",
+        created_at: "2026-01-02T00:00:00.000Z",
+        attempt: 3,
+        max_attempts: 3,
+        reason: "incoherent situation",
+        will_reroll: false,
+        verb: "être",
+        tense: "Passé composé",
+        clause_form: "Negative",
+        frame: "Copula",
+        subject: "Julien",
+        complement: "",
+        line1_prompt: "Julien n'___ pas là.",
+        expected_line1: "Julien n'a pas été là.",
+        expected_line2: "Il n'y a pas été.",
+        llm_provider: "gemini",
+        roll: null,
+        prompt: null,
+        viewer_id: "",
+      },
+    ];
+    expect(rerollOutcomeLabel(items[0]!)).toBe("Rerolled");
+    expect(rerollOutcomeLabel(items[1]!)).toBe("Retry cap");
+    expect(filterRerollCatalogItems(items, { q: "", verb: "être", reason: "" })).toHaveLength(1);
+    expect(filterRerollCatalogItems(items, { q: "porte", verb: "", reason: "" })[0]?.id).toBe("a");
+    expect(rerollCatalogFacets(items).verbs).toEqual(["ouvrir", "être"].sort((a, b) =>
+      a.localeCompare(b, "fr")
+    ));
+  });
+
+  it("invokes onDeniedAttempt when the gate denies", async () => {
+    const denied: Array<{ reason: string; willReroll: boolean }> = [];
+    const result = await runNaturalFrenchGateLoop({
+      generate: async () => ({ ok: true }),
+      judge: async () => ({ decision: "deny" as const, reason: "forced_pattern" }),
+      maxAttempts: 2,
+      forceDenies: 0,
+      qaDenyPauseMs: 0,
+      log: () => undefined,
+      onDeniedAttempt: ({ entry, willReroll }) => {
+        denied.push({ reason: entry.reason, willReroll });
+      },
+    });
+    expect(result.outcome).toBe("retry_cap");
+    expect(denied).toEqual([
+      { reason: "forced_pattern", willReroll: true },
+      { reason: "forced_pattern", willReroll: false },
+    ]);
+  });
+
+  it("wires the admin menu, page, and API", () => {
+    const nav = fs.readFileSync(path.resolve(ROOT, "src/components/NavShell.tsx"), "utf8");
+    const access = fs.readFileSync(path.resolve(ROOT, "src/lib/access.ts"), "utf8");
+    const generate = fs.readFileSync(
+      path.resolve(ROOT, "src/lib/llm/generate-drill.ts"),
+      "utf8"
+    );
+    expect(nav).toContain('href: "/rerolls"');
+    expect(nav).toContain('label: "Rerolls"');
+    expect(access).toContain('"/rerolls"');
+    expect(generate).toContain("recordGateReroll");
+    expect(generate).toContain("onDeniedAttempt");
+    expect(fs.existsSync(path.resolve(ROOT, "src/app/rerolls/page.tsx"))).toBe(true);
+    expect(fs.existsSync(path.resolve(ROOT, "src/app/api/rerolls/route.ts"))).toBe(true);
+  });
+});

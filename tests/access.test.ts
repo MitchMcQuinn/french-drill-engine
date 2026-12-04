@@ -41,10 +41,19 @@ describe("access roles", () => {
     expect(menuHrefsForRole("user")).not.toContain("/vocabulary");
     expect(menuHrefsForRole("admin")).toContain("/admin");
     expect(menuHrefsForRole("admin")).toContain("/catalog");
+    expect(menuHrefsForRole("admin")).toContain("/rerolls");
     expect(menuHrefsForRole("admin")).toContain("/lexicon");
     expect(menuHrefsForRole("admin")).not.toContain("/vocabulary");
     expect(menuHrefsForRole("super_admin")).toEqual(
-      expect.arrayContaining(["/catalog", "/admin", "/config", "/guardrails", "/lexicon", "/vocabulary"])
+      expect.arrayContaining([
+        "/catalog",
+        "/rerolls",
+        "/admin",
+        "/config",
+        "/guardrails",
+        "/lexicon",
+        "/vocabulary",
+      ])
     );
   });
 });

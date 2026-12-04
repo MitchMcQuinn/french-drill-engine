@@ -4,36 +4,23 @@ import { useEffect, useState } from "react";
 import { LoadingArrows } from "@/components/LoadingArrows";
 import {
   nextRollTreeWaitIndex,
-  ROLL_TREE_WAIT_PENDING,
+  ROLL_TREE_WAIT_DECISIONS,
   ROLL_TREE_WAIT_PHASE_MS,
   rollTreeWaitDecisionAt,
 } from "@/lib/roll-tree-wait";
 
-/** Spinner + rotating decision line. Pass real `decisions` from the roll when known. */
-export function RollTreeWaitAnimation({
-  active = true,
-  decisions,
-}: {
-  active?: boolean;
-  /** When set, cycle these honest lines; otherwise stay on the pending opener. */
-  decisions?: readonly string[] | null;
-}) {
-  const lines = decisions && decisions.length > 0 ? decisions : [ROLL_TREE_WAIT_PENDING];
+/** Spinner + rotating generic decision copy while a drill generates. */
+export function RollTreeWaitAnimation({ active = true }: { active?: boolean }) {
   const [index, setIndex] = useState(0);
-  const decision = rollTreeWaitDecisionAt(index, lines);
+  const decision = rollTreeWaitDecisionAt(index);
 
   useEffect(() => {
-    setIndex(0);
-  }, [decisions]);
-
-  useEffect(() => {
-    if (!active || lines.length <= 1) return;
-    if (index >= lines.length - 1) return;
+    if (!active) return;
     const timer = window.setTimeout(() => {
-      setIndex((i) => nextRollTreeWaitIndex(i, lines.length));
+      setIndex((i) => nextRollTreeWaitIndex(i, ROLL_TREE_WAIT_DECISIONS.length));
     }, ROLL_TREE_WAIT_PHASE_MS);
     return () => window.clearTimeout(timer);
-  }, [active, index, lines.length]);
+  }, [active, index]);
 
   return (
     <div

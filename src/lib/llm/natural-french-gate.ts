@@ -152,6 +152,13 @@ export async function runNaturalFrenchGateLoop<T>(params: {
   forceDenies?: number;
   qaDenyPauseMs?: number;
   log?: (entry: NaturalFrenchGateAttemptLog) => void;
+  /** Fired on every deny so admins can catalog why a regenerate was needed. */
+  onDeniedAttempt?: (info: {
+    entry: NaturalFrenchGateAttemptLog;
+    payload: T;
+    willReroll: boolean;
+    maxAttempts: number;
+  }) => void;
 }): Promise<NaturalFrenchGateLoopResult<T>> {
   const maxAttempts = Math.max(1, params.maxAttempts ?? NATURAL_FRENCH_GATE_MAX_ATTEMPTS);
   const forceDenies = Math.max(0, Math.min(params.forceDenies ?? 0, maxAttempts));
@@ -184,7 +191,10 @@ export async function runNaturalFrenchGateLoop<T>(params: {
       return { payload, attempts: attempt, outcome: "approve", logs };
     }
 
-    if (pauseMs > 0 && attempt < maxAttempts) {
+    const willReroll = attempt < maxAttempts;
+    params.onDeniedAttempt?.({ entry, payload, willReroll, maxAttempts });
+
+    if (pauseMs > 0 && willReroll) {
       await new Promise((resolve) => setTimeout(resolve, pauseMs));
     }
   }

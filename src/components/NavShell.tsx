@@ -12,6 +12,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  RefreshCw,
   ScrollText,
   Shield,
   SlidersHorizontal,
@@ -32,6 +33,7 @@ const MENU_ITEMS = [
   { href: "/guardrails", label: "Guardrails", hint: "How practice adapts", icon: SlidersHorizontal, minRole: "user", group: "main" },
   { href: "/lexicon", label: "Lexicon", hint: "Words", icon: BookOpen, minRole: "user", group: "main" },
   { href: "/catalog", label: "Catalog", hint: "Saved drills", icon: Library, minRole: "admin", group: "admin" },
+  { href: "/rerolls", label: "Rerolls", hint: "Gate denials", icon: RefreshCw, minRole: "admin", group: "admin" },
   { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin", group: "admin" },
   { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin", group: "admin" },
 ] as const;
