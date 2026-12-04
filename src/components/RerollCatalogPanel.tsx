@@ -109,6 +109,8 @@ export function RerollCatalogPanel() {
   const [generationSummary, setGenerationSummary] = useState<GenerationSummary | null>(null);
   const [generationTimeline, setGenerationTimeline] = useState<RerollHealthPoint[]>([]);
   const [adaptiveRules, setAdaptiveRules] = useState<AdaptiveRule[]>([]);
+  const [adaptiveBusyRuleKey, setAdaptiveBusyRuleKey] = useState<string | null>(null);
+  const [adaptiveBulkBusy, setAdaptiveBulkBusy] = useState(false);
 
   useEffect(() => {
     void fetch("/api/auth/me")
@@ -189,6 +191,44 @@ export function RerollCatalogPanel() {
     }
   }
 
+  async function disableAdaptiveRule(ruleKey: string) {
+    setAdaptiveBusyRuleKey(ruleKey);
+    setError(null);
+    try {
+      const res = await fetch("/api/rerolls/adaptive-rules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rule_key: ruleKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not disable adaptive rule.");
+      setAdaptiveRules(data.adaptive_rules ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not disable adaptive rule.");
+    } finally {
+      setAdaptiveBusyRuleKey(null);
+    }
+  }
+
+  async function clearActiveAdaptiveRules() {
+    setAdaptiveBulkBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/rerolls/adaptive-rules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clear_active: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not clear adaptive rules.");
+      setAdaptiveRules(data.adaptive_rules ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not clear adaptive rules.");
+    } finally {
+      setAdaptiveBulkBusy(false);
+    }
+  }
+
   return (
     <PageLoading loading={allowed !== true || !items} label="Loading reroll catalog">
       {allowed === true && items ? (
@@ -255,6 +295,16 @@ export function RerollCatalogPanel() {
               <div className="flex items-center gap-1.5">
                 <h2 className="text-base font-semibold text-white">Adaptive constraints</h2>
                 <InfoTooltip text="A guarded auto-tightening layer. When the same safe-to-classify reroll pattern repeats, Encore can temporarily block that exact verb × noun × frame pair before generation." />
+                <div className="ml-auto">
+                  <button
+                    type="button"
+                    disabled={adaptiveRules.length === 0 || adaptiveBulkBusy}
+                    onClick={() => void clearActiveAdaptiveRules()}
+                    className="inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-black px-3 py-1.5 text-xs text-zinc-200 hover:border-zinc-500 disabled:opacity-50 cursor-pointer"
+                  >
+                    {adaptiveBulkBusy ? "Clearing…" : "Clear active"}
+                  </button>
+                </div>
               </div>
             </div>
             <div className="px-5 sm:px-6 py-4">
@@ -279,6 +329,14 @@ export function RerollCatalogPanel() {
                         <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200">
                           {rule.hit_count} reroll hit{rule.hit_count === 1 ? "" : "s"}
                         </span>
+                        <button
+                          type="button"
+                          disabled={adaptiveBusyRuleKey === rule.rule_key}
+                          onClick={() => void disableAdaptiveRule(rule.rule_key)}
+                          className="ml-auto inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-black px-2.5 py-1 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-50 cursor-pointer"
+                        >
+                          {adaptiveBusyRuleKey === rule.rule_key ? "Disabling…" : "Disable"}
+                        </button>
                       </div>
                       <p className="mt-2 text-sm text-zinc-300">{rule.explanation}</p>
                       <p className="mt-1 text-xs text-zinc-500">

@@ -39,6 +39,7 @@ export const API_RATE_LIMITS = {
   accessWrite: { limit: 20, windowMs: 60_000 },
   catalogRead: { limit: 60, windowMs: 60_000 },
   rerollCatalogRead: { limit: 60, windowMs: 60_000 },
+  rerollCatalogWrite: { limit: 20, windowMs: 60_000 },
   rerollBatch: { limit: 4, windowMs: 60_000 },
   accessRequest: { limit: 8, windowMs: 60_000 },
 } as const;

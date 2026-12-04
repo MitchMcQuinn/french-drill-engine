@@ -1390,6 +1390,40 @@ export function listAdaptiveRollRules(params?: {
   return rows.map(adaptiveRollRuleFromRow);
 }
 
+export function disableAdaptiveRollRule(ruleKey: string): AdaptiveRollRuleRecord | null {
+  if (!ruleKey.trim()) return null;
+  const now = new Date().toISOString();
+  getDb()
+    .update(adaptiveRollRules)
+    .set({ active: false, updatedAt: now })
+    .where(eq(adaptiveRollRules.ruleKey, ruleKey))
+    .run();
+  const row = getDb()
+    .select()
+    .from(adaptiveRollRules)
+    .where(eq(adaptiveRollRules.ruleKey, ruleKey))
+    .get();
+  return row ? adaptiveRollRuleFromRow(row) : null;
+}
+
+export function clearActiveAdaptiveRollRules(): number {
+  const activeRows = getDb()
+    .select({ ruleKey: adaptiveRollRules.ruleKey })
+    .from(adaptiveRollRules)
+    .where(eq(adaptiveRollRules.active, true))
+    .all();
+  if (activeRows.length === 0) return 0;
+  const now = new Date().toISOString();
+  for (const row of activeRows) {
+    getDb()
+      .update(adaptiveRollRules)
+      .set({ active: false, updatedAt: now })
+      .where(eq(adaptiveRollRules.ruleKey, row.ruleKey))
+      .run();
+  }
+  return activeRows.length;
+}
+
 function rollMetaLabel(node: { lemma?: string; metadata?: Record<string, unknown> } | null) {
   if (!node) return "";
   const label = typeof node.metadata?.label === "string" ? node.metadata.label.trim() : "";

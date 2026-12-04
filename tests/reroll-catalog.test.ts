@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  clearActiveAdaptiveRollRules,
+  disableAdaptiveRollRule,
   listAdaptiveRollRules,
   listGateRerolls,
   listGenerationOutcomes,
@@ -148,6 +150,73 @@ describe("reroll catalog", () => {
     expect(explainAdaptiveRule(found!)).toMatch(/temporarily blocked/i);
   });
 
+  it("lets admins disable one adaptive rule or clear the active set", () => {
+    const active = listAdaptiveRollRules({ activeOnly: true, limit: 50 });
+    const first = active[0];
+    if (!first) return;
+    const disabled = disableAdaptiveRollRule(first.rule_key);
+    expect(disabled?.active).toBe(false);
+
+    recordGateReroll({
+      attempt: 1,
+      maxAttempts: 3,
+      reason: `clear active locative ${Date.now()} locative mismatch`,
+      willReroll: true,
+      roll: {
+        ...stubRoll(),
+        roll_id: "roll-clear-1",
+        syntactic_frame: {
+          ...stubNode("frame_core_aux_etre", "syntactic_frame", "Core Auxiliary Être"),
+          metadata: { label: "Core Auxiliary Être", code: "core_aux_etre" },
+        },
+        verb: stubNode("verb_monter", "verb", "monter"),
+        complement_noun: stubNode("noun_cave", "noun", "cave"),
+        locked_preposition: "dans",
+        determiner_mode: "definite" as const,
+        determiner_surface: "la",
+        complement_phrase: "dans la cave",
+      },
+      prompt: {
+        ...stubPrompt(),
+        line1_prompt: "Il ne ______ pas monté dans la cave.",
+        expected_line1_canonical: "Il n'est pas monté dans la cave.",
+      },
+      llmProvider: "gemini",
+      viewerId: "test:viewer",
+    });
+    recordGateReroll({
+      attempt: 1,
+      maxAttempts: 3,
+      reason: `clear active locative ${Date.now()} wrong preposition for location`,
+      willReroll: true,
+      roll: {
+        ...stubRoll(),
+        roll_id: "roll-clear-2",
+        syntactic_frame: {
+          ...stubNode("frame_core_aux_etre", "syntactic_frame", "Core Auxiliary Être"),
+          metadata: { label: "Core Auxiliary Être", code: "core_aux_etre" },
+        },
+        verb: stubNode("verb_monter", "verb", "monter"),
+        complement_noun: stubNode("noun_cave", "noun", "cave"),
+        locked_preposition: "dans",
+        determiner_mode: "definite" as const,
+        determiner_surface: "la",
+        complement_phrase: "dans la cave",
+      },
+      prompt: {
+        ...stubPrompt(),
+        line1_prompt: "Il ne ______ pas monté dans la cave.",
+        expected_line1_canonical: "Il n'est pas monté dans la cave.",
+      },
+      llmProvider: "gemini",
+      viewerId: "test:viewer",
+    });
+    expect(listAdaptiveRollRules({ activeOnly: true, limit: 50 }).length).toBeGreaterThanOrEqual(1);
+    const cleared = clearActiveAdaptiveRollRules();
+    expect(cleared).toBeGreaterThanOrEqual(1);
+    expect(listAdaptiveRollRules({ activeOnly: true, limit: 50 })).toHaveLength(0);
+  });
+
   it("filters and labels catalog rows", () => {
     const items = [
       {
@@ -255,8 +324,15 @@ describe("reroll catalog", () => {
     expect(generate).toContain("onDeniedAttempt");
     const route = fs.readFileSync(path.resolve(ROOT, "src/app/api/rerolls/route.ts"), "utf8");
     const panel = fs.readFileSync(path.resolve(ROOT, "src/components/RerollCatalogPanel.tsx"), "utf8");
+    const adaptiveRoute = fs.readFileSync(
+      path.resolve(ROOT, "src/app/api/rerolls/adaptive-rules/route.ts"),
+      "utf8"
+    );
     expect(fs.existsSync(path.resolve(ROOT, "src/app/rerolls/page.tsx"))).toBe(true);
     expect(fs.existsSync(path.resolve(ROOT, "src/app/api/rerolls/route.ts"))).toBe(true);
+    expect(fs.existsSync(path.resolve(ROOT, "src/app/api/rerolls/adaptive-rules/route.ts"))).toBe(
+      true
+    );
     expect(generate).toContain("recordGenerationOutcome");
     expect(route).toContain("generation_summary");
     expect(route).toContain("generation_timeline");
@@ -268,5 +344,10 @@ describe("reroll catalog", () => {
     expect(panel).not.toContain("UTC");
     expect(panel).toContain("Adaptive constraints");
     expect(panel).toContain("No adaptive exact-pair blocks are active yet.");
+    expect(panel).toContain("Clear active");
+    expect(panel).toContain("Disable");
+    expect(panel).toContain("/api/rerolls/adaptive-rules");
+    expect(adaptiveRoute).toContain("clear_active");
+    expect(adaptiveRoute).toContain("disableAdaptiveRollRule");
   });
 });
