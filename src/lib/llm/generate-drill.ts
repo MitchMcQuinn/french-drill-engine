@@ -9,6 +9,7 @@ import {
   isNullExerciseKey,
   pickApprovedCatalogDrillForConfig,
   recordGateReroll,
+  recordGenerationOutcome,
 } from "@/db/repository";
 import {
   ensureCoordinatedClauses,
