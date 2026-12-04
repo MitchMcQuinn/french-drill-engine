@@ -310,5 +310,5 @@ export type VerbConjugationTable = z.infer<typeof VerbConjugationTableSchema>;
 export interface GeneratedDrillPayload {
   roll: RollResult;
   prompt: PromptRenderOutput;
-  llm_provider: "gemini" | "fallback" | "replay" | "catalog";
+  llm_provider: "gemini" | "fallback" | "replay" | "catalog" | "null_catalog";
 }

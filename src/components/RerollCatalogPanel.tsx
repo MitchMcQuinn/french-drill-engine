@@ -190,6 +190,16 @@ export function RerollCatalogPanel() {
                       {open ? (
                         <div className="border-t border-zinc-900 bg-black/40 px-5 sm:px-6 py-4 space-y-3 text-sm">
                           <dl className="grid gap-2 sm:grid-cols-2 text-zinc-300">
+                            {item.catalog_key ? (
+                              <div className="sm:col-span-2">
+                                <dt className="text-xs uppercase tracking-wide text-zinc-500">
+                                  Catalog key
+                                </dt>
+                                <dd className="font-mono text-xs break-all text-zinc-400">
+                                  {item.catalog_key}
+                                </dd>
+                              </div>
+                            ) : null}
                             <div>
                               <dt className="text-xs uppercase tracking-wide text-zinc-500">
                                 Clause

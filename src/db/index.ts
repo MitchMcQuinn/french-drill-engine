@@ -135,6 +135,7 @@ function createTables(sqlite: Database.Database) {
     CREATE TABLE IF NOT EXISTS gate_rerolls (
       id TEXT PRIMARY KEY,
       created_at TEXT NOT NULL,
+      catalog_key TEXT NOT NULL DEFAULT '',
       attempt INTEGER NOT NULL,
       max_attempts INTEGER NOT NULL,
       reason TEXT NOT NULL,
@@ -155,6 +156,17 @@ function createTables(sqlite: Database.Database) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_gate_rerolls_created ON gate_rerolls(created_at);
+
+    CREATE TABLE IF NOT EXISTS null_exercises (
+      catalog_key TEXT PRIMARY KEY,
+      reason TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      hit_count INTEGER NOT NULL DEFAULT 1,
+      line1_prompt TEXT NOT NULL DEFAULT '',
+      verb TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL DEFAULT ''
+    );
   `);
 }
 
@@ -182,6 +194,13 @@ function migrateSchema(sqlite: Database.Database) {
   if (Array.isArray(viewerStatCols) && !viewerStatCols.some((c) => c.name === "static_weight")) {
     sqlite.exec(`ALTER TABLE viewer_node_stats ADD COLUMN static_weight REAL`);
   }
+  const gateRerollCols = sqlite.pragma("table_info(gate_rerolls)") as Array<{ name: string }>;
+  if (Array.isArray(gateRerollCols) && gateRerollCols.length > 0) {
+    if (!gateRerollCols.some((c) => c.name === "catalog_key")) {
+      sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN catalog_key TEXT NOT NULL DEFAULT ''`);
+    }
+  }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {

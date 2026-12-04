@@ -91,6 +91,7 @@ describe("reroll catalog", () => {
       {
         id: "a",
         created_at: "2026-01-01T00:00:00.000Z",
+        catalog_key: "decl|pres|cod|verb_ouvrir|noun_porte|subj_nous|definite|||",
         attempt: 1,
         max_attempts: 3,
         reason: "unidiomatic",
@@ -112,6 +113,7 @@ describe("reroll catalog", () => {
       {
         id: "b",
         created_at: "2026-01-02T00:00:00.000Z",
+        catalog_key: "neg|pc|cop|verb_etre||subj_julien|none|||",
         attempt: 3,
         max_attempts: 3,
         reason: "incoherent situation",

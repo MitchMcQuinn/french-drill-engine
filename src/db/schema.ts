@@ -83,6 +83,7 @@ export const sharedDrills = sqliteTable("shared_drills", {
 export const gateRerolls = sqliteTable("gate_rerolls", {
   id: text("id").primaryKey(),
   createdAt: text("created_at").notNull(),
+  catalogKey: text("catalog_key").notNull().default(""),
   attempt: integer("attempt").notNull(),
   maxAttempts: integer("max_attempts").notNull(),
   reason: text("reason").notNull(),
@@ -100,6 +101,21 @@ export const gateRerolls = sqliteTable("gate_rerolls", {
   rollJson: text("roll_json").notNull(),
   promptJson: text("prompt_json").notNull(),
   viewerId: text("viewer_id").notNull().default(""),
+});
+
+/**
+ * Roll catalog keys rejected by the natural-French gate.
+ * Future rolls with the same key are denied without another LLM review.
+ */
+export const nullExercises = sqliteTable("null_exercises", {
+  catalogKey: text("catalog_key").primaryKey(),
+  reason: text("reason").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  hitCount: integer("hit_count").notNull().default(1),
+  line1Prompt: text("line1_prompt").notNull().default(""),
+  verb: text("verb").notNull().default(""),
+  subject: text("subject").notNull().default(""),
 });
 
 export const viewerNodeStats = sqliteTable(

@@ -9,6 +9,7 @@ import {
   nodes,
   nodeWeightHistory,
   gateRerolls,
+  nullExercises,
   sharedDrills,
   usageDaily,
   viewerEngineConfig,
@@ -28,8 +29,9 @@ import {
   catalogItemFromParts,
   type CatalogListItem,
 } from "@/lib/catalog-ux";
+import { rollMatchesEnabledNodes } from "@/lib/null-exercises";
 import { sharedDrillCatalogKey, type SharedDrillRecord } from "@/lib/shared-catalog";
-import type { VerbConjugationTable } from "@/lib/types";
+import type { GeneratedDrillPayload, VerbConjugationTable } from "@/lib/types";
 import { SEED_NODES } from "./seed-data";
 import {
   buildAnalyticsProgress,
@@ -1239,6 +1241,7 @@ export class DailyGenerateLimitError extends Error {
 export type GateRerollRecord = {
   id: string;
   created_at: string;
+  catalog_key: string;
   attempt: number;
   max_attempts: number;
   reason: string;
@@ -1258,6 +1261,68 @@ export type GateRerollRecord = {
   viewer_id: string;
 };
 
+function rollMetaLabel(node: { lemma?: string; metadata?: Record<string, unknown> } | null) {
+  if (!node) return "";
+  const label = typeof node.metadata?.label === "string" ? node.metadata.label.trim() : "";
+  return label || node.lemma?.trim() || "";
+}
+
+export function isNullExerciseKey(catalogKey: string): boolean {
+  if (!catalogKey) return false;
+  const row = getDb()
+    .select({ catalogKey: nullExercises.catalogKey })
+    .from(nullExercises)
+    .where(eq(nullExercises.catalogKey, catalogKey))
+    .get();
+  return Boolean(row);
+}
+
+export function recordNullExercise(params: {
+  catalogKey: string;
+  reason: string;
+  line1Prompt?: string;
+  verb?: string;
+  subject?: string;
+}): void {
+  const key = params.catalogKey.trim();
+  if (!key) return;
+  const now = new Date().toISOString();
+  const reason = params.reason.trim() || "unspecified";
+  const existing = getDb()
+    .select()
+    .from(nullExercises)
+    .where(eq(nullExercises.catalogKey, key))
+    .get();
+  if (existing) {
+    getDb()
+      .update(nullExercises)
+      .set({
+        reason,
+        updatedAt: now,
+        hitCount: existing.hitCount + 1,
+        line1Prompt: params.line1Prompt ?? existing.line1Prompt,
+        verb: params.verb ?? existing.verb,
+        subject: params.subject ?? existing.subject,
+      })
+      .where(eq(nullExercises.catalogKey, key))
+      .run();
+    return;
+  }
+  getDb()
+    .insert(nullExercises)
+    .values({
+      catalogKey: key,
+      reason,
+      createdAt: now,
+      updatedAt: now,
+      hitCount: 1,
+      line1Prompt: params.line1Prompt ?? "",
+      verb: params.verb ?? "",
+      subject: params.subject ?? "",
+    })
+    .run();
+}
+
 export function recordGateReroll(params: {
   attempt: number;
   maxAttempts: number;
@@ -1270,21 +1335,18 @@ export function recordGateReroll(params: {
 }): GateRerollRecord {
   const id = `reroll_${crypto.randomUUID().slice(0, 12)}`;
   const createdAt = new Date().toISOString();
-  const rollMetaLabel = (node: { lemma?: string; metadata?: Record<string, unknown> } | null) => {
-    if (!node) return "";
-    const label =
-      typeof node.metadata?.label === "string" ? node.metadata.label.trim() : "";
-    return label || node.lemma?.trim() || "";
-  };
+  const catalogKey = sharedDrillCatalogKey(params.roll);
+  const reason = params.reason.trim() || "unspecified";
 
   getDb()
     .insert(gateRerolls)
     .values({
       id,
       createdAt,
+      catalogKey,
       attempt: params.attempt,
       maxAttempts: params.maxAttempts,
-      reason: params.reason.trim() || "unspecified",
+      reason,
       willReroll: params.willReroll,
       verb: params.roll.verb.lemma ?? "",
       tense: rollMetaLabel(params.roll.tense_mood),
@@ -1302,12 +1364,24 @@ export function recordGateReroll(params: {
     })
     .run();
 
+  // Skip registering forced QA denials as permanent null keys.
+  if (reason !== "forced_deny") {
+    recordNullExercise({
+      catalogKey,
+      reason,
+      line1Prompt: params.prompt.line1_prompt ?? "",
+      verb: params.roll.verb.lemma ?? "",
+      subject: params.roll.subject.lemma ?? "",
+    });
+  }
+
   return {
     id,
     created_at: createdAt,
+    catalog_key: catalogKey,
     attempt: params.attempt,
     max_attempts: params.maxAttempts,
-    reason: params.reason.trim() || "unspecified",
+    reason,
     will_reroll: params.willReroll,
     verb: params.roll.verb.lemma ?? "",
     tense: rollMetaLabel(params.roll.tense_mood),
@@ -1329,6 +1403,7 @@ function gateRerollFromRow(row: typeof gateRerolls.$inferSelect): GateRerollReco
   return {
     id: row.id,
     created_at: row.createdAt,
+    catalog_key: row.catalogKey ?? "",
     attempt: row.attempt,
     max_attempts: row.maxAttempts,
     reason: row.reason,
@@ -1357,4 +1432,40 @@ export function listGateRerolls(limit = 200): GateRerollRecord[] {
     .limit(Math.max(1, Math.min(limit, 500)))
     .all();
   return rows.map(gateRerollFromRow);
+}
+
+/**
+ * After three null rolls, serve an approved saved drill whose nodes are still
+ * enabled in the learner's grammar / lexicon configuration.
+ */
+export function pickApprovedCatalogDrillForConfig(
+  nodes: NodeRecord[],
+  opts?: { excludeCatalogKeys?: ReadonlySet<string>; rng?: () => number }
+): GeneratedDrillPayload | null {
+  const enabled = new Set(nodes.filter((n) => n.config.enabled).map((n) => n.node_id));
+  const exclude = opts?.excludeCatalogKeys ?? new Set<string>();
+  const rows = getDb()
+    .select()
+    .from(sharedDrills)
+    .where(eq(sharedDrills.approved, true))
+    .orderBy(desc(sharedDrills.updatedAt))
+    .all();
+
+  const matches: GeneratedDrillPayload[] = [];
+  for (const row of rows) {
+    if (exclude.has(row.catalogKey)) continue;
+    const roll = parseCatalogJson<RollResult>(row.rollJson);
+    const prompt = parseCatalogJson<PromptRenderOutput>(row.promptJson);
+    if (!roll || !prompt) continue;
+    if (!rollMatchesEnabledNodes(roll, enabled)) continue;
+    matches.push({
+      roll,
+      prompt,
+      llm_provider: "catalog",
+    });
+  }
+  if (matches.length === 0) return null;
+  const rng = opts?.rng ?? Math.random;
+  const index = Math.min(matches.length - 1, Math.max(0, Math.floor(rng() * matches.length)));
+  return matches[index]!;
 }

@@ -12,7 +12,7 @@ export const NATURAL_FRENCH_GATE_QA_DENY_PAUSE_MS = 600;
 export const NATURAL_FRENCH_GATE_DECISIONS = ["approve", "deny"] as const;
 export type NaturalFrenchGateDecision = (typeof NATURAL_FRENCH_GATE_DECISIONS)[number];
 
-export type NaturalFrenchGateOutcome = "approve" | "retry_cap";
+export type NaturalFrenchGateOutcome = "approve" | "retry_cap" | "catalog_fallback";
 
 export interface NaturalFrenchGateVerdict {
   decision: NaturalFrenchGateDecision;
