@@ -12,9 +12,10 @@ function sameAppPath(url: URL, pathname: string): boolean {
 }
 
 /**
- * Snapshot the current view, then crossfade to the next via the View
- * Transition API. Next.js layout `children` is a live slot, so we cannot keep
- * the previous page by holding that element in state — VT paints it.
+ * Snapshot the current view, then run a sequential View Transition:
+ * A fades out fully → brief empty hold → B fades in (no crossfade).
+ * Next.js layout `children` is a live slot, so we cannot keep the previous
+ * page by holding that element in state — VT paints it.
  *
  * Resolve the update callback in useLayoutEffect (DOM already committed) so
  * the "new" snapshot is the navigated tree, not a half-painted intermediate.

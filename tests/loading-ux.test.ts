@@ -45,11 +45,11 @@ describe("view transitions and loading arrows", () => {
     expect(css).toContain("ease-in-out");
   });
 
-  it("fades A out fully, then fades B in with no overlap or second content fade", () => {
+  it("fades A out fully, holds empty, then fades B in with no overlap", () => {
     expect(VIEW_FADE_OUT_MS).toBe(280);
-    expect(VIEW_HOLD_MS).toBe(0);
+    expect(VIEW_HOLD_MS).toBe(120);
     expect(VIEW_FADE_IN_MS).toBe(320);
-    expect(VIEW_TRANSITION_MS).toBe(600);
+    expect(VIEW_TRANSITION_MS).toBe(720);
     const nav = fs.readFileSync(NAV, "utf8");
     const stage = fs.readFileSync(STAGE, "utf8");
     const css = fs.readFileSync(GLOBALS, "utf8");
@@ -63,6 +63,7 @@ describe("view transitions and loading arrows", () => {
     expect(stage).toContain("useViewTransitionClicks");
     expect(stage).toContain("activeVtRef");
     expect(stage).toContain("useLayoutEffect");
+    expect(stage).toContain("sequential");
     // Content reveal must not run a second opacity animation after VT.
     expect(arrows).not.toContain("app-content-fade");
     expect(arrows).toContain("data-app-content");
@@ -75,9 +76,11 @@ describe("view transitions and loading arrows", () => {
     expect(css).toContain("::view-transition-old(encore-view)");
     expect(css).toContain("::view-transition-new(encore-view)");
     expect(css).toContain("::view-transition-group(encore-view)");
-    expect(css).toContain("appViewSequentialOut 600ms ease-in-out both");
-    expect(css).toContain("appViewSequentialIn 600ms ease-in-out both");
-    expect(css).toContain("animation-duration: 600ms");
+    expect(css).toContain("appViewSequentialOut 720ms ease-in-out both");
+    expect(css).toContain("appViewSequentialIn 720ms ease-in-out both");
+    expect(css).toContain("animation-duration: 720ms");
+    expect(css).toContain("38.9%");
+    expect(css).toContain("55.6%");
     expect(css).toContain("background-color: #000000");
     expect(css).toContain("mix-blend-mode: normal");
     expect(css).toContain("@keyframes encoreSpin");

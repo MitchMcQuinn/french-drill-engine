@@ -85,16 +85,16 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /*
- * Sequential: A fully out, then B in — no overlap, no deliberate pause.
- * Keyframe % of 600ms total (280 out + 320 in): out ends ~47%, then B in.
- * Opaque black on the group so the mid-swap opacity:0 does not reveal the
- * live DOM (that flash was the earlier double-fade bug).
+ * Strictly sequential: A fully out → brief empty hold → B in.
+ * Keyframe % of 720ms total (280 out + 120 hold + 320 in):
+ *   out ends ~38.9%, hold through ~55.6%, then B fades in.
+ * Opaque black on the group so the empty hold does not flash live DOM.
  */
 @keyframes appViewSequentialOut {
   0% {
     opacity: 1;
   }
-  47%,
+  38.9%,
   100% {
     opacity: 0;
   }
@@ -102,7 +102,7 @@ input[type="range"]::-moz-range-thumb {
 
 @keyframes appViewSequentialIn {
   0%,
-  47% {
+  55.6% {
     opacity: 0;
   }
   100% {
@@ -138,7 +138,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::view-transition-group(encore-view) {
-  animation-duration: 600ms;
+  animation-duration: 720ms;
   background-color: #000000;
 }
 
@@ -147,13 +147,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::view-transition-old(encore-view) {
-  animation: appViewSequentialOut 600ms ease-in-out both;
+  animation: appViewSequentialOut 720ms ease-in-out both;
   mix-blend-mode: normal;
   z-index: 2;
 }
 
 ::view-transition-new(encore-view) {
-  animation: appViewSequentialIn 600ms ease-in-out both;
+  animation: appViewSequentialIn 720ms ease-in-out both;
   mix-blend-mode: normal;
   z-index: 1;
 }
