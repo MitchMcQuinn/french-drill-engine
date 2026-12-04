@@ -182,11 +182,11 @@ input[type="range"]::-moz-range-thumb {
   opacity: 1;
 }
 
-/* Practice generate wait: dependency-tree walkthrough */
+/* Practice generate wait: soft swap of the decision line under the arrows */
 @keyframes rollTreeCopyIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -194,42 +194,8 @@ input[type="range"]::-moz-range-thumb {
   }
 }
 
-@keyframes rollTreeBar {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes rollTreePulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
 .roll-tree-wait-copy {
-  animation: rollTreeCopyIn 280ms ease-out both;
-}
-
-.roll-tree-wait-bar {
-  transform-origin: left center;
-  animation: rollTreeBar linear both;
-}
-
-.roll-tree-chip-active,
-.roll-tree-node-active {
-  animation: rollTreePulse 1.1s ease-in-out infinite;
-}
-
-.roll-tree-edge-lit {
-  stroke-dasharray: 4 3;
-  animation: rollTreePulse 1.4s ease-in-out infinite;
+  animation: rollTreeCopyIn 220ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -251,11 +217,7 @@ input[type="range"]::-moz-range-thumb {
     transition: none;
   }
 
-  .roll-tree-wait-copy,
-  .roll-tree-wait-bar,
-  .roll-tree-chip-active,
-  .roll-tree-node-active,
-  .roll-tree-edge-lit {
+  .roll-tree-wait-copy {
     animation: none;
   }
 }

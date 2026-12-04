@@ -3,31 +3,25 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import {
   nextRollTreeWaitIndex,
-  ROLL_TREE_WAIT_PHASES,
-  rollTreeWaitPhaseAt,
+  ROLL_TREE_WAIT_DECISIONS,
+  rollTreeWaitDecisionAt,
 } from "../src/lib/roll-tree-wait";
 
 const ROOT = process.cwd();
 
 describe("roll tree wait animation", () => {
-  it("walks the six dice stages plus lookahead and compose", () => {
-    expect(ROLL_TREE_WAIT_PHASES.map((p) => p.id)).toEqual([
-      "lookahead",
-      "clause",
-      "tense",
-      "frame",
-      "verb",
-      "complement",
-      "subject",
-      "compose",
-    ]);
-    expect(rollTreeWaitPhaseAt(0).label).toBe("Lookahead");
-    expect(rollTreeWaitPhaseAt(1).insight.toLowerCase()).toMatch(/clause/);
-    expect(nextRollTreeWaitIndex(7, 8)).toBe(0);
-    expect(nextRollTreeWaitIndex(0, 8)).toBe(1);
+  it("rotates concrete decision lines", () => {
+    expect(ROLL_TREE_WAIT_DECISIONS.length).toBeGreaterThan(5);
+    expect(rollTreeWaitDecisionAt(0).toLowerCase()).toMatch(/clause|checking/);
+    expect(ROLL_TREE_WAIT_DECISIONS.some((d) => /passé composé/i.test(d))).toBe(true);
+    expect(ROLL_TREE_WAIT_DECISIONS.some((d) => /Julien/i.test(d))).toBe(true);
+    expect(nextRollTreeWaitIndex(0, ROLL_TREE_WAIT_DECISIONS.length)).toBe(1);
+    expect(
+      nextRollTreeWaitIndex(ROLL_TREE_WAIT_DECISIONS.length - 1, ROLL_TREE_WAIT_DECISIONS.length)
+    ).toBe(0);
   });
 
-  it("wires the wait UI into Practice generate skeleton", () => {
+  it("keeps the spinner and puts decision text under it on Practice generate", () => {
     const workspace = fs.readFileSync(
       path.resolve(ROOT, "src/components/DrillWorkspace.tsx"),
       "utf8"
@@ -36,13 +30,11 @@ describe("roll tree wait animation", () => {
       path.resolve(ROOT, "src/components/RollTreeWaitAnimation.tsx"),
       "utf8"
     );
-    const css = fs.readFileSync(path.resolve(ROOT, "src/app/globals.css"), "utf8");
     expect(workspace).toContain("RollTreeWaitAnimation");
-    expect(workspace).toContain("data-practice-generating");
+    expect(anim).toContain("LoadingArrows");
     expect(anim).toContain("data-practice-roll-tree-wait");
-    expect(anim).toContain("data-roll-tree-pipeline");
-    expect(anim).toContain("data-roll-tree-svg");
-    expect(css).toContain("roll-tree-wait-bar");
-    expect(css).toContain("roll-tree-chip-active");
+    expect(anim).toContain("data-roll-tree-insight");
+    expect(anim).not.toContain("data-roll-tree-pipeline");
+    expect(anim).not.toContain("data-roll-tree-svg");
   });
 });
