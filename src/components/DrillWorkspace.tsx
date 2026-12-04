@@ -23,21 +23,14 @@ import { VerbLemmaChip } from "@/components/VerbLemmaChip";
 import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
 import { RollTreeWaitAnimation } from "@/components/RollTreeWaitAnimation";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
-import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
-import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
-import { ensureAdverbPositionLocked } from "@/lib/llm/adverb-position";
-import { ensureClozeVerbBlanksConsistent } from "@/lib/llm/cloze-verb-blanks";
-import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
-import {
-  ensureIndefiniteCodCue,
-} from "@/lib/llm/indefinite-cod-cue";
-import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
-import { ensureImperativePersonVisible } from "@/lib/llm/visible-imperative-person";
-import {
-  ensureSubjectGenderVisible,
-  practicePromptGenderCaption,
-} from "@/lib/llm/visible-subject-gender";
+import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
+import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
+import {
+  requestPracticeDrill,
+  readPracticeGenerateContext,
+  shouldPrefetchNextPracticeDrill,
+} from "@/lib/practice-generate";
 import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
@@ -72,7 +65,6 @@ import {
   practiceStreakAfterAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
-  replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
   serializePracticeSession,
   shouldRestorePracticeDrill,
@@ -132,9 +124,31 @@ export function DrillWorkspace() {
   const [sessionReady, setSessionReady] = useState(false);
   const [forceWaitAnim, setForceWaitAnim] = useState(false);
   const skipRestoredGradeScrollRef = useRef(false);
+  const prefetchedRef = useRef<{
+    cacheKey: string;
+    promise: Promise<GeneratedDrillPayload>;
+  } | null>(null);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
     null
   );
+
+  const beginPrefetchNext = useCallback(() => {
+    const { forceBody, replayId, cacheKey } = readPracticeGenerateContext(
+      window.location.search
+    );
+    if (!shouldPrefetchNextPracticeDrill(replayId)) {
+      prefetchedRef.current = null;
+      return;
+    }
+    if (prefetchedRef.current?.cacheKey === cacheKey) return;
+    const promise = requestPracticeDrill({ forceBody, replayId: null }).catch((err) => {
+      if (prefetchedRef.current?.cacheKey === cacheKey) {
+        prefetchedRef.current = null;
+      }
+      throw err;
+    });
+    prefetchedRef.current = { cacheKey, promise };
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -197,7 +211,6 @@ export function DrillWorkspace() {
   };
 
   const loadNextExercise = useCallback(async () => {
-    setLoadingExercise(true);
     setError(null);
     setResult(null);
     setFocusedField(null);
@@ -208,69 +221,29 @@ export function DrillWorkspace() {
     setShowBreakdown(chrome.showBreakdown);
     pendingBreakdownScrollRef.current = false;
 
+    const { forceBody, replayId, cacheKey } = readPracticeGenerateContext(
+      window.location.search
+    );
+    const cached =
+      !replayId && prefetchedRef.current?.cacheKey === cacheKey
+        ? prefetchedRef.current
+        : null;
+    if (cached) {
+      prefetchedRef.current = null;
+    } else {
+      setLoadingExercise(true);
+    }
+
     try {
-      const params = new URLSearchParams(window.location.search);
-      const replayId = replayAttemptIdFromSearch(params.toString());
-      const forceBody: Record<string, string> = {};
-      for (const key of [
-        "forceClauseNodeId",
-        "forceTenseNodeId",
-        "forceFrameNodeId",
-        "forceVerbNodeId",
-        "forceNounNodeId",
-        "forceSubjectNodeId",
-        "forceAdverbNodeId",
-        "forceDeterminerMode",
-        "forceNaturalGateDenies",
-      ] as const) {
-        const value = params.get(key);
-        if (value) forceBody[key] = value;
-      }
-      const res = replayId
-        ? await fetch(`/api/drill/replay?attemptId=${encodeURIComponent(replayId)}`)
-        : await fetch("/api/drill/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(forceBody),
-          });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to generate exercise.");
-      }
-      const payload = data as GeneratedDrillPayload;
-      const repairedPrompt = ensureAdverbPositionLocked(
-        ensureImperativePersonVisible(
-          ensureClozeVerbBlanksConsistent(
-            finalizeNaturalPrompt(
-              ensureIndefiniteCodCue(
-                ensureLine2InstructionMatchesGrade(
-                  ensureSubjectGenderVisible(
-                    ensureRequiredComplementVisible(payload.prompt, payload.roll),
-                    payload.roll
-                  ),
-                  payload.roll
-                ),
-                payload.roll
-              ),
-              payload.roll
-            ),
-            payload.roll
-          ),
-          payload.roll
-        ),
-        payload.roll
-      );
-      const aligned = alignDrillToClozePolarity(payload.roll, repairedPrompt);
-      setDrill({
-        ...payload,
-        roll: aligned.roll,
-        prompt: aligned.prompt,
-      });
+      const prepared = cached
+        ? await cached.promise
+        : await requestPracticeDrill({ forceBody, replayId });
+      setDrill(prepared);
       setQaCanonicals(
         forceBody.forceNaturalGateDenies
           ? {
-              line1: aligned.prompt.expected_line1_canonical,
-              line2: aligned.prompt.expected_line2_canonical,
+              line1: prepared.prompt.expected_line1_canonical,
+              line2: prepared.prompt.expected_line2_canonical,
             }
           : null
       );
@@ -281,15 +254,19 @@ export function DrillWorkspace() {
         window.history.replaceState({}, "", next || "/");
       }
       pendingPromptScrollRef.current = true;
+      // Warm the following drill while the learner works this one.
+      beginPrefetchNext();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
+      // Prefetch may have failed — clear and let the next click fetch fresh.
+      prefetchedRef.current = null;
     } finally {
       setLoadingExercise(false);
     }
-  }, []);
+  }, [beginPrefetchNext]);
 
   useEffect(() => {
-    const replayId = replayAttemptIdFromSearch(window.location.search);
+    const { replayId } = readPracticeGenerateContext(window.location.search);
     const saved = parsePracticeSession(window.localStorage.getItem(PRACTICE_SESSION_STORAGE_KEY));
     if (saved) setStreak(saved.streak);
     if (!replayId && shouldRestorePracticeDrill(saved) && saved?.drill) {
@@ -301,11 +278,13 @@ export function DrillWorkspace() {
         setResult(saved.result as GradeResponse);
       }
       setSessionReady(true);
+      // Restored drills still warm the next generate in the background.
+      beginPrefetchNext();
       return;
     }
     setSessionReady(true);
     void loadNextExercise();
-  }, [loadNextExercise]);
+  }, [loadNextExercise, beginPrefetchNext]);
 
   useEffect(() => {
     if (!sessionReady || loadingExercise) return;

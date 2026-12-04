@@ -226,7 +226,9 @@ describe("Practice UI gender cue placement", () => {
       path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
       "utf8"
     );
-    expect(workspace).toContain("ensureSubjectGenderVisible");
+    expect(workspace).toContain("practicePromptGenderCaption");
+    const generateHelper = fs.readFileSync(path.resolve(process.cwd(), "src/lib/practice-generate.ts"), "utf8");
+    expect(generateHelper).toContain("ensureSubjectGenderVisible");
     expect(workspace).toContain("practicePromptGenderCaption");
     expect(workspace).not.toContain("practicePromptGenderChip");
   });

@@ -242,8 +242,8 @@ describe("Generate API and Practice client keep denied drills off screen", () =>
       workspace.indexOf("useEffect(() => {", workspace.indexOf("const loadNextExercise") + 1)
     );
     expect(loadFn).toContain("setLoadingExercise(true)");
-    expect(loadFn).toContain("setDrill({");
-    expect(loadFn.indexOf("if (!res.ok)")).toBeLessThan(loadFn.indexOf("setDrill({"));
+    expect(loadFn).toContain("setDrill(prepared)");
+    expect(loadFn).toContain("requestPracticeDrill");
     expect(loadFn).not.toContain("setDrill(null)");
     expect(workspace).toContain("data-practice-generating");
     expect(workspace).toContain("data-qa-canonical-line1");

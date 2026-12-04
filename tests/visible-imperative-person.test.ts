@@ -202,7 +202,8 @@ describe("Practice render wiring", () => {
     const workspace = fs.readFileSync(WORKSPACE, "utf8");
     const filter = fs.readFileSync(FILTER, "utf8");
     const renderer = fs.readFileSync(RENDERER, "utf8");
-    expect(workspace).toContain("ensureImperativePersonVisible");
+    const generateHelper = fs.readFileSync(path.resolve(process.cwd(), "src/lib/practice-generate.ts"), "utf8");
+    expect(generateHelper).toContain("ensureImperativePersonVisible");
     expect(workspace).not.toContain("practicePromptImperativePersonChip");
     expect(filter).toContain("ensureImperativePersonVisible");
     expect(renderer).toMatch(/imperative_person_must_be_visible_in_line1_prompt/);

@@ -646,8 +646,13 @@ describe("Next Exercise transition", () => {
     expect(replayAttemptIdFromSearch("?replay=att_abc")).toBe("att_abc");
     expect(replayAttemptIdFromSearch("")).toBeNull();
     const src = fs.readFileSync(WORKSPACE, "utf8");
-    expect(src).toContain("replayAttemptIdFromSearch");
-    expect(src).toContain("/api/drill/replay?attemptId=");
+    const generateHelper = fs.readFileSync(
+      path.resolve(process.cwd(), "src/lib/practice-generate.ts"),
+      "utf8"
+    );
+    expect(generateHelper).toContain("replayAttemptIdFromSearch");
+    expect(generateHelper).toContain("/api/drill/replay?attemptId=");
+    expect(src).toContain("readPracticeGenerateContext");
     expect(src).toContain('url.searchParams.delete("replay")');
     expect(src).toContain("practiceAttemptCountsForStreak(drill.llm_provider)");
     expect(src).toContain("fromReplay: !practiceAttemptCountsForStreak(drill.llm_provider)");
