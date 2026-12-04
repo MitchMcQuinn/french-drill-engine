@@ -36,7 +36,6 @@ import { ensureImperativePersonVisible } from "@/lib/llm/visible-imperative-pers
 import {
   ensureSubjectGenderVisible,
   practicePromptGenderCaption,
-  practicePromptGenderChip,
 } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
 import {
@@ -515,36 +514,29 @@ export function DrillWorkspace() {
                       </span>
                       <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {practicePromptGenderChip(drill.prompt, drill.roll) && (
-                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                          {practicePromptGenderChip(drill.prompt, drill.roll)}
-                        </span>
+                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                      {showNewExercise && (
+                        <button
+                          type="button"
+                          data-practice-chrome="practice-header"
+                          aria-label="New Exercise"
+                          title="New Exercise"
+                          onClick={loadNextExercise}
+                          disabled={loadingExercise}
+                          className={PRACTICE_NEW_EXERCISE_ICON_CLASS}
+                        >
+                          {loadingExercise ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       )}
-                      <span className="inline-flex items-center gap-1.5 shrink-0">
-                        {showNewExercise && (
-                          <button
-                            type="button"
-                            data-practice-chrome="practice-header"
-                            aria-label="New Exercise"
-                            title="New Exercise"
-                            onClick={loadNextExercise}
-                            disabled={loadingExercise}
-                            className={PRACTICE_NEW_EXERCISE_ICON_CLASS}
-                          >
-                            {loadingExercise ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <RefreshCw className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                        )}
-                        <VerbLemmaChip
-                          lemma={drill.roll.verb.lemma}
-                          gloss={practiceVerbGloss(drill.roll.verb)}
-                        />
-                      </span>
-                    </div>
+                      <VerbLemmaChip
+                        lemma={drill.roll.verb.lemma}
+                        gloss={practiceVerbGloss(drill.roll.verb)}
+                      />
+                    </span>
                   </div>
                   <PracticeInputInstruction tenseCode={line1TenseCode} chrome />
                   <ClozePrompt
