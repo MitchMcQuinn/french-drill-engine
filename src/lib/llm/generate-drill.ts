@@ -15,7 +15,7 @@ import {
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { overlayCatalogRoll } from "@/lib/shared-catalog";
-import type { GeneratedDrillPayload } from "@/lib/types";
+import type { GeneratedDrillPayload, RollResult } from "@/lib/types";
 import { renderDrillPrompt } from "./prompt-renderer";
 import {
   judgeNaturalFrench,
@@ -29,6 +29,8 @@ export type GenerateDrillOptions = DiceRollOptions & {
   forceNaturalGateDenies?: number;
   viewerId?: string;
   skipDailyQuota?: boolean;
+  /** Fired after each sampled roll, before slow prompt rendering. */
+  onRollSampled?: (roll: RollResult) => void;
 };
 
 function rollOptionsFrom(options?: GenerateDrillOptions): DiceRollOptions | undefined {
@@ -37,6 +39,7 @@ function rollOptionsFrom(options?: GenerateDrillOptions): DiceRollOptions | unde
     forceNaturalGateDenies: _omitForce,
     viewerId: _omitViewer,
     skipDailyQuota: _omitQuota,
+    onRollSampled: _omitProgress,
     ...rollOptions
   } = options;
   return rollOptions;
@@ -60,13 +63,17 @@ export async function generateOneDrill(
       allNodes
     );
     if (promptMatchesRolledClauseForm(aligned.prompt, aligned.roll)) {
-      return {
+      const payload = {
         roll: aligned.roll,
         prompt: aligned.prompt,
-        llm_provider: "catalog",
+        llm_provider: "catalog" as const,
       };
+      options?.onRollSampled?.(payload.roll);
+      return payload;
     }
   }
+  // Emit the real roll before the slow LLM so the wait UI can stay honest.
+  options?.onRollSampled?.(roll);
   if (
     options?.viewerId &&
     !options.skipDailyQuota &&

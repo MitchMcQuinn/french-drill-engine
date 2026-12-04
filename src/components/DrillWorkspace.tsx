@@ -22,6 +22,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { VerbLemmaChip } from "@/components/VerbLemmaChip";
 import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
 import { RollTreeWaitAnimation } from "@/components/RollTreeWaitAnimation";
+import { readGenerateResponse } from "@/lib/generate-progress";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
@@ -132,6 +133,7 @@ export function DrillWorkspace() {
   const [headerSlot, setHeaderSlot] = useState<Element | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [forceWaitAnim, setForceWaitAnim] = useState(false);
+  const [waitDecisions, setWaitDecisions] = useState<string[] | null>(null);
   const skipRestoredGradeScrollRef = useRef(false);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
     null
@@ -199,6 +201,7 @@ export function DrillWorkspace() {
 
   const loadNextExercise = useCallback(async () => {
     setLoadingExercise(true);
+    setWaitDecisions(null);
     setError(null);
     setResult(null);
     setFocusedField(null);
@@ -231,14 +234,19 @@ export function DrillWorkspace() {
         ? await fetch(`/api/drill/replay?attemptId=${encodeURIComponent(replayId)}`)
         : await fetch("/api/drill/generate", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/x-ndjson, application/json",
+            },
             body: JSON.stringify(forceBody),
           });
-      const data = await res.json();
       if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(data.error || "Failed to generate exercise.");
       }
-      const payload = data as GeneratedDrillPayload;
+      const payload = replayId
+        ? ((await res.json()) as GeneratedDrillPayload)
+        : await readGenerateResponse(res, setWaitDecisions);
       const repairedPrompt = ensureAdverbPositionLocked(
         ensureImperativePersonVisible(
           ensureClozeVerbBlanksConsistent(
@@ -488,7 +496,7 @@ export function DrillWorkspace() {
           role="status"
           aria-label="Generating your next exercise"
         >
-          <RollTreeWaitAnimation active />
+          <RollTreeWaitAnimation active decisions={waitDecisions} />
         </div>
       ) : drill ? (
         <div
