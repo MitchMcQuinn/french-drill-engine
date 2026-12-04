@@ -18,6 +18,7 @@ const CLAIRE_SOPHIE = subjectAliasFromLemma("Claire et Sophie", "elles");
 const ETUDIANTS = subjectAliasFromLemma("Les étudiants", "ils");
 const MARIE = subjectAliasFromLemma("Marie", "elle");
 const JE = subjectAliasFromLemma("Je", "je");
+const IL = subjectAliasFromLemma("Il", "il");
 
 const SCREENSHOT = {
   canonicalLine1: "Claire et Sophie ont immédiatement monté les cartons.",
@@ -367,6 +368,30 @@ function coreEtreEscalierFuturProcheRoll(): RollResult {
   };
 }
 
+function coreAuxEtreMonterCaveNegativeRoll(): RollResult {
+  return {
+    roll_id: "test-nest-pas-monte-cave",
+    mode_used: "dynamic",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_passe_compose"),
+    syntactic_frame: node("frame_core_aux_etre"),
+    verb: node("verb_monter"),
+    locked_auxiliary: "être",
+    locked_preposition: "dans",
+    complement_noun: node("noun_cave"),
+    determiner_mode: "definite",
+    determiner_surface: "la",
+    complement_phrase: "dans la cave",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_il"),
+    active_mechanics: ["aux_eviction", "negation_framing"],
+    stage_audits: [],
+  };
+}
+
 function venirGareRoll(): RollResult {
   return {
     roll_id: "test-viennent-blank-fill",
@@ -495,6 +520,29 @@ describe("Line 1 conjugated blank fills", () => {
     expect(tokens.some((t) => t.status === "removed")).toBe(false);
     expect(tokens.some((t) => t.status === "added" && /^je$/i.test(t.text))).toBe(false);
     expect(tokens.some((t) => t.status === "added" && /escalier/i.test(t.text))).toBe(false);
+  });
+
+  it("accepts the negative aux-only fill from issue #37 without repeating the visible participle", () => {
+    const canonical = "Il n'est pas monté dans la cave.";
+    const roll = coreAuxEtreMonterCaveNegativeRoll();
+    for (const fill of ["est", "n'est pas", "Il n'est pas"]) {
+      const match = analyzeLineMatch(fill, canonical, IL, {
+        allowPartial: true,
+        roll,
+      });
+      expect(match.equivalent, fill).toBe(true);
+      expect(match.orderMismatch, fill).toBe(false);
+    }
+
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "n'est pas",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line1.orderMismatch).toBe(false);
   });
 
   it("does not accept a subject-only or locative-only fill on that futur proche drill", () => {

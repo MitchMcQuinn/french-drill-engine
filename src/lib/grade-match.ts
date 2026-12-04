@@ -19,6 +19,7 @@ import {
   indefiniteCodNumeral,
   isTransitiveIndefiniteCod,
 } from "@/lib/llm/indefinite-cod-cue";
+import { line1ClozeBlankPattern } from "@/lib/llm/cloze-verb-blanks";
 import { stripImperativePersonCues } from "@/lib/llm/visible-imperative-person";
 import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { GradeOutput, RollResult } from "@/lib/types";
@@ -949,9 +950,12 @@ function verbHeadTokens(canonical: string[], roll?: RollResult | null): string[]
   if (!roll) return [];
   const tense = getTenseCode(roll.tense_mood);
   if (isCompoundTense(tense)) {
+    if (line1ClozeBlankPattern(roll) === "aux_only") {
+      return canonical.filter((t) => Boolean(splitAuxToken(t)));
+    }
     const pp = getVerbMeta(roll.verb).past_participle;
     return canonical.filter(
-      (t) => isAuxiliaryToken(t) || (pp ? isRolledParticipleForm(t, pp) : false)
+      (t) => Boolean(splitAuxToken(t)) || (pp ? isRolledParticipleForm(t, pp) : false)
     );
   }
   if (isFuturProche(tense)) {
@@ -1006,7 +1010,7 @@ function isValidLine1Partial(
   }
 
   if (user.length < 2) return false;
-  const canonicalHasAux = canonical.some((t) => isAuxiliaryToken(t));
+  const canonicalHasAux = canonical.some((t) => Boolean(splitAuxToken(t)));
   if (canonicalHasAux) return user.some((t) => isAuxiliaryToken(t));
   return true;
 }
