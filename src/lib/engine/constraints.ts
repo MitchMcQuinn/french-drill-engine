@@ -8,6 +8,7 @@ import type {
   TenseMoodMetadata,
   VerbMetadata,
 } from "@/lib/types";
+import { isLocativePairAllowed } from "./locative-pairs";
 
 export function getClauseCode(node: NodeRecord): ClauseFormMetadata["code"] {
   return (node.metadata.code as ClauseFormMetadata["code"]) ?? "declarative";
@@ -286,11 +287,12 @@ export function pruneFramesForClause(
   // Lookahead feasibility pruning: remove frames with 0 compatible verbs (that have >=1 compatible noun)
   const feasible = survivors.filter((frame) => {
     const fCode = getFrameCode(frame);
-    return enabledVerbs.some(
-      (verb) =>
-        isVerbCompatibleWithFrame(verb, fCode, clauseCode) &&
-        getCompatibleNouns(enabledNouns, verb, fCode).length > 0
-    );
+    return enabledVerbs.some((verb) => {
+      if (!isVerbCompatibleWithFrame(verb, fCode, clauseCode)) return false;
+      const nouns = getCompatibleNouns(enabledNouns, verb, fCode);
+      if (!isLocativeIntransitiveFrame(fCode)) return nouns.length > 0;
+      return nouns.some((n) => isLocativePairAllowed(verb, n));
+    });
   });
 
   if (feasible.length < survivors.length) {
@@ -315,11 +317,13 @@ export function pruneVerbsForFrame(
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
 
-  const compatible = verbs.filter(
-    (v) =>
-      isVerbCompatibleWithFrame(v, frameCode, clauseCode) &&
-      getCompatibleNouns(enabledNouns, v, frameCode).length > 0
-  );
+  const compatible = verbs.filter((v) => {
+    if (!isVerbCompatibleWithFrame(v, frameCode, clauseCode)) return false;
+    const nouns = getCompatibleNouns(enabledNouns, v, frameCode);
+    if (!isLocativeIntransitiveFrame(frameCode)) return nouns.length > 0;
+    // Avoid selecting verbs whose only tag matches are banned locative pairs.
+    return nouns.some((n) => isLocativePairAllowed(v, n));
+  });
 
   prunedReasons.push(
     `Filtered ${verbs.length} active verbs to ${compatible.length} matching ${frame.lemma} (${clauseForm.lemma})`

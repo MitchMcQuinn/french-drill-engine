@@ -30,7 +30,7 @@ import {
   weightedSample,
 } from "./weighting";
 import {
-  nounAllowsLocativePP,
+  isLocativePairAllowed,
   resolveLocativePreposition,
   resolveTransitiveDeterminerMode,
 } from "./naturalness";
@@ -265,7 +265,7 @@ export function executeSixStageRoll(
   // =========================================================================
   const isIntransitiveLocative = isLocativeIntransitiveFrame(frameCode);
   const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode).filter((n) =>
-    isIntransitiveLocative ? nounAllowsLocativePP(n) : true
+    isIntransitiveLocative ? isLocativePairAllowed(verb, n) : true
   );
   // Never fall back to the full lexicon — that is how odd CODs (passer une clé…) leaked in.
   if (compatibleNouns.length === 0) {

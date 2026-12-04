@@ -273,7 +273,8 @@ export const SEED_NODES: NodeRecord[] = [
     aux_transitive: "avoir",
     prepositions: ["dans", "sur"],
     required_object_tags: ["#bringable", "#stairs_path"],
-    required_location_tags: ["#location", "#vehicle"],
+    // Places only — never monter dans un vélo (#vehicle).
+    required_location_tags: ["#location"],
     past_participle: "monté",
     elision: false,
     gloss: "to go up / to carry up",
@@ -523,8 +524,8 @@ export const SEED_NODES: NodeRecord[] = [
     valency: ["transitive_direct"],
     aux_transitive: "avoir",
     prepositions: [],
-    // Openable places/containers — not "ouvrir un vélo".
-    required_object_tags: ["#openable", "#location"],
+    // Openable containers only — not "ouvrir un hôtel/vélo".
+    required_object_tags: ["#openable"],
     past_participle: "ouvert",
     elision: true,
     gloss: "to open",
@@ -600,6 +601,7 @@ export const SEED_NODES: NodeRecord[] = [
     number: "sg",
     elision: true,
     plural_form: "escaliers",
+    // Still tagged #location so descendre+de can select it; pair filter blocks other verbs.
     semantic_tags: ["#stairs_path", "#location"],
     countability: "countable",
     partitive_ok: false,
@@ -690,10 +692,11 @@ export const SEED_NODES: NodeRecord[] = [
     number: "sg",
     elision: false,
     plural_form: "vélos",
-    // Vehicle only — not a bringable/openable COD (ouvrir/passer un vélo).
+    // Vehicle COD/buyable only — never a dans-locative (monter dans un vélo).
     semantic_tags: ["#vehicle"],
     countability: "countable",
     partitive_ok: false,
+    locative_ok: false,
     gloss: "bicycle",
   }),
   makeNode("noun_chien", "noun", "chien", {
