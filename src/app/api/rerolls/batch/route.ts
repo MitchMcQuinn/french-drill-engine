@@ -21,23 +21,23 @@ const BodySchema = z
   .optional();
 
 /**
- * `fly ssh` hits Next on 127.0.0.1. Public browser traffic uses the app hostname
- * (and usually Fly edge headers). Prefer hostname so localhost batches work.
+ * Machine-local batch jobs (fly ssh) pass SESSION_SECRET as a one-off header.
+ * Public edge requests always go through admin Google auth instead.
  */
-function isInternalLoopbackBatch(request: Request): boolean {
-  try {
-    const host = new URL(request.url).hostname;
-    if (host === "127.0.0.1" || host === "localhost" || host === "::1") return true;
-  } catch {
-    /* ignore */
+function isInternalMachineBatch(request: Request): boolean {
+  const secret = process.env.SESSION_SECRET?.trim();
+  if (!secret) return false;
+  // Refuse anything that clearly arrived via Fly's public proxy.
+  if (request.headers.get("fly-client-ip") || request.headers.get("fly-request-id")) {
+    return false;
   }
-  return false;
+  return request.headers.get("x-encore-batch-token") === secret;
 }
 
 export async function POST(request: Request) {
   let viewerId = "batch:internal";
 
-  if (!isInternalLoopbackBatch(request)) {
+  if (!isInternalMachineBatch(request)) {
     const caller = await requireApiCaller(
       request,
       "reroll-batch",

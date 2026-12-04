@@ -23,7 +23,8 @@ describe("reroll batch generate", () => {
       "utf8"
     );
     expect(route).toContain("runRerollBatchGenerate");
-    expect(route).toContain("isInternalLoopbackBatch");
+    expect(route).toContain("isInternalMachineBatch");
+    expect(route).toContain("x-encore-batch-token");
     expect(panel).toContain("data-reroll-batch-generate");
     expect(panel).toContain("/api/rerolls/batch");
   });
