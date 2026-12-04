@@ -169,6 +169,26 @@ function createTables(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at);
 
+    CREATE TABLE IF NOT EXISTS adaptive_roll_rules (
+      rule_key TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      frame_code TEXT NOT NULL,
+      verb_node_id TEXT NOT NULL,
+      verb TEXT NOT NULL DEFAULT '',
+      noun_node_id TEXT NOT NULL,
+      noun TEXT NOT NULL DEFAULT '',
+      reason_family TEXT NOT NULL,
+      trigger_reason TEXT NOT NULL,
+      hit_count INTEGER NOT NULL DEFAULT 1,
+      active INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      activated_at TEXT,
+      last_seen_catalog_key TEXT NOT NULL DEFAULT '',
+      viewer_id TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_adaptive_roll_rules_active ON adaptive_roll_rules(active, updated_at);
+
     CREATE TABLE IF NOT EXISTS null_exercises (
       catalog_key TEXT PRIMARY KEY,
       reason TEXT NOT NULL,
@@ -214,6 +234,7 @@ function migrateSchema(sqlite: Database.Database) {
   }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_adaptive_roll_rules_active ON adaptive_roll_rules(active, updated_at)`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {

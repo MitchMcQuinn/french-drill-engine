@@ -29,26 +29,57 @@ type GenerationSummary = {
   error_rate_pct: number;
 };
 
+type AdaptiveRule = {
+  rule_key: string;
+  kind: "block_locative_pair" | "block_direct_object_pair";
+  frame_code: string;
+  verb: string;
+  noun: string;
+  hit_count: number;
+  trigger_reason: string;
+  explanation: string;
+};
+
 function RerollHealthChart({ points }: { points: RerollHealthPoint[] }) {
   const width = 720;
   const height = 180;
   const pad = { top: 16, right: 12, bottom: 26, left: 36 };
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
-  const safe = points.length > 0 ? points : [{ bucket_start: new Date().toISOString(), total: 0, reroll_required: 0, first_pass: 0, fallback_or_cap: 0, error_rate_pct: 0 }];
+  const safe =
+    points.length > 0
+      ? points
+      : [
+          {
+            bucket_start: new Date().toISOString(),
+            total: 0,
+            reroll_required: 0,
+            first_pass: 0,
+            fallback_or_cap: 0,
+            error_rate_pct: 0,
+          },
+        ];
   const maxY = Math.max(5, ...safe.map((p) => p.error_rate_pct), 100);
-  const xOf = (idx: number) => pad.left + (safe.length <= 1 ? innerW / 2 : (idx / (safe.length - 1)) * innerW);
+  const xOf = (idx: number) =>
+    pad.left + (safe.length <= 1 ? innerW / 2 : (idx / (safe.length - 1)) * innerW);
   const yOf = (v: number) => pad.top + innerH - (v / maxY) * innerH;
   const pts = safe.map((p, i) => `${xOf(i).toFixed(1)},${yOf(p.error_rate_pct).toFixed(1)}`).join(" ");
-  const last = safe[safe.length - 1];
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="w-full h-[180px]" role="img" aria-label="Reroll error rate over time">
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      className="w-full h-[180px]"
+      role="img"
+      aria-label="Reroll error rate over sequence"
+    >
       {[0, 25, 50, 75, 100].map((tick) => {
         const y = yOf(tick);
         return (
           <g key={tick}>
             <line x1={pad.left} x2={pad.left + innerW} y1={y} y2={y} stroke="#27272a" strokeWidth="1" />
-            <text x={pad.left - 6} y={y + 3} textAnchor="end" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">{tick}%</text>
+            <text x={pad.left - 6} y={y + 3} textAnchor="end" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">
+              {tick}%
+            </text>
           </g>
         );
       })}
@@ -56,8 +87,12 @@ function RerollHealthChart({ points }: { points: RerollHealthPoint[] }) {
       {safe.map((p, i) => (
         <circle key={p.bucket_start} cx={xOf(i)} cy={yOf(p.error_rate_pct)} r="3.5" fill="#09090b" stroke="#facc15" />
       ))}
-      <text x={pad.left} y={height - 8} textAnchor="start" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">{safe[0]?.bucket_start.slice(11, 16) ?? ""} UTC</text>
-      <text x={pad.left + innerW} y={height - 8} textAnchor="end" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">{last?.bucket_start.slice(11, 16) ?? ""} UTC</text>
+      <text x={pad.left} y={height - 8} textAnchor="start" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">
+        1
+      </text>
+      <text x={pad.left + innerW} y={height - 8} textAnchor="end" fill="#71717a" fontSize="10" fontFamily="ui-monospace, monospace">
+        {safe.length}
+      </text>
     </svg>
   );
 }
@@ -73,6 +108,7 @@ export function RerollCatalogPanel() {
   const [batchNote, setBatchNote] = useState<string | null>(null);
   const [generationSummary, setGenerationSummary] = useState<GenerationSummary | null>(null);
   const [generationTimeline, setGenerationTimeline] = useState<RerollHealthPoint[]>([]);
+  const [adaptiveRules, setAdaptiveRules] = useState<AdaptiveRule[]>([]);
 
   useEffect(() => {
     void fetch("/api/auth/me")
@@ -96,6 +132,7 @@ export function RerollCatalogPanel() {
         setFacets(data.facets ?? rerollCatalogFacets(data.items ?? []));
         setGenerationSummary(data.generation_summary ?? null);
         setGenerationTimeline(data.generation_timeline ?? []);
+        setAdaptiveRules(data.adaptive_rules ?? []);
       })
       .catch((err: Error) => {
         setError(err.message);
@@ -103,6 +140,7 @@ export function RerollCatalogPanel() {
         setFacets(EMPTY_REROLL_FACETS);
         setGenerationSummary(null);
         setGenerationTimeline([]);
+        setAdaptiveRules([]);
       });
   }, []);
 
@@ -203,14 +241,55 @@ export function RerollCatalogPanel() {
                 </div>
                 <div>
                   <div className="mb-2 flex items-center justify-between text-xs text-zinc-400">
-                    <span>Reroll-required rate by UTC hour</span>
-                    <span>{generationTimeline.length} bucket{generationTimeline.length === 1 ? "" : "s"}</span>
+                    <span>Reroll-required rate by sequence</span>
+                    <span>{generationTimeline.length} point{generationTimeline.length === 1 ? "" : "s"}</span>
                   </div>
                   <RerollHealthChart points={generationTimeline} />
                 </div>
               </div>
             </div>
           ) : null}
+
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden" data-adaptive-rules>
+            <div className="px-5 sm:px-6 py-4 border-b border-zinc-800">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-base font-semibold text-white">Adaptive constraints</h2>
+                <InfoTooltip text="A guarded auto-tightening layer. When the same safe-to-classify reroll pattern repeats, Encore can temporarily block that exact verb × noun × frame pair before generation." />
+              </div>
+            </div>
+            <div className="px-5 sm:px-6 py-4">
+              {adaptiveRules.length === 0 ? (
+                <p className="text-sm text-zinc-400">
+                  No adaptive exact-pair blocks are active yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {adaptiveRules.map((rule) => (
+                    <div
+                      key={rule.rule_key}
+                      className="rounded-lg border border-zinc-800 bg-black/40 px-4 py-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-white">
+                          {rule.verb} × {rule.noun}
+                        </span>
+                        <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-[11px] uppercase tracking-wide text-zinc-300">
+                          {rule.kind === "block_locative_pair" ? "Locative pair block" : "Direct-object pair block"}
+                        </span>
+                        <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200">
+                          {rule.hit_count} reroll hit{rule.hit_count === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm text-zinc-300">{rule.explanation}</p>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Last trigger: {rule.trigger_reason}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
 
           <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden">
             <div className="px-5 sm:px-6 py-4 border-b border-zinc-800 space-y-3">

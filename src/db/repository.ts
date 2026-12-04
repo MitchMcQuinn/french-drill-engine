@@ -3,6 +3,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import {
   accessRequests,
+  adaptiveRollRules,
   appUsers,
   drillAttempts,
   engineConfig,
@@ -45,10 +46,17 @@ import {
   clampFloorPct,
 } from "@/lib/config-ux";
 import { familyForCategory } from "@/lib/analytics-timeline";
+import {
+  ADAPTIVE_RULE_HIT_THRESHOLD,
+  ADAPTIVE_RULE_MAX_ACTIVE,
+  candidateAdaptiveRuleFromReroll,
+  explainAdaptiveRule,
+} from "@/lib/adaptive-constraints";
 import { practiceErrorLabel } from "@/lib/error-labels";
 import { longestCorrectStreakFromAttempts } from "@/lib/practice-ux";
 import { computeNextDynamicWeight } from "@/lib/engine/weighting";
 import type {
+  AdaptiveRollRuleRecord,
   EngineConfigRecord,
   GradeOutput,
   NodeCategory,
@@ -1262,6 +1270,126 @@ export type GateRerollRecord = {
   viewer_id: string;
 };
 
+function adaptiveRollRuleFromRow(row: typeof adaptiveRollRules.$inferSelect): AdaptiveRollRuleRecord {
+  return {
+    rule_key: row.ruleKey,
+    kind: row.kind as AdaptiveRollRuleRecord["kind"],
+    frame_code: row.frameCode,
+    verb_node_id: row.verbNodeId,
+    verb: row.verb,
+    noun_node_id: row.nounNodeId,
+    noun: row.noun,
+    reason_family: row.reasonFamily,
+    trigger_reason: row.triggerReason,
+    hit_count: row.hitCount,
+    active: Boolean(row.active),
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+    activated_at: row.activatedAt ?? null,
+    last_seen_catalog_key: row.lastSeenCatalogKey,
+    viewer_id: row.viewerId,
+  };
+}
+
+function trimActiveAdaptiveRulePool(maxActive = ADAPTIVE_RULE_MAX_ACTIVE): void {
+  const activeRows = getDb()
+    .select()
+    .from(adaptiveRollRules)
+    .where(eq(adaptiveRollRules.active, true))
+    .orderBy(desc(adaptiveRollRules.updatedAt))
+    .all();
+  if (activeRows.length <= maxActive) return;
+  for (const row of activeRows.slice(maxActive)) {
+    getDb()
+      .update(adaptiveRollRules)
+      .set({ active: false })
+      .where(eq(adaptiveRollRules.ruleKey, row.ruleKey))
+      .run();
+  }
+}
+
+export function recordAdaptiveRollRuleHit(params: {
+  reason: string;
+  catalogKey: string;
+  roll: RollResult;
+  viewerId?: string;
+}): AdaptiveRollRuleRecord | null {
+  const candidate = candidateAdaptiveRuleFromReroll({
+    reason: params.reason,
+    roll: params.roll,
+  });
+  if (!candidate) return null;
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  const existing = db
+    .select()
+    .from(adaptiveRollRules)
+    .where(eq(adaptiveRollRules.ruleKey, candidate.ruleKey))
+    .get();
+  const nextHitCount = (existing?.hitCount ?? 0) + 1;
+  const shouldActivate = Boolean(existing?.active) || nextHitCount >= ADAPTIVE_RULE_HIT_THRESHOLD;
+  const activatedAt = existing?.activatedAt ?? (shouldActivate ? now : null);
+
+  db.insert(adaptiveRollRules)
+    .values({
+      ruleKey: candidate.ruleKey,
+      kind: candidate.kind,
+      frameCode: candidate.frameCode,
+      verbNodeId: candidate.verbNodeId,
+      verb: candidate.verb,
+      nounNodeId: candidate.nounNodeId,
+      noun: candidate.noun,
+      reasonFamily: candidate.reasonFamily,
+      triggerReason: candidate.triggerReason,
+      hitCount: nextHitCount,
+      active: shouldActivate,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      activatedAt,
+      lastSeenCatalogKey: params.catalogKey,
+      viewerId: params.viewerId ?? existing?.viewerId ?? "",
+    })
+    .onConflictDoUpdate({
+      target: adaptiveRollRules.ruleKey,
+      set: {
+        hitCount: nextHitCount,
+        active: shouldActivate,
+        triggerReason: candidate.triggerReason,
+        updatedAt: now,
+        activatedAt,
+        lastSeenCatalogKey: params.catalogKey,
+        viewerId: params.viewerId ?? existing?.viewerId ?? "",
+      },
+    })
+    .run();
+
+  if (shouldActivate) trimActiveAdaptiveRulePool();
+
+  const saved = db
+    .select()
+    .from(adaptiveRollRules)
+    .where(eq(adaptiveRollRules.ruleKey, candidate.ruleKey))
+    .get();
+  return saved ? adaptiveRollRuleFromRow(saved) : null;
+}
+
+export function listAdaptiveRollRules(params?: {
+  activeOnly?: boolean;
+  limit?: number;
+}): AdaptiveRollRuleRecord[] {
+  const limit = Math.max(1, Math.min(params?.limit ?? 100, 500));
+  const query = getDb().select().from(adaptiveRollRules);
+  const rows = params?.activeOnly
+    ? query
+        .where(eq(adaptiveRollRules.active, true))
+        .orderBy(desc(adaptiveRollRules.updatedAt))
+        .limit(limit)
+        .all()
+    : query.orderBy(desc(adaptiveRollRules.updatedAt)).limit(limit).all();
+  return rows.map(adaptiveRollRuleFromRow);
+}
+
 function rollMetaLabel(node: { lemma?: string; metadata?: Record<string, unknown> } | null) {
   if (!node) return "";
   const label = typeof node.metadata?.label === "string" ? node.metadata.label.trim() : "";
@@ -1374,6 +1502,19 @@ export function recordGateReroll(params: {
       verb: params.roll.verb.lemma ?? "",
       subject: params.roll.subject.lemma ?? "",
     });
+    const adaptive = recordAdaptiveRollRuleHit({
+      reason,
+      catalogKey,
+      roll: params.roll,
+      viewerId: params.viewerId ?? "",
+    });
+    if (adaptive?.active) {
+      console.info("[adaptive-constraints] active", {
+        rule_key: adaptive.rule_key,
+        hit_count: adaptive.hit_count,
+        explanation: explainAdaptiveRule(adaptive),
+      });
+    }
   }
 
   return {

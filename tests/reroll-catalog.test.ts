@@ -1,7 +1,14 @@
 import fs from "fs";
 import path from "path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { listGateRerolls, listGenerationOutcomes, recordGateReroll, recordGenerationOutcome } from "@/db/repository";
+import {
+  listAdaptiveRollRules,
+  listGateRerolls,
+  listGenerationOutcomes,
+  recordGateReroll,
+  recordGenerationOutcome,
+} from "@/db/repository";
+import { explainAdaptiveRule } from "@/lib/adaptive-constraints";
 import {
   buildRerollHealthTimeline,
   filterRerollCatalogItems,
@@ -86,6 +93,59 @@ describe("reroll catalog", () => {
     const found = listed.find((row) => row.id === saved.id);
     expect(found?.reason).toBe(marker);
     expect(found?.line1_prompt).toContain("Marie");
+  });
+
+  it("activates a guarded adaptive rule after repeated locative rerolls", () => {
+    const marker = `locative repeated ${Date.now()}`;
+    const roll = {
+      ...stubRoll(),
+      syntactic_frame: {
+        ...stubNode("frame_core_aux_etre", "syntactic_frame", "Core Auxiliary Être"),
+        metadata: { label: "Core Auxiliary Être", code: "core_aux_etre" },
+      },
+      verb: stubNode("verb_monter", "verb", "monter"),
+      complement_noun: stubNode("noun_cave", "noun", "cave"),
+      locked_preposition: "dans",
+      determiner_mode: "definite" as const,
+      determiner_surface: "la",
+      complement_phrase: "dans la cave",
+      active_mechanics: ["aux_eviction", "negation_framing"],
+    };
+    const prompt = {
+      ...stubPrompt(),
+      line1_prompt: "Il ne ______ pas monté dans la cave.",
+      expected_line1_canonical: "Il n'est pas monté dans la cave.",
+    };
+    recordGateReroll({
+      attempt: 1,
+      maxAttempts: 3,
+      reason: `${marker} locative mismatch`,
+      willReroll: true,
+      roll,
+      prompt,
+      llmProvider: "gemini",
+      viewerId: "test:viewer",
+    });
+    recordGateReroll({
+      attempt: 1,
+      maxAttempts: 3,
+      reason: `${marker} wrong preposition for location`,
+      willReroll: true,
+      roll: { ...roll, roll_id: "roll-reroll-test-2" },
+      prompt,
+      llmProvider: "gemini",
+      viewerId: "test:viewer",
+    });
+    const active = listAdaptiveRollRules({ activeOnly: true, limit: 50 });
+    const found = active.find(
+      (rule) =>
+        rule.verb_node_id === "verb_monter" &&
+        rule.noun_node_id === "noun_cave" &&
+        rule.frame_code === "core_aux_etre"
+    );
+    expect(found?.active).toBe(true);
+    expect(found?.hit_count).toBeGreaterThanOrEqual(2);
+    expect(explainAdaptiveRule(found!)).toMatch(/temporarily blocked/i);
   });
 
   it("filters and labels catalog rows", () => {
@@ -200,7 +260,13 @@ describe("reroll catalog", () => {
     expect(generate).toContain("recordGenerationOutcome");
     expect(route).toContain("generation_summary");
     expect(route).toContain("generation_timeline");
+    expect(route).toContain("adaptive_rules");
     expect(panel).toContain("Generation health");
     expect(panel).toContain("RerollHealthChart");
+    expect(panel).toContain("Reroll-required rate by sequence");
+    expect(panel).not.toContain("Reroll-required rate by UTC hour");
+    expect(panel).not.toContain("UTC");
+    expect(panel).toContain("Adaptive constraints");
+    expect(panel).toContain("No adaptive exact-pair blocks are active yet.");
   });
 });

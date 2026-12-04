@@ -1,4 +1,5 @@
 import type {
+  AdaptiveRollRuleRecord,
   ClauseFormMetadata,
   DeterminerMetadata,
   NodeRecord,
@@ -8,6 +9,7 @@ import type {
   TenseMoodMetadata,
   VerbMetadata,
 } from "@/lib/types";
+import { adaptiveRuleApplies } from "@/lib/adaptive-constraints";
 import { isLocativePairAllowed } from "./locative-pairs";
 
 export function getClauseCode(node: NodeRecord): ClauseFormMetadata["code"] {
@@ -253,6 +255,18 @@ export function getCompatibleNouns(
   return matched;
 }
 
+export function filterAdaptiveBlockedNouns(
+  nouns: NodeRecord[],
+  verb: NodeRecord,
+  frameCode: SyntacticFrameMetadata["code"],
+  adaptiveRules?: AdaptiveRollRuleRecord[]
+): NodeRecord[] {
+  if (!adaptiveRules?.length) return nouns;
+  return nouns.filter(
+    (noun) => !adaptiveRuleApplies(adaptiveRules, frameCode, verb.node_id, noun.node_id)
+  );
+}
+
 /**
  * Stage 2 pruning: filters Syntactic Frames based on Roll 0 (Clause Form) + downstream verb feasibility.
  */
@@ -260,7 +274,8 @@ export function pruneFramesForClause(
   frames: NodeRecord[],
   clauseForm: NodeRecord,
   enabledVerbs: NodeRecord[],
-  enabledNouns: NodeRecord[]
+  enabledNouns: NodeRecord[],
+  adaptiveRules?: AdaptiveRollRuleRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
@@ -289,7 +304,12 @@ export function pruneFramesForClause(
     const fCode = getFrameCode(frame);
     return enabledVerbs.some((verb) => {
       if (!isVerbCompatibleWithFrame(verb, fCode, clauseCode)) return false;
-      const nouns = getCompatibleNouns(enabledNouns, verb, fCode);
+      const nouns = filterAdaptiveBlockedNouns(
+        getCompatibleNouns(enabledNouns, verb, fCode),
+        verb,
+        fCode,
+        adaptiveRules
+      );
       if (!isLocativeIntransitiveFrame(fCode)) return nouns.length > 0;
       return nouns.some((n) => isLocativePairAllowed(verb, n));
     });
@@ -311,7 +331,8 @@ export function pruneVerbsForFrame(
   verbs: NodeRecord[],
   frame: NodeRecord,
   clauseForm: NodeRecord,
-  enabledNouns: NodeRecord[]
+  enabledNouns: NodeRecord[],
+  adaptiveRules?: AdaptiveRollRuleRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const frameCode = getFrameCode(frame);
   const clauseCode = getClauseCode(clauseForm);
@@ -319,7 +340,12 @@ export function pruneVerbsForFrame(
 
   const compatible = verbs.filter((v) => {
     if (!isVerbCompatibleWithFrame(v, frameCode, clauseCode)) return false;
-    const nouns = getCompatibleNouns(enabledNouns, v, frameCode);
+    const nouns = filterAdaptiveBlockedNouns(
+      getCompatibleNouns(enabledNouns, v, frameCode),
+      v,
+      frameCode,
+      adaptiveRules
+    );
     if (!isLocativeIntransitiveFrame(frameCode)) return nouns.length > 0;
     // Avoid selecting verbs whose only tag matches are banned locative pairs.
     return nouns.some((n) => isLocativePairAllowed(v, n));

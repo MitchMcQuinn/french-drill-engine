@@ -115,6 +115,26 @@ export const generationOutcomes = sqliteTable("generation_outcomes", {
   verb: text("verb").notNull().default(""),
 });
 
+/** Guarded auto-tightening rules learned from repeated reroll patterns. */
+export const adaptiveRollRules = sqliteTable("adaptive_roll_rules", {
+  ruleKey: text("rule_key").primaryKey(),
+  kind: text("kind").notNull(),
+  frameCode: text("frame_code").notNull(),
+  verbNodeId: text("verb_node_id").notNull(),
+  verb: text("verb").notNull().default(""),
+  nounNodeId: text("noun_node_id").notNull(),
+  noun: text("noun").notNull().default(""),
+  reasonFamily: text("reason_family").notNull(),
+  triggerReason: text("trigger_reason").notNull(),
+  hitCount: integer("hit_count").notNull().default(1),
+  active: integer("active", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  activatedAt: text("activated_at"),
+  lastSeenCatalogKey: text("last_seen_catalog_key").notNull().default(""),
+  viewerId: text("viewer_id").notNull().default(""),
+});
+
 /**
  * Roll catalog keys rejected by the natural-French gate.
  * Future rolls with the same key are denied without another LLM review.

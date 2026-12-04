@@ -194,6 +194,27 @@ export interface StageAudit {
   effective_probability: number;
 }
 
+export type AdaptiveRollRuleKind = "block_locative_pair" | "block_direct_object_pair";
+
+export interface AdaptiveRollRuleRecord {
+  rule_key: string;
+  kind: AdaptiveRollRuleKind;
+  frame_code: string;
+  verb_node_id: string;
+  verb: string;
+  noun_node_id: string;
+  noun: string;
+  reason_family: string;
+  trigger_reason: string;
+  hit_count: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  activated_at: string | null;
+  last_seen_catalog_key: string;
+  viewer_id: string;
+}
+
 export interface RollResult {
   roll_id: string;
   mode_used: WeightingMode;

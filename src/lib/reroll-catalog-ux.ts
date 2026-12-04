@@ -82,6 +82,8 @@ export type RerollHealthPoint = {
   error_rate_pct: number;
 };
 
+export const REROLL_HEALTH_SEQUENCE_BUCKET_SIZE = 10;
+
 export function rerollHealthSummary(rows: GenerationOutcomeRecord[]): {
   total: number;
   first_pass: number;
@@ -102,32 +104,29 @@ export function rerollHealthSummary(rows: GenerationOutcomeRecord[]): {
   };
 }
 
-function utcHourBucket(iso: string): string {
-  const d = new Date(iso);
-  d.setUTCMinutes(0, 0, 0);
-  return d.toISOString();
-}
-
 export function buildRerollHealthTimeline(rows: GenerationOutcomeRecord[]): RerollHealthPoint[] {
   const ordered = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const buckets = new Map<string, RerollHealthPoint>();
-  for (const row of ordered) {
-    const key = utcHourBucket(row.created_at);
-    const current = buckets.get(key) ?? {
-      bucket_start: key,
+  const points: RerollHealthPoint[] = [];
+  for (let i = 0; i < ordered.length; i += REROLL_HEALTH_SEQUENCE_BUCKET_SIZE) {
+    const bucketRows = ordered.slice(i, i + REROLL_HEALTH_SEQUENCE_BUCKET_SIZE);
+    if (bucketRows.length === 0) continue;
+    const current: RerollHealthPoint = {
+      bucket_start: bucketRows[0]?.created_at ?? new Date().toISOString(),
       total: 0,
       reroll_required: 0,
       first_pass: 0,
       fallback_or_cap: 0,
       error_rate_pct: 0,
     };
-    current.total += 1;
-    const rerolled = row.reroll_count > 0 || row.outcome !== "approve";
-    if (rerolled) current.reroll_required += 1;
-    else current.first_pass += 1;
-    if (row.outcome !== "approve") current.fallback_or_cap += 1;
+    for (const row of bucketRows) {
+      current.total += 1;
+      const rerolled = row.reroll_count > 0 || row.outcome !== "approve";
+      if (rerolled) current.reroll_required += 1;
+      else current.first_pass += 1;
+      if (row.outcome !== "approve") current.fallback_or_cap += 1;
+    }
     current.error_rate_pct = Math.round((current.reroll_required / current.total) * 1000) / 10;
-    buckets.set(key, current);
+    points.push(current);
   }
-  return [...buckets.values()];
+  return points;
 }

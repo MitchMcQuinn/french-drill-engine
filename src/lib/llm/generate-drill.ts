@@ -7,6 +7,7 @@ import {
   getEngineConfig,
   getEngineConfigForViewer,
   isNullExerciseKey,
+  listAdaptiveRollRules,
   pickApprovedCatalogDrillForConfig,
   recordGateReroll,
   recordGenerationOutcome,
@@ -65,10 +66,14 @@ export async function generateOneDrill(
   const allNodes = options?.viewerId
     ? getAllNodesForViewer(options.viewerId)
     : getAllNodes();
+  const adaptiveRules = listAdaptiveRollRules({ activeOnly: true, limit: 100 });
   const config = options?.viewerId
     ? getEngineConfigForViewer(options.viewerId)
     : getEngineConfig();
-  const roll = executeSixStageRoll(allNodes, config, rollOptionsFrom(options));
+  const roll = executeSixStageRoll(allNodes, config, {
+    ...rollOptionsFrom(options),
+    adaptiveRules,
+  });
   const cached = getApprovedSharedDrill(roll);
   if (cached?.roll && cached.prompt) {
     const aligned = alignDrillToClozePolarity(

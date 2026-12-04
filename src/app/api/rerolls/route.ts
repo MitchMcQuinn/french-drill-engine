@@ -1,4 +1,5 @@
-import { listGateRerolls, listGenerationOutcomes } from "@/db/repository";
+import { listAdaptiveRollRules, listGateRerolls, listGenerationOutcomes } from "@/db/repository";
+import { explainAdaptiveRule } from "@/lib/adaptive-constraints";
 import {
   EMPTY_REROLL_FILTERS,
   buildRerollHealthTimeline,
@@ -29,11 +30,16 @@ export async function GET(request: Request) {
   };
   const all = listGateRerolls();
   const generation = listGenerationOutcomes();
+  const adaptive = listAdaptiveRollRules({ activeOnly: true, limit: 50 });
   return jsonPrivate({
     items: filterRerollCatalogItems(all, filters),
     facets: rerollCatalogFacets(all),
     total: all.length,
     generation_summary: rerollHealthSummary(generation),
     generation_timeline: buildRerollHealthTimeline(generation),
+    adaptive_rules: adaptive.map((rule) => ({
+      ...rule,
+      explanation: explainAdaptiveRule(rule),
+    })),
   });
 }
