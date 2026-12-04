@@ -6,7 +6,7 @@ import {
   getAllNodes,
   approveSharedDrill,
 } from "@/db/repository";
-import { rollMatchesEnabledNodes, nullExerciseKeyFromRoll } from "@/lib/null-exercises";
+import { rollMatchesEnabledNodes } from "@/lib/null-exercises";
 import { sharedDrillCatalogKey } from "@/lib/shared-catalog";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
 import { generateOneDrill, generateApprovedDrill } from "@/lib/llm/generate-drill";
