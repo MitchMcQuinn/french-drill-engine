@@ -20,19 +20,24 @@ const BodySchema = z
   })
   .optional();
 
-/** True for traffic that entered through Fly's public proxy (not `fly ssh` → localhost). */
-function isPublicEdgeRequest(request: Request): boolean {
-  return Boolean(
-    request.headers.get("fly-client-ip") ||
-      request.headers.get("fly-request-id") ||
-      request.headers.get("x-forwarded-for")
-  );
+/**
+ * `fly ssh` hits Next on 127.0.0.1. Public browser traffic uses the app hostname
+ * (and usually Fly edge headers). Prefer hostname so localhost batches work.
+ */
+function isInternalLoopbackBatch(request: Request): boolean {
+  try {
+    const host = new URL(request.url).hostname;
+    if (host === "127.0.0.1" || host === "localhost" || host === "::1") return true;
+  } catch {
+    /* ignore */
+  }
+  return false;
 }
 
 export async function POST(request: Request) {
   let viewerId = "batch:internal";
 
-  if (isPublicEdgeRequest(request)) {
+  if (!isInternalLoopbackBatch(request)) {
     const caller = await requireApiCaller(
       request,
       "reroll-batch",
