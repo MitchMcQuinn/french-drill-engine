@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { roleAtLeast, type AppRole } from "@/lib/access";
 import { frameRequiresLine2 } from "@/lib/engine/constraints";
+import type { PhraseGlossTarget } from "@/lib/practice-phrase-gloss";
 import {
   GradeOutputSchema,
   VerbConjugationTableSchema,
@@ -63,6 +64,7 @@ export interface PracticeLogPreviewDto {
   line2_correct: boolean;
   feedback_summary: string;
   error_tags: Array<{ id: string; label: string }>;
+  phrase_glosses: PhraseGlossTarget[];
   diff_options: PracticeLogPreviewDiffOptions;
   conjugation_table: VerbConjugationTable | null;
 }

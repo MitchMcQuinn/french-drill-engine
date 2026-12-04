@@ -10,6 +10,7 @@ import {
   pinLocalFacts,
   buildFallbackVerbReferenceTable,
 } from "@/lib/llm/verb-reference-table";
+import { buildPhraseGlossTargets } from "@/lib/practice-phrase-gloss";
 import {
   practiceInputInstruction,
   practiceLogPreviewLineCorrect,
@@ -94,6 +95,7 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
       id,
       label: practiceErrorLabel(id, getNodeById(id) ?? undefined),
     })),
+    phrase_glosses: buildPhraseGlossTargets(roll),
     diff_options: {
       subjectLemma: roll.subject?.lemma ?? "",
       subjectPronoun: subject.pronoun,

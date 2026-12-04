@@ -893,10 +893,10 @@ export const SEED_NODES: NodeRecord[] = [
   makeNode("adv_immediatement", "adverb", "immédiatement", { position: "between_aux_and_pp", gloss: "immediately" }),
   makeNode("adv_prudemment", "adverb", "prudemment", { position: "after_verb", gloss: "carefully" }),
 
-  makeNode("adj_lourd", "adjective", "lourd", { feminine: "lourde", plural_m: "lourds", plural_f: "lourdes", tags: ["#portable_object"] }),
-  makeNode("adj_nouveau", "adjective", "nouveau", { feminine: "nouvelle", plural_m: "nouveaux", plural_f: "nouvelles", tags: ["#portable_object", "#location", "#topic"] }),
-  makeNode("adj_ancien", "adjective", "ancien", { feminine: "ancienne", plural_m: "anciens", plural_f: "anciennes", tags: ["#location", "#abstract"] }),
-  makeNode("adj_frais", "adjective", "frais", { feminine: "fraîche", plural_m: "frais", plural_f: "fraîches", tags: ["#food"] }),
+  makeNode("adj_lourd", "adjective", "lourd", { feminine: "lourde", plural_m: "lourds", plural_f: "lourdes", tags: ["#portable_object"], gloss: "heavy" }),
+  makeNode("adj_nouveau", "adjective", "nouveau", { feminine: "nouvelle", plural_m: "nouveaux", plural_f: "nouvelles", tags: ["#portable_object", "#location", "#topic"], gloss: "new" }),
+  makeNode("adj_ancien", "adjective", "ancien", { feminine: "ancienne", plural_m: "anciens", plural_f: "anciennes", tags: ["#location", "#abstract"], gloss: "old / former" }),
+  makeNode("adj_frais", "adjective", "frais", { feminine: "fraîche", plural_m: "frais", plural_f: "fraîches", tags: ["#food"], gloss: "fresh" }),
 
   // =========================================================================
   // ROLL 5: Subjects ([M/F] x [Sg/Pl] + Imperative + Impersonal)

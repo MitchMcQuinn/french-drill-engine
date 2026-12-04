@@ -26,6 +26,7 @@ import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
+import { buildPhraseGlossTargets } from "@/lib/practice-phrase-gloss";
 import {
   requestPracticeDrill,
   readPracticeGenerateContext,
@@ -520,6 +521,7 @@ export function DrillWorkspace() {
                   <PracticeInputInstruction tenseCode={line1TenseCode} chrome />
                   <ClozePrompt
                     text={drill.prompt.line1_prompt}
+                    glossTargets={buildPhraseGlossTargets(drill.roll)}
                     className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     data-practice-cloze
                     {...(qaCanonicals

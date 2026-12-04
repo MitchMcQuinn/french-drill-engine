@@ -320,6 +320,7 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
       for (const field of [
         "example",
         "description",
+        "gloss",
         "countability",
         "partitive_ok",
         "forbids_partitive_object",

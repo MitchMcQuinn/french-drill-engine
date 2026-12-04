@@ -350,6 +350,7 @@ export function PracticeLogPreview({
                     <PracticeInputInstruction tenseCode={preview.tense_code} />
                     <ClozePrompt
                       text={preview.line1_prompt}
+                      glossTargets={preview.phrase_glosses ?? []}
                       className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     />
                     {preview.gender_caption ? (
