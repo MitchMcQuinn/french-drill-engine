@@ -12,9 +12,13 @@ const ROOT = process.cwd();
 describe("roll tree wait animation", () => {
   it("rotates concrete decision lines", () => {
     expect(ROLL_TREE_WAIT_DECISIONS.length).toBeGreaterThan(5);
-    expect(rollTreeWaitDecisionAt(0).toLowerCase()).toMatch(/clause|checking/);
+    expect(rollTreeWaitDecisionAt(0)).toBe("Generating new exercise…");
     expect(ROLL_TREE_WAIT_DECISIONS.some((d) => /passé composé/i.test(d))).toBe(true);
     expect(ROLL_TREE_WAIT_DECISIONS.some((d) => /Julien/i.test(d))).toBe(true);
+    expect(ROLL_TREE_WAIT_DECISIONS.some((d) => /Determining the auxiliary/i.test(d))).toBe(
+      true
+    );
+    expect(ROLL_TREE_WAIT_DECISIONS.some((d) => /auxiliary (avoir|être)/i.test(d))).toBe(false);
     expect(nextRollTreeWaitIndex(0, ROLL_TREE_WAIT_DECISIONS.length)).toBe(1);
     expect(
       nextRollTreeWaitIndex(ROLL_TREE_WAIT_DECISIONS.length - 1, ROLL_TREE_WAIT_DECISIONS.length)

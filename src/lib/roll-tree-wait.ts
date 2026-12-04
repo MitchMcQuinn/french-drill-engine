@@ -4,12 +4,12 @@
  */
 
 export const ROLL_TREE_WAIT_DECISIONS: readonly string[] = [
-  "Checking which clause forms can still finish a full drill…",
+  "Generating new exercise…",
   "Choosing a négative clause…",
   "Choosing the passé composé…",
   "Selecting a transitive frame…",
   "Picking the verb « descendre »…",
-  "Locking the auxiliary avoir…",
+  "Determining the auxiliary…",
   "Matching the complement « les valises »…",
   "Selecting « Julien » as the subject…",
   "Selecting « Marie » as the subject…",
