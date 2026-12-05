@@ -29,12 +29,13 @@ export async function GET(request: Request) {
     reason: url.searchParams.get("reason") ?? EMPTY_REROLL_FILTERS.reason,
   };
   const all = listGateRerolls();
-  const generation = listGenerationOutcomes();
+  const generation = listGenerationOutcomes(5000);
   const adaptive = listAdaptiveRollRules({ activeOnly: true, limit: 50 });
   return jsonPrivate({
     items: filterRerollCatalogItems(all, filters),
     facets: rerollCatalogFacets(all),
     total: all.length,
+    generation_outcomes: generation,
     generation_summary: rerollHealthSummary(generation),
     generation_timeline: buildRerollHealthTimeline(generation),
     adaptive_rules: adaptive.map((rule) => ({

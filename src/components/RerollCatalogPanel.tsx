@@ -5,15 +5,19 @@ import { ChevronRight, Loader2, Search } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { PageLoading } from "@/components/LoadingArrows";
 import { roleAtLeast, type AppRole } from "@/lib/access";
-import type { GateRerollRecord } from "@/db/repository";
+import type { GateRerollRecord, GenerationOutcomeRecord } from "@/db/repository";
 import type { RerollHealthPoint } from "@/lib/reroll-catalog-ux";
 import {
   EMPTY_REROLL_FACETS,
   EMPTY_REROLL_FILTERS,
+  buildRerollHealthTimeline,
   filterRerollCatalogItems,
+  parseRerollHealthRecentLimit,
   rerollCatalogFacets,
   rerollCatalogPageBlurb,
+  rerollHealthSummary,
   rerollOutcomeLabel,
+  selectRecentGenerationOutcomes,
   type RerollCatalogFacets,
   type RerollCatalogFilters,
 } from "@/lib/reroll-catalog-ux";
@@ -21,13 +25,8 @@ import {
 const SELECT_CLASS =
   "w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white";
 
-type GenerationSummary = {
-  total: number;
-  first_pass: number;
-  reroll_required: number;
-  fallback_or_cap: number;
-  error_rate_pct: number;
-};
+const HEALTH_RECENT_INPUT_CLASS =
+  "w-24 rounded-lg border border-zinc-700 bg-black px-2.5 py-1.5 text-sm text-white tabular-nums";
 
 type AdaptiveRule = {
   rule_key: string;
@@ -106,8 +105,8 @@ export function RerollCatalogPanel() {
   const [error, setError] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchNote, setBatchNote] = useState<string | null>(null);
-  const [generationSummary, setGenerationSummary] = useState<GenerationSummary | null>(null);
-  const [generationTimeline, setGenerationTimeline] = useState<RerollHealthPoint[]>([]);
+  const [generationOutcomes, setGenerationOutcomes] = useState<GenerationOutcomeRecord[]>([]);
+  const [healthRecentRaw, setHealthRecentRaw] = useState("");
   const [adaptiveRules, setAdaptiveRules] = useState<AdaptiveRule[]>([]);
   const [adaptiveBusyRuleKey, setAdaptiveBusyRuleKey] = useState<string | null>(null);
   const [adaptiveBulkBusy, setAdaptiveBulkBusy] = useState(false);
@@ -132,16 +131,14 @@ export function RerollCatalogPanel() {
         if (!res.ok) throw new Error(data.error || "Could not load the reroll catalog.");
         setAllItems(data.items ?? []);
         setFacets(data.facets ?? rerollCatalogFacets(data.items ?? []));
-        setGenerationSummary(data.generation_summary ?? null);
-        setGenerationTimeline(data.generation_timeline ?? []);
+        setGenerationOutcomes(data.generation_outcomes ?? []);
         setAdaptiveRules(data.adaptive_rules ?? []);
       })
       .catch((err: Error) => {
         setError(err.message);
         setAllItems([]);
         setFacets(EMPTY_REROLL_FACETS);
-        setGenerationSummary(null);
-        setGenerationTimeline([]);
+        setGenerationOutcomes([]);
         setAdaptiveRules([]);
       });
   }, []);
@@ -154,6 +151,17 @@ export function RerollCatalogPanel() {
   const items = useMemo(
     () => (allItems ? filterRerollCatalogItems(allItems, filters) : null),
     [allItems, filters]
+  );
+
+  const healthRecentLimit = parseRerollHealthRecentLimit(healthRecentRaw);
+  const healthRows = useMemo(
+    () => selectRecentGenerationOutcomes(generationOutcomes, healthRecentLimit),
+    [generationOutcomes, healthRecentLimit]
+  );
+  const generationSummary = useMemo(() => rerollHealthSummary(healthRows), [healthRows]);
+  const generationTimeline = useMemo(
+    () => buildRerollHealthTimeline(healthRows),
+    [healthRows]
   );
 
   function patchFilters(patch: Partial<RerollCatalogFilters>) {
@@ -264,12 +272,35 @@ export function RerollCatalogPanel() {
             </div>
           ) : null}
 
-          {generationSummary ? (
+          {generationOutcomes.length > 0 ? (
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden" data-reroll-health>
               <div className="px-5 sm:px-6 py-4 border-b border-zinc-800">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="text-base font-semibold text-white">Generation health</h2>
-                  <InfoTooltip text="Tracks whether a drill was approved on the first pass or needed one or more rerolls before a usable exercise was returned." />
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-base font-semibold text-white">Generation health</h2>
+                    <InfoTooltip text="Tracks whether a drill was approved on the first pass or needed one or more rerolls before a usable exercise was returned. Enter a number to limit metrics to that many most recent generations; leave blank for all time." />
+                  </div>
+                  <label
+                    className="flex items-center gap-2 text-xs text-zinc-400"
+                    data-reroll-health-recent
+                  >
+                    <span className="whitespace-nowrap">Latest</span>
+                    <input
+                      type="number"
+                      min={1}
+                      inputMode="numeric"
+                      placeholder="All"
+                      value={healthRecentRaw}
+                      onChange={(e) => setHealthRecentRaw(e.target.value)}
+                      className={HEALTH_RECENT_INPUT_CLASS}
+                      aria-label="Limit generation health to the most recent N rolls"
+                    />
+                    <span className="whitespace-nowrap text-zinc-500">
+                      {healthRecentLimit == null
+                        ? `of ${generationOutcomes.length} all-time`
+                        : `of ${generationOutcomes.length} · showing ${generationSummary.total}`}
+                    </span>
+                  </label>
                 </div>
               </div>
               <div className="px-5 sm:px-6 py-4 space-y-4">

@@ -14,8 +14,10 @@ import { explainAdaptiveRule } from "@/lib/adaptive-constraints";
 import {
   buildRerollHealthTimeline,
   filterRerollCatalogItems,
+  parseRerollHealthRecentLimit,
   rerollCatalogFacets,
   rerollHealthSummary,
+  selectRecentGenerationOutcomes,
   rerollOutcomeLabel,
 } from "@/lib/reroll-catalog-ux";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
@@ -310,6 +312,40 @@ describe("reroll catalog", () => {
     expect(timeline.at(-1)?.error_rate_pct).toBeGreaterThanOrEqual(0);
   });
 
+  it("limits generation health metrics to the most recent N rolls", () => {
+    expect(parseRerollHealthRecentLimit("")).toBeNull();
+    expect(parseRerollHealthRecentLimit("  ")).toBeNull();
+    expect(parseRerollHealthRecentLimit("abc")).toBeNull();
+    expect(parseRerollHealthRecentLimit("0")).toBeNull();
+    expect(parseRerollHealthRecentLimit("-3")).toBeNull();
+    expect(parseRerollHealthRecentLimit("200")).toBe(200);
+    expect(parseRerollHealthRecentLimit("99999")).toBe(5000);
+
+    const older = {
+      id: "old",
+      created_at: "2026-01-01T00:00:00.000Z",
+      viewer_id: "",
+      outcome: "approve" as const,
+      attempts: 1,
+      reroll_count: 0,
+      llm_provider: "gemini",
+      verb: "avoir",
+    };
+    const newer = {
+      ...older,
+      id: "new",
+      created_at: "2026-06-01T00:00:00.000Z",
+      outcome: "retry_cap" as const,
+      attempts: 3,
+      reroll_count: 2,
+      verb: "être",
+    };
+    const recent = selectRecentGenerationOutcomes([older, newer], 1);
+    expect(recent.map((r) => r.id)).toEqual(["new"]);
+    expect(rerollHealthSummary(recent).reroll_required).toBe(1);
+    expect(selectRecentGenerationOutcomes([older, newer], null)).toHaveLength(2);
+  });
+
   it("wires the admin menu, page, and API", () => {
     const nav = fs.readFileSync(path.resolve(ROOT, "src/components/NavShell.tsx"), "utf8");
     const access = fs.readFileSync(path.resolve(ROOT, "src/lib/access.ts"), "utf8");
@@ -336,8 +372,12 @@ describe("reroll catalog", () => {
     expect(generate).toContain("recordGenerationOutcome");
     expect(route).toContain("generation_summary");
     expect(route).toContain("generation_timeline");
+    expect(route).toContain("generation_outcomes");
     expect(route).toContain("adaptive_rules");
     expect(panel).toContain("Generation health");
+    expect(panel).toContain("data-reroll-health-recent");
+    expect(panel).toContain("parseRerollHealthRecentLimit");
+    expect(panel).toContain("selectRecentGenerationOutcomes");
     expect(panel).toContain("RerollHealthChart");
     expect(panel).toContain("Reroll-required rate by sequence");
     expect(panel).not.toContain("Reroll-required rate by UTC hour");

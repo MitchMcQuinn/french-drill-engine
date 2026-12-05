@@ -84,6 +84,30 @@ export type RerollHealthPoint = {
 
 export const REROLL_HEALTH_SEQUENCE_BUCKET_SIZE = 10;
 
+export const REROLL_HEALTH_RECENT_LIMIT_MAX = 5000;
+
+/**
+ * Parse the Generation health "latest N" input.
+ * Empty / invalid → null (all-time). Positive integers are clamped to the max.
+ */
+export function parseRerollHealthRecentLimit(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.min(Math.floor(n), REROLL_HEALTH_RECENT_LIMIT_MAX);
+}
+
+/** Newest-first slice of generation outcomes for the health window. */
+export function selectRecentGenerationOutcomes(
+  rows: GenerationOutcomeRecord[],
+  recentLimit: number | null
+): GenerationOutcomeRecord[] {
+  const ordered = [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (recentLimit == null) return ordered;
+  return ordered.slice(0, recentLimit);
+}
+
 export function rerollHealthSummary(rows: GenerationOutcomeRecord[]): {
   total: number;
   first_pass: number;
