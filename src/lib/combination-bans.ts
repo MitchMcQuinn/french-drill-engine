@@ -132,6 +132,21 @@ export const SYSTEM_COMBINATION_BANS: SystemCombinationBan[] = [
     notes: "Relative clauses need a finite tense.",
     source: "system",
   },
+  {
+    id: "system:clause_verb:passive:verb_passer",
+    kind: "clause_verb",
+    clause_code: "passive",
+    tense_code: null,
+    frame_code: null,
+    verb_node_id: "verb_passer",
+    verb: "passer",
+    noun_node_id: null,
+    noun: "",
+    label: "Passive × passer",
+    notes:
+      "Transitive passer (vacances / réunion) does not passivize with a par-agent (issue #39).",
+    source: "system",
+  },
 ];
 
 export function combinationBanLabel(ban: Pick<
@@ -140,6 +155,9 @@ export function combinationBanLabel(ban: Pick<
 >): string {
   if (ban.kind === "clause_tense") {
     return `${ban.clause_code ?? "?"} × ${ban.tense_code ?? "?"}`;
+  }
+  if (ban.kind === "clause_verb") {
+    return `${ban.clause_code ?? "?"} × ${ban.verb || "?"}`;
   }
   const frame = ban.frame_code ? ` · ${ban.frame_code}` : "";
   return `${ban.verb || "?"} × ${ban.noun || "?"}${frame}`;
@@ -157,6 +175,21 @@ export function isClauseTenseBanned(
       ban.kind === "clause_tense" &&
       ban.clause_code === clauseCode &&
       ban.tense_code === tenseCode
+  );
+}
+
+export function isClauseVerbBanned(
+  clauseCode: string,
+  verbNodeId: string,
+  bans: CombinationBanRecord[] | undefined
+): boolean {
+  if (!bans?.length) return false;
+  return bans.some(
+    (ban) =>
+      ban.active &&
+      ban.kind === "clause_verb" &&
+      ban.clause_code === clauseCode &&
+      ban.verb_node_id === verbNodeId
   );
 }
 

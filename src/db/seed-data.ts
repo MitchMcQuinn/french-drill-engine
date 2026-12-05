@@ -318,6 +318,8 @@ export const SEED_NODES: NodeRecord[] = [
     elision: false,
     gloss: "to pass by / to spend (time)",
     forbids_partitive_object: true,
+    // « Ses vacances ont été passées par… » is unidiomatic (issue #39).
+    forbids_passive: true,
   }, { static_weight: 70 }),
   makeNode("verb_retourner", "verb", "retourner", {
     valency: ["intransitive_motion", "transitive_direct"],

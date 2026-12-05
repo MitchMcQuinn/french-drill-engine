@@ -53,6 +53,11 @@ export interface VerbMetadata {
   example?: string;
   /** When true, transitive uses never take partitive du/de la as a COD (use un/une or le/la). */
   forbids_partitive_object?: boolean;
+  /**
+   * When true, the verb must not enter Passive voice. Idiomatic transitive
+   * senses (passer des vacances) do not passivize with a par-agent.
+   */
+  forbids_passive?: boolean;
 }
 
 export interface NounMetadata {
@@ -197,7 +202,11 @@ export interface StageAudit {
 export type AdaptiveRollRuleKind = "block_locative_pair" | "block_direct_object_pair";
 
 /** Super-admin manual bans: grammar (clause×tense) or lexicon (verb×noun×frame). */
-export type CombinationBanKind = "clause_tense" | "verb_noun_frame";
+/** Grammar×grammar, grammar×lexicon, or lexicon×lexicon(+optional frame). */
+export type CombinationBanKind =
+  | "clause_tense"
+  | "clause_verb"
+  | "verb_noun_frame";
 
 export interface CombinationBanRecord {
   id: string;

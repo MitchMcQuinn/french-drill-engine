@@ -78,12 +78,16 @@ function validateCreate(input: CreateCombinationBanInput): string | null {
     if (!input.clause_code?.trim() || !input.tense_code?.trim()) {
       return "clause_tense bans require clause_code and tense_code";
     }
+  } else if (input.kind === "clause_verb") {
+    if (!input.clause_code?.trim() || !input.verb_node_id?.trim()) {
+      return "clause_verb bans require clause_code and verb_node_id";
+    }
   } else if (input.kind === "verb_noun_frame") {
     if (!input.verb_node_id?.trim() || !input.noun_node_id?.trim()) {
       return "verb_noun_frame bans require verb_node_id and noun_node_id";
     }
   } else {
-    return "kind must be clause_tense or verb_noun_frame";
+    return "kind must be clause_tense, clause_verb, or verb_noun_frame";
   }
   return null;
 }
@@ -97,24 +101,30 @@ export function createCombinationBan(
   const now = new Date().toISOString();
   const id = randomUUID();
   const db = getDb();
+  const kind = input.kind;
+
   db.insert(combinationBans)
     .values({
       id,
-      kind: input.kind,
+      kind,
       clauseCode:
-        input.kind === "clause_tense" ? input.clause_code!.trim() : null,
-      tenseCode:
-        input.kind === "clause_tense" ? input.tense_code!.trim() : null,
-      frameCode:
-        input.kind === "verb_noun_frame"
-          ? input.frame_code?.trim() || null
+        kind === "clause_tense" || kind === "clause_verb"
+          ? input.clause_code!.trim()
           : null,
+      tenseCode: kind === "clause_tense" ? input.tense_code!.trim() : null,
+      frameCode:
+        kind === "verb_noun_frame" ? input.frame_code?.trim() || null : null,
       verbNodeId:
-        input.kind === "verb_noun_frame" ? input.verb_node_id!.trim() : null,
-      verb: input.kind === "verb_noun_frame" ? (input.verb ?? "").trim() : "",
+        kind === "clause_verb" || kind === "verb_noun_frame"
+          ? input.verb_node_id!.trim()
+          : null,
+      verb:
+        kind === "clause_verb" || kind === "verb_noun_frame"
+          ? (input.verb ?? "").trim()
+          : "",
       nounNodeId:
-        input.kind === "verb_noun_frame" ? input.noun_node_id!.trim() : null,
-      noun: input.kind === "verb_noun_frame" ? (input.noun ?? "").trim() : "",
+        kind === "verb_noun_frame" ? input.noun_node_id!.trim() : null,
+      noun: kind === "verb_noun_frame" ? (input.noun ?? "").trim() : "",
       notes: (input.notes ?? "").trim(),
       active: input.active ?? true,
       createdBy: input.created_by,
@@ -171,6 +181,14 @@ export function updateCombinationBan(
     if (patch.tense_code !== undefined) {
       updates.tenseCode = patch.tense_code?.trim() || null;
     }
+  } else if (kind === "clause_verb") {
+    if (patch.clause_code !== undefined) {
+      updates.clauseCode = patch.clause_code?.trim() || null;
+    }
+    if (patch.verb_node_id !== undefined) {
+      updates.verbNodeId = patch.verb_node_id?.trim() || null;
+    }
+    if (patch.verb !== undefined) updates.verb = patch.verb.trim();
   } else {
     if (patch.frame_code !== undefined) {
       updates.frameCode = patch.frame_code?.trim() || null;
@@ -191,6 +209,9 @@ export function updateCombinationBan(
   const nextNoun = updates.nounNodeId ?? existing.nounNodeId;
   if (kind === "clause_tense" && (!nextClause || !nextTense)) {
     throw new Error("clause_tense bans require clause_code and tense_code");
+  }
+  if (kind === "clause_verb" && (!nextClause || !nextVerb)) {
+    throw new Error("clause_verb bans require clause_code and verb_node_id");
   }
   if (kind === "verb_noun_frame" && (!nextVerb || !nextNoun)) {
     throw new Error("verb_noun_frame bans require verb_node_id and noun_node_id");

@@ -13,6 +13,7 @@ import type {
 import { adaptiveRuleApplies } from "@/lib/adaptive-constraints";
 import {
   isClauseTenseBanned,
+  isClauseVerbBanned,
   isVerbNounFrameBanned,
 } from "@/lib/combination-bans";
 import { isLocativePairAllowed } from "./locative-pairs";
@@ -105,6 +106,7 @@ export function getVerbMeta(node: NodeRecord): VerbMetadata {
     elision: Boolean(m.elision),
     gloss: m.gloss,
     forbids_partitive_object: Boolean(m.forbids_partitive_object),
+    forbids_passive: Boolean(m.forbids_passive),
   };
 }
 
@@ -230,6 +232,11 @@ export function isVerbCompatibleWithFrame(
   }
 
   if (clauseCode === "passive" && !hasTransDirect) {
+    return false;
+  }
+
+  // Idiomatic transitive senses (passer des vacances) never take Passive + par-agent.
+  if (clauseCode === "passive" && meta.forbids_passive) {
     return false;
   }
 
@@ -361,6 +368,7 @@ export function pruneFramesForClause(
     const fCode = getFrameCode(frame);
     return enabledVerbs.some((verb) => {
       if (!isVerbCompatibleWithFrame(verb, fCode, clauseCode)) return false;
+      if (isClauseVerbBanned(clauseCode, verb.node_id, combinationBans)) return false;
       const nouns = filterAdaptiveBlockedNouns(
         getCompatibleNouns(enabledNouns, verb, fCode),
         verb,
@@ -399,6 +407,7 @@ export function pruneVerbsForFrame(
 
   const compatible = verbs.filter((v) => {
     if (!isVerbCompatibleWithFrame(v, frameCode, clauseCode)) return false;
+    if (isClauseVerbBanned(clauseCode, v.node_id, combinationBans)) return false;
     const nouns = filterAdaptiveBlockedNouns(
       getCompatibleNouns(enabledNouns, v, frameCode),
       v,
@@ -411,9 +420,19 @@ export function pruneVerbsForFrame(
     return nouns.some((n) => isLocativePairAllowed(v, n));
   });
 
+  const clauseVerbBanned = verbs.filter(
+    (v) =>
+      isVerbCompatibleWithFrame(v, frameCode, clauseCode) &&
+      isClauseVerbBanned(clauseCode, v.node_id, combinationBans)
+  ).length;
   prunedReasons.push(
     `Filtered ${verbs.length} active verbs to ${compatible.length} matching ${frame.lemma} (${clauseForm.lemma})`
   );
+  if (clauseVerbBanned > 0) {
+    prunedReasons.push(
+      `Manual/system clause×verb bans pruned ${clauseVerbBanned} verb(s) for ${clauseForm.lemma}`
+    );
+  }
 
   return { survivors: compatible, prunedReasons };
 }

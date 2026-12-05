@@ -6,13 +6,16 @@ import { SEED_NODES } from "@/db/seed-data";
 import {
   combinationBanLabel,
   isClauseTenseBanned,
+  isClauseVerbBanned,
   isVerbNounFrameBanned,
   SYSTEM_COMBINATION_BANS,
 } from "@/lib/combination-bans";
 import {
   filterAdaptiveBlockedNouns,
   getTenseCode,
+  isVerbCompatibleWithFrame,
   pruneTensesForClause,
+  pruneVerbsForFrame,
 } from "@/lib/engine/constraints";
 import type { CombinationBanRecord, NodeRecord } from "@/lib/types";
 
@@ -42,10 +45,18 @@ function ban(partial: Partial<CombinationBanRecord> & Pick<CombinationBanRecord,
 }
 
 describe("combination ban helpers", () => {
-  it("exposes system clause×tense bans including Passive × futur proche", () => {
+  it("exposes system clause×tense and clause×verb bans", () => {
     expect(
       SYSTEM_COMBINATION_BANS.some(
         (b) => b.clause_code === "passive" && b.tense_code === "futur_proche"
+      )
+    ).toBe(true);
+    expect(
+      SYSTEM_COMBINATION_BANS.some(
+        (b) =>
+          b.kind === "clause_verb" &&
+          b.clause_code === "passive" &&
+          b.verb_node_id === "verb_passer"
       )
     ).toBe(true);
     expect(combinationBanLabel({
@@ -56,6 +67,67 @@ describe("combination ban helpers", () => {
       verb: "",
       noun: "",
     })).toBe("negative × imparfait");
+    expect(combinationBanLabel({
+      kind: "clause_verb",
+      clause_code: "passive",
+      tense_code: null,
+      frame_code: null,
+      verb: "passer",
+      noun: "",
+    })).toBe("passive × passer");
+  });
+
+  it("blocks passer under Passive via forbids_passive (issue #39)", () => {
+    expect(
+      isVerbCompatibleWithFrame(
+        node("verb_passer"),
+        "labile_transitive",
+        "passive"
+      )
+    ).toBe(false);
+    expect(
+      isVerbCompatibleWithFrame(
+        node("verb_passer"),
+        "labile_transitive",
+        "declarative"
+      )
+    ).toBe(true);
+    expect(
+      isVerbCompatibleWithFrame(
+        node("verb_acheter"),
+        "standard_transitive",
+        "passive"
+      )
+    ).toBe(true);
+
+    const pruned = pruneVerbsForFrame(
+      [node("verb_passer"), node("verb_acheter")],
+      node("frame_labile_transitive"),
+      node("clause_passive"),
+      SEED_NODES.filter((n) => n.category === "noun" && n.config.enabled)
+    );
+    expect(pruned.survivors.map((v) => v.node_id)).not.toContain("verb_passer");
+  });
+
+  it("applies manual clause×verb bans during verb pruning", () => {
+    const bans = [
+      ban({
+        kind: "clause_verb",
+        clause_code: "passive",
+        verb_node_id: "verb_acheter",
+        verb: "acheter",
+      }),
+    ];
+    expect(isClauseVerbBanned("passive", "verb_acheter", bans)).toBe(true);
+    const pruned = pruneVerbsForFrame(
+      [node("verb_acheter")],
+      node("frame_standard_transitive"),
+      node("clause_passive"),
+      SEED_NODES.filter((n) => n.category === "noun" && n.config.enabled),
+      undefined,
+      bans
+    );
+    expect(pruned.survivors).toHaveLength(0);
   });
 
   it("applies manual clause×tense bans in Stage 1 pruning", () => {

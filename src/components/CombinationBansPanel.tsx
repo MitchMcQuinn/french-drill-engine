@@ -151,58 +151,68 @@ export function CombinationBansPanel() {
     setNotes("");
   };
 
+  const buildPayload = (includeKind: boolean) => {
+    const verbLemma = verbs.find((v) => v.node_id === verbId)?.lemma ?? "";
+    const nounLemma = nouns.find((n) => n.node_id === nounId)?.lemma ?? "";
+    if (kind === "clause_tense") {
+      return includeKind
+        ? { kind, clause_code: clauseCode, tense_code: tenseCode, notes }
+        : { clause_code: clauseCode, tense_code: tenseCode, notes };
+    }
+    if (kind === "clause_verb") {
+      return includeKind
+        ? {
+            kind,
+            clause_code: clauseCode,
+            verb_node_id: verbId,
+            verb: verbLemma,
+            notes,
+          }
+        : {
+            clause_code: clauseCode,
+            verb_node_id: verbId,
+            verb: verbLemma,
+            notes,
+          };
+    }
+    return includeKind
+      ? {
+          kind,
+          verb_node_id: verbId,
+          verb: verbLemma,
+          noun_node_id: nounId,
+          noun: nounLemma,
+          frame_code: frameCode || null,
+          notes,
+        }
+      : {
+          verb_node_id: verbId,
+          verb: verbLemma,
+          noun_node_id: nounId,
+          noun: nounLemma,
+          frame_code: frameCode || null,
+          notes,
+        };
+  };
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
       if (editingId) {
-        const body =
-          kind === "clause_tense"
-            ? {
-                id: editingId,
-                clause_code: clauseCode,
-                tense_code: tenseCode,
-                notes,
-              }
-            : {
-                id: editingId,
-                verb_node_id: verbId,
-                verb: verbs.find((v) => v.node_id === verbId)?.lemma ?? "",
-                noun_node_id: nounId,
-                noun: nouns.find((n) => n.node_id === nounId)?.lemma ?? "",
-                frame_code: frameCode || null,
-                notes,
-              };
         const res = await fetch("/api/bans", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ id: editingId, ...buildPayload(false) }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Update failed");
       } else {
-        const body =
-          kind === "clause_tense"
-            ? {
-                kind,
-                clause_code: clauseCode,
-                tense_code: tenseCode,
-                notes,
-              }
-            : {
-                kind,
-                verb_node_id: verbId,
-                verb: verbs.find((v) => v.node_id === verbId)?.lemma ?? "",
-                noun_node_id: nounId,
-                noun: nouns.find((n) => n.node_id === nounId)?.lemma ?? "",
-                frame_code: frameCode || null,
-                notes,
-              };
         const res = await fetch("/api/bans", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(buildPayload(true)),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Create failed");
@@ -257,8 +267,10 @@ export function CombinationBansPanel() {
   };
 
   const grammarManual = manual.filter((b) => b.kind === "clause_tense");
+  const grammarLexiconManual = manual.filter((b) => b.kind === "clause_verb");
   const lexiconManual = manual.filter((b) => b.kind === "verb_noun_frame");
   const grammarSystem = system.filter((b) => b.kind === "clause_tense");
+  const grammarLexiconSystem = system.filter((b) => b.kind === "clause_verb");
 
   return (
     <PageLoading loading={allowed !== true} label="Checking access">
@@ -266,9 +278,10 @@ export function CombinationBansPanel() {
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Combination bans</h1>
         <p className="max-w-2xl text-sm text-zinc-400">
-          Super-admin review of permanent grammar (clause × tense) and lexicon
-          (verb × noun × frame) bans. Built-in system bans are read-only; manual
-          bans are editable and applied on every roll.
+          Super-admin review of grammar (clause × tense), grammar × lexicon
+          (clause × verb), and lexicon (verb × noun × frame) bans. Built-in
+          system bans are read-only; manual bans are editable and applied on
+          every roll.
         </p>
       </header>
 
@@ -303,6 +316,7 @@ export function CombinationBansPanel() {
               onChange={(e) => setKind(e.target.value as CombinationBanKind)}
             >
               <option value="clause_tense">Grammar — clause × tense</option>
+              <option value="clause_verb">Grammar × lexicon — clause × verb</option>
               <option value="verb_noun_frame">Lexicon — verb × noun × frame</option>
             </select>
           </label>
@@ -351,7 +365,46 @@ export function CombinationBansPanel() {
               </select>
             </label>
           </div>
-        ) : (
+        ) : null}
+
+        {kind === "clause_verb" ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs text-zinc-400">
+              Clause
+              <select
+                className={selectClass}
+                value={clauseCode}
+                disabled={busy}
+                onChange={(e) => setClauseCode(e.target.value)}
+              >
+                {CLAUSE_CODES.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-zinc-400">
+              Verb
+              <select
+                className={selectClass}
+                value={verbId}
+                required
+                disabled={busy}
+                onChange={(e) => setVerbId(e.target.value)}
+              >
+                <option value="">Select verb…</option>
+                {verbs.map((v) => (
+                  <option key={v.node_id} value={v.node_id}>
+                    {v.lemma}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
+
+        {kind === "verb_noun_frame" ? (
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs text-zinc-400">
               Verb
@@ -403,7 +456,7 @@ export function CombinationBansPanel() {
               </select>
             </label>
           </div>
-        )}
+        ) : null}
 
         <button type="submit" className={btnPrimary} disabled={busy}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
@@ -428,6 +481,36 @@ export function CombinationBansPanel() {
           title="Manual"
           empty="No manual grammar bans yet."
           rows={grammarManual.map((ban) => ({
+            id: ban.id,
+            label: ban.label,
+            notes: ban.notes,
+            active: ban.active,
+            meta: ban.active ? "active" : "inactive",
+            onEdit: () => setEditingId(ban.id),
+            onToggle: () => void toggleActive(ban),
+            onDelete: () => void remove(ban),
+          }))}
+          busy={busy}
+        />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-medium text-zinc-200">Grammar × lexicon bans</h2>
+        <BanTable
+          title="System (read-only)"
+          empty="No system grammar × lexicon bans."
+          rows={grammarLexiconSystem.map((ban) => ({
+            id: ban.id,
+            label: ban.label,
+            notes: ban.notes,
+            active: true,
+            meta: "built-in",
+          }))}
+        />
+        <BanTable
+          title="Manual clause × verb"
+          empty="No manual grammar × lexicon bans yet."
+          rows={grammarLexiconManual.map((ban) => ({
             id: ban.id,
             label: ban.label,
             notes: ban.notes,

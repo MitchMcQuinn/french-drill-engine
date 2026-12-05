@@ -369,6 +369,7 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         "countability",
         "partitive_ok",
         "forbids_partitive_object",
+        "forbids_passive",
         "position",
         "locative_ok",
         "locative_prepositions",
@@ -426,6 +427,7 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
         "valency",
         "aux_transitive",
         "forbids_partitive_object",
+        "forbids_passive",
       ] as const) {
         if (seed.metadata[field] === undefined) {
           if (parsed[field] !== undefined) {

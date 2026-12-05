@@ -30,6 +30,14 @@ const CreateBanSchema = z.discriminatedUnion("kind", [
     active: z.boolean().optional(),
   }),
   z.object({
+    kind: z.literal("clause_verb"),
+    clause_code: z.string().min(1).max(64),
+    verb_node_id: z.string().min(1).max(80),
+    verb: z.string().max(120).optional(),
+    notes: z.string().max(500).optional(),
+    active: z.boolean().optional(),
+  }),
+  z.object({
     kind: z.literal("verb_noun_frame"),
     verb_node_id: z.string().min(1).max(80),
     verb: z.string().max(120).optional(),
