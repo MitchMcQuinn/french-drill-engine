@@ -5,6 +5,8 @@ export type RerollBatchProgressSnapshot = {
   requested: number;
   outcomes: Record<string, number>;
   deny_reasons: Record<string, number>;
+  /** How many completed steps reused a saved catalog drill. */
+  catalog_hits: number;
   errors: string[];
 };
 
@@ -13,6 +15,7 @@ export type RerollBatchStepResult = {
   completed: number;
   outcomes: Record<string, number>;
   deny_reasons: Record<string, number>;
+  catalog_hits: number;
   denials_logged: number;
   errors: string[];
 };
@@ -51,6 +54,7 @@ export function summarizeRerollBatchNote(params: {
   completed: number;
   requested: number;
   denialsLogged: number;
+  catalogHits: number;
   denyReasons: Record<string, number>;
   errors: string[];
 }): string {
@@ -66,7 +70,9 @@ export function summarizeRerollBatchNote(params: {
         }.`
       : "";
   return (
-    `Generated ${params.completed}/${params.requested}. Denials logged: ${params.denialsLogged}.` +
+    `Generated ${params.completed}/${params.requested}. ` +
+    `Already in catalog: ${params.catalogHits}. ` +
+    `Denials logged: ${params.denialsLogged}.` +
     (topReasons ? ` Top reasons: ${topReasons}.` : "") +
     errorNote
   );
@@ -109,6 +115,7 @@ export function parseRerollBatchStreamLine(line: string): RerollBatchStreamEvent
   const errors = Array.isArray(row.errors)
     ? row.errors.filter((e): e is string => typeof e === "string")
     : [];
+  const catalogHits = typeof row.catalog_hits === "number" ? row.catalog_hits : 0;
   if (row.type === "progress") {
     return {
       type: "progress",
@@ -116,6 +123,7 @@ export function parseRerollBatchStreamLine(line: string): RerollBatchStreamEvent
       requested,
       outcomes,
       deny_reasons: denyReasons,
+      catalog_hits: catalogHits,
       errors,
     };
   }
@@ -126,6 +134,7 @@ export function parseRerollBatchStreamLine(line: string): RerollBatchStreamEvent
       requested,
       outcomes,
       deny_reasons: denyReasons,
+      catalog_hits: catalogHits,
       denials_logged: typeof row.denials_logged === "number" ? row.denials_logged : 0,
       errors,
     };

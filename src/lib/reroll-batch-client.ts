@@ -29,6 +29,7 @@ export async function fetchRerollBatchStep(): Promise<RerollBatchStepResult> {
     outcomes: data.outcomes && typeof data.outcomes === "object" ? data.outcomes : {},
     deny_reasons:
       data.deny_reasons && typeof data.deny_reasons === "object" ? data.deny_reasons : {},
+    catalog_hits: typeof data.catalog_hits === "number" ? data.catalog_hits : 0,
     denials_logged: typeof data.denials_logged === "number" ? data.denials_logged : 0,
     errors: Array.isArray(data.errors)
       ? data.errors.filter((e): e is string => typeof e === "string")
@@ -60,6 +61,7 @@ export type RerollBatchClientProgress = {
   requested: number;
   outcomes: Record<string, number>;
   deny_reasons: Record<string, number>;
+  catalog_hits: number;
   denials_logged: number;
   errors: string[];
 };
@@ -80,6 +82,7 @@ export async function runRerollBatchClientSteps(params: {
     requested,
     outcomes: {},
     deny_reasons: {},
+    catalog_hits: 0,
     denials_logged: 0,
     errors: [],
   };
@@ -90,6 +93,7 @@ export async function runRerollBatchClientSteps(params: {
     requested: progress.requested,
     outcomes: { ...progress.outcomes },
     deny_reasons: { ...progress.deny_reasons },
+    catalog_hits: progress.catalog_hits,
     denials_logged: progress.denials_logged,
     errors: [...progress.errors],
   });
@@ -102,6 +106,7 @@ export async function runRerollBatchClientSteps(params: {
       progress.completed += step.completed;
       mergeCountMaps(progress.outcomes, step.outcomes);
       mergeCountMaps(progress.deny_reasons, step.deny_reasons);
+      progress.catalog_hits += step.catalog_hits;
       progress.denials_logged += step.denials_logged;
       for (const err of step.errors) {
         if (progress.errors.length < 20) progress.errors.push(err);

@@ -97,6 +97,7 @@ export async function POST(request: Request) {
           completed: 0,
           outcomes: {},
           deny_reasons: {},
+          catalog_hits: 0,
           denials_logged: 0,
           errors: [message],
         });

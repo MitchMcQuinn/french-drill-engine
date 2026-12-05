@@ -12,9 +12,22 @@ export type RerollBatchResult = {
   completed: number;
   outcomes: Record<string, number>;
   deny_reasons: Record<string, number>;
+  /** Served from an already-approved shared catalog entry. */
+  catalog_hits: number;
   denials_logged: number;
   errors: string[];
 };
+
+/** Count when generate reused a saved catalog drill (hit or fallback). */
+export function isRerollBatchCatalogHit(params: {
+  outcome: string;
+  llmProvider: string;
+}): boolean {
+  return (
+    params.llmProvider === "catalog" ||
+    params.outcome === "catalog_fallback"
+  );
+}
 
 export async function runRerollBatchGenerate(params: {
   count: number;
@@ -27,6 +40,7 @@ export async function runRerollBatchGenerate(params: {
   const denyReasons: Record<string, number> = {};
   const errors: string[] = [];
   let completed = 0;
+  let catalogHits = 0;
 
   for (let i = 0; i < requested; i++) {
     try {
@@ -38,6 +52,14 @@ export async function runRerollBatchGenerate(params: {
       for (const entry of gated.logs) {
         if (entry.decision !== "deny") continue;
         denyReasons[entry.reason] = (denyReasons[entry.reason] ?? 0) + 1;
+      }
+      if (
+        isRerollBatchCatalogHit({
+          outcome: gated.outcome,
+          llmProvider: gated.payload.llm_provider,
+        })
+      ) {
+        catalogHits += 1;
       }
       completed += 1;
     } catch (err) {
@@ -52,6 +74,7 @@ export async function runRerollBatchGenerate(params: {
       requested,
       outcomes: { ...outcomes },
       deny_reasons: { ...denyReasons },
+      catalog_hits: catalogHits,
       errors: errors.slice(0, 20),
     });
   }
@@ -62,6 +85,7 @@ export async function runRerollBatchGenerate(params: {
     completed,
     outcomes,
     deny_reasons: denyReasons,
+    catalog_hits: catalogHits,
     denials_logged: Math.max(0, after - before),
     errors: errors.slice(0, 20),
   };
@@ -74,6 +98,7 @@ export function toRerollBatchDoneEvent(result: RerollBatchResult): RerollBatchDo
     completed: result.completed,
     outcomes: result.outcomes,
     deny_reasons: result.deny_reasons,
+    catalog_hits: result.catalog_hits,
     denials_logged: result.denials_logged,
     errors: result.errors,
   };

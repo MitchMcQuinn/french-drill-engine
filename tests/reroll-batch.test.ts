@@ -1,7 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it, vi } from "vitest";
-import { parseRerollBatchCount, REROLL_BATCH_MAX } from "@/lib/reroll-batch";
+import {
+  isRerollBatchCatalogHit,
+  parseRerollBatchCount,
+  REROLL_BATCH_MAX,
+} from "@/lib/reroll-batch";
 import {
   runRerollBatchClientSteps,
 } from "@/lib/reroll-batch-client";
@@ -61,10 +65,26 @@ describe("reroll batch generate", () => {
         completed: 2,
         requested: 3,
         denialsLogged: 1,
+        catalogHits: 1,
         denyReasons: { awkward: 1 },
         errors: ["network boom"],
       })
     ).toContain("Generated 2/3");
+    expect(
+      summarizeRerollBatchNote({
+        completed: 2,
+        requested: 3,
+        denialsLogged: 1,
+        catalogHits: 1,
+        denyReasons: { awkward: 1 },
+        errors: ["network boom"],
+      })
+    ).toContain("Already in catalog: 1");
+    expect(isRerollBatchCatalogHit({ outcome: "approve", llmProvider: "catalog" })).toBe(true);
+    expect(
+      isRerollBatchCatalogHit({ outcome: "catalog_fallback", llmProvider: "catalog" })
+    ).toBe(true);
+    expect(isRerollBatchCatalogHit({ outcome: "approve", llmProvider: "gemini" })).toBe(false);
     expect(isRerollBatchTransientError(new TypeError("Failed to fetch"))).toBe(true);
     expect(isRerollBatchTransientError(new Error("validation failed"))).toBe(false);
     expect(mergeCountMaps({ a: 1 }, { a: 2, b: 3 })).toEqual({ a: 3, b: 3 });
@@ -107,27 +127,60 @@ describe("reroll batch generate", () => {
   });
 
   it("runs client-side stepped batches and refreshes after each step", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          requested: 1,
-          completed: 1,
-          outcomes: { approve: 1 },
-          deny_reasons: {},
-          denials_logged: 0,
-          errors: [],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            requested: 1,
+            completed: 1,
+            outcomes: { approve: 1 },
+            deny_reasons: {},
+            catalog_hits: 1,
+            denials_logged: 0,
+            errors: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
       )
-    );
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            requested: 1,
+            completed: 1,
+            outcomes: { approve: 1 },
+            deny_reasons: {},
+            catalog_hits: 0,
+            denials_logged: 0,
+            errors: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            requested: 1,
+            completed: 1,
+            outcomes: { approve: 1 },
+            deny_reasons: {},
+            catalog_hits: 1,
+            denials_logged: 0,
+            errors: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     const progressTicks: number[] = [];
+    const catalogTicks: number[] = [];
     const refreshTicks: number[] = [];
     const done = await runRerollBatchClientSteps({
       count: 3,
       onProgress: (p) => {
         progressTicks.push(p.attempted);
+        catalogTicks.push(p.catalog_hits);
       },
       onStepComplete: async (p) => {
         refreshTicks.push(p.attempted);
@@ -136,7 +189,9 @@ describe("reroll batch generate", () => {
 
     expect(done.completed).toBe(3);
     expect(done.attempted).toBe(3);
+    expect(done.catalog_hits).toBe(2);
     expect(progressTicks).toEqual([0, 1, 2, 3]);
+    expect(catalogTicks).toEqual([0, 1, 1, 2]);
     expect(refreshTicks).toEqual([1, 2, 3]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const firstCall = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -156,6 +211,7 @@ describe("reroll batch generate", () => {
             completed: 1,
             outcomes: { approve: 1 },
             deny_reasons: {},
+            catalog_hits: 0,
             denials_logged: 0,
             errors: [],
           }),
@@ -183,6 +239,7 @@ describe("reroll batch generate", () => {
       path.resolve(ROOT, "src/components/RerollCatalogPanel.tsx"),
       "utf8"
     );
+    const batch = fs.readFileSync(path.resolve(ROOT, "src/lib/reroll-batch.ts"), "utf8");
     const fly = fs.readFileSync(path.resolve(ROOT, "fly.toml"), "utf8");
     expect(route).toContain("runRerollBatchGenerate");
     expect(route).toContain("isInternalMachineBatch");
@@ -191,8 +248,12 @@ describe("reroll batch generate", () => {
     expect(route).toContain("application/x-ndjson");
     expect(route).toContain("heartbeat");
     expect(route).toContain("onProgress");
+    expect(batch).toContain("catalog_hits");
+    expect(batch).toContain("isRerollBatchCatalogHit");
     expect(panel).toContain("data-reroll-batch-generate");
     expect(panel).toContain("data-reroll-batch-progress");
+    expect(panel).toContain("data-reroll-batch-catalog-hits");
+    expect(panel).toContain("Already in catalog");
     expect(panel).toContain("runRerollBatchClientSteps");
     expect(panel).toContain("reloadCatalog({ soft: true })");
     const client = fs.readFileSync(

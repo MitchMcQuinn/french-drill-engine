@@ -116,6 +116,7 @@ export function RerollCatalogPanel() {
   const [batchProgress, setBatchProgress] = useState<{
     completed: number;
     requested: number;
+    catalog_hits: number;
   } | null>(null);
   const [batchNote, setBatchNote] = useState<string | null>(null);
   const [generationOutcomes, setGenerationOutcomes] = useState<GenerationOutcomeRecord[]>([]);
@@ -192,7 +193,7 @@ export function RerollCatalogPanel() {
 
   async function runBatchGenerate(count: number) {
     setBatchRunning(true);
-    setBatchProgress({ completed: 0, requested: count });
+    setBatchProgress({ completed: 0, requested: count, catalog_hits: 0 });
     setBatchNote(null);
     setError(null);
     try {
@@ -204,6 +205,7 @@ export function RerollCatalogPanel() {
           setBatchProgress({
             completed: progress.attempted,
             requested: progress.requested,
+            catalog_hits: progress.catalog_hits,
           });
         },
         onStepComplete: async () => {
@@ -220,6 +222,7 @@ export function RerollCatalogPanel() {
           completed: done.completed,
           requested: done.requested,
           denialsLogged: done.denials_logged,
+          catalogHits: done.catalog_hits,
           denyReasons: done.deny_reasons,
           errors: done.errors,
         })
@@ -328,6 +331,12 @@ export function RerollCatalogPanel() {
                     )}%`,
                   }}
                 />
+              </div>
+              <div
+                className="mt-2 text-xs tabular-nums text-zinc-500"
+                data-reroll-batch-catalog-hits
+              >
+                Already in catalog: {batchProgress.catalog_hits}
               </div>
             </div>
           ) : null}
