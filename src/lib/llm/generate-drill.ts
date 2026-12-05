@@ -20,6 +20,7 @@ import {
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { nullExerciseKeyFromRoll } from "@/lib/null-exercises";
+import { applyPermanentBanFromGateDeny } from "@/lib/gate-permanent-ban";
 import { listCombinationBans } from "@/lib/repo/combination-bans";
 import { overlayCatalogRoll, sharedDrillCatalogKey } from "@/lib/shared-catalog";
 import type { GeneratedDrillPayload, PromptRenderOutput, RollResult } from "@/lib/types";
@@ -154,7 +155,7 @@ export async function generateApprovedDrill(
     },
     forceDenies,
     log: logNaturalFrenchGateAttempt,
-    onDeniedAttempt: ({ entry, payload, willReroll, maxAttempts }) => {
+    onDeniedAttempt: ({ entry, verdict, payload, willReroll, maxAttempts }) => {
       try {
         recordGateReroll({
           attempt: entry.attempt,
@@ -168,6 +169,15 @@ export async function generateApprovedDrill(
         });
       } catch (err) {
         console.error("[natural-french-gate] failed to persist reroll catalog entry:", err);
+      }
+
+      // Permanent pattern bans must land before the next generate() in this loop.
+      if (willReroll && entry.reason !== "forced_deny" && entry.reason !== "null_catalog") {
+        applyPermanentBanFromGateDeny({
+          recommendation: verdict.permanent_pattern_ban,
+          roll: payload.roll,
+          denyReason: entry.reason,
+        });
       }
     },
   });

@@ -1,6 +1,6 @@
 import { Type, type Schema } from "@google/genai";
 import { z } from "zod";
-import type { PromptRenderOutput, RollResult } from "@/lib/types";
+import type { CombinationBanKind, PromptRenderOutput, RollResult } from "@/lib/types";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
 
 /** Initial generate plus this many silent regenerations. Never an unbounded loop. */
@@ -12,11 +12,26 @@ export const NATURAL_FRENCH_GATE_QA_DENY_PAUSE_MS = 600;
 export const NATURAL_FRENCH_GATE_DECISIONS = ["approve", "deny"] as const;
 export type NaturalFrenchGateDecision = (typeof NATURAL_FRENCH_GATE_DECISIONS)[number];
 
+export const PERMANENT_PATTERN_BAN_KINDS = [
+  "clause_tense",
+  "clause_verb",
+  "verb_noun_frame",
+] as const satisfies readonly CombinationBanKind[];
+
 export type NaturalFrenchGateOutcome = "approve" | "retry_cap" | "catalog_fallback";
+
+export interface PermanentPatternBanRecommendation {
+  /** When true, persist a permanent combination ban from this denied roll before reroll. */
+  apply: boolean;
+  kind: CombinationBanKind;
+  /** Short English why this pattern will keep failing on future rolls. */
+  rationale: string;
+}
 
 export interface NaturalFrenchGateVerdict {
   decision: NaturalFrenchGateDecision;
   reason: string;
+  permanent_pattern_ban?: PermanentPatternBanRecommendation | null;
 }
 
 export interface NaturalFrenchGateAttemptLog {
@@ -24,6 +39,7 @@ export interface NaturalFrenchGateAttemptLog {
   decision: NaturalFrenchGateDecision;
   reason: string;
   line1_prompt: string;
+  permanent_pattern_ban?: PermanentPatternBanRecommendation | null;
 }
 
 export interface NaturalFrenchGateLoopResult<T> {
@@ -33,9 +49,19 @@ export interface NaturalFrenchGateLoopResult<T> {
   logs: NaturalFrenchGateAttemptLog[];
 }
 
+const PermanentPatternBanSchema = z
+  .object({
+    apply: z.boolean(),
+    kind: z.enum(PERMANENT_PATTERN_BAN_KINDS),
+    rationale: z.string().min(1).max(300),
+  })
+  .nullable()
+  .optional();
+
 const NaturalFrenchGateVerdictSchema = z.object({
   decision: z.enum(NATURAL_FRENCH_GATE_DECISIONS),
   reason: z.string().min(1),
+  permanent_pattern_ban: PermanentPatternBanSchema,
 });
 
 const NATURAL_FRENCH_GATE_RESPONSE_SCHEMA: Schema = {
@@ -43,6 +69,16 @@ const NATURAL_FRENCH_GATE_RESPONSE_SCHEMA: Schema = {
   properties: {
     decision: { type: Type.STRING, enum: [...NATURAL_FRENCH_GATE_DECISIONS] },
     reason: { type: Type.STRING },
+    permanent_pattern_ban: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        apply: { type: Type.BOOLEAN },
+        kind: { type: Type.STRING, enum: [...PERMANENT_PATTERN_BAN_KINDS] },
+        rationale: { type: Type.STRING },
+      },
+      required: ["apply", "kind", "rationale"],
+    },
   },
   required: ["decision", "reason"],
 };
@@ -58,7 +94,15 @@ DENY when:
 - The situation does not make sense (wrong locative, a verb that cannot take that object, Line 1 and Line 2 describe different events)
 - The rolled clause_form is Coordonnée / coordinated and the cloze or canonical Line 1 is a single clause (no et / ou / mais / donc / or / ni / car / puis joining a second finite clause). "Marie va ouvrir cette cave." is DENY. "Marie va ouvrir cette cave, et elle part." is APPROVE. Joining two NPs ("et cette porte") is still DENY.
 
-Keep DENY for real problems, not textbook stiffness. Reason: one short English sentence. Never mention grammar node ids.`;
+Keep DENY for real problems, not textbook stiffness. Reason: one short English sentence. Never mention grammar node ids.
+
+On DENY, also decide whether a PERMANENT PATTERN BAN should be applied before the silent reroll, so the same structural failure is unlikely to be rolled again:
+- Set permanent_pattern_ban.apply = true only when the failure is a recurring structural combination (high chance of future denials), not a one-off wording glitch.
+- kind = clause_verb when this clause form should never host this verb (e.g. Passive with a verb whose transitive sense does not passivize).
+- kind = verb_noun_frame when this verb × complement (on this frame) is an impossible/unnatural collocation that will keep failing.
+- kind = clause_tense when this clause form should never host this tense/mood.
+- Set apply = false (or permanent_pattern_ban = null) for APPROVE, for one-off awkward phrasing, or when the problem is only missing coordination wording rather than a bad rolled combination.
+- rationale: one short English sentence explaining why future rolls of that pattern would keep failing.`;
 
 export function parseForceNaturalGateDenies(value: unknown): number {
   const n =
@@ -86,11 +130,12 @@ export function logNaturalFrenchGateAttempt(entry: NaturalFrenchGateAttemptLog):
 }
 
 function gatePrompt(prompt: PromptRenderOutput, roll: RollResult): string {
-  return `Judge whether this drill sounds like natural French and makes logical sense. Return APPROVE or DENY, not a rewrite.
+  return `Judge whether this drill sounds like natural French and makes logical sense. Return APPROVE or DENY, not a rewrite. On DENY, say whether to permanently ban the rolled pattern before reroll.
 
 Verb: ${roll.verb.lemma}
 Frame: ${roll.syntactic_frame.lemma}
 Clause form: ${roll.clause_form.lemma}
+Tense/mood: ${roll.tense_mood.lemma}
 Complement: ${roll.complement_phrase}
 Subject: ${roll.subject.lemma}
 
@@ -155,10 +200,11 @@ export async function runNaturalFrenchGateLoop<T>(params: {
   /** Fired on every deny so admins can catalog why a regenerate was needed. */
   onDeniedAttempt?: (info: {
     entry: NaturalFrenchGateAttemptLog;
+    verdict: NaturalFrenchGateVerdict;
     payload: T;
     willReroll: boolean;
     maxAttempts: number;
-  }) => void;
+  }) => void | Promise<void>;
 }): Promise<NaturalFrenchGateLoopResult<T>> {
   const maxAttempts = Math.max(1, params.maxAttempts ?? NATURAL_FRENCH_GATE_MAX_ATTEMPTS);
   const forceDenies = Math.max(0, Math.min(params.forceDenies ?? 0, maxAttempts));
@@ -173,9 +219,9 @@ export async function runNaturalFrenchGateLoop<T>(params: {
     const payload = await params.generate();
     lastPayload = payload;
 
-    const verdict =
+    const verdict: NaturalFrenchGateVerdict =
       attempt <= forceDenies
-        ? { decision: "deny" as const, reason: "forced_deny" }
+        ? { decision: "deny", reason: "forced_deny", permanent_pattern_ban: null }
         : await params.judge(payload);
 
     const entry: NaturalFrenchGateAttemptLog = {
@@ -183,6 +229,7 @@ export async function runNaturalFrenchGateLoop<T>(params: {
       decision: verdict.decision,
       reason: verdict.reason,
       line1_prompt: promptFromPayload(payload),
+      permanent_pattern_ban: verdict.permanent_pattern_ban ?? null,
     };
     logs.push(entry);
     log(entry);
@@ -192,7 +239,8 @@ export async function runNaturalFrenchGateLoop<T>(params: {
     }
 
     const willReroll = attempt < maxAttempts;
-    params.onDeniedAttempt?.({ entry, payload, willReroll, maxAttempts });
+    // Apply permanent bans (and catalog the deny) before the next generate.
+    await params.onDeniedAttempt?.({ entry, verdict, payload, willReroll, maxAttempts });
 
     if (pauseMs > 0 && willReroll) {
       await new Promise((resolve) => setTimeout(resolve, pauseMs));
