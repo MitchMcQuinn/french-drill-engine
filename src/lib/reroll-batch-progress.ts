@@ -98,6 +98,8 @@ export async function consumeRerollBatchNdjsonStream(
       if (!event) continue;
       onEvent(event);
       if (event.type === "done") doneEvent = event;
+      // Yield so React can paint each tick when several events arrive in one chunk.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 
