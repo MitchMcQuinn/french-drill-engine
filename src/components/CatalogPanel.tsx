@@ -13,13 +13,7 @@ import {
   type CatalogFacets,
   type CatalogFilters,
   type CatalogListItem,
-  type CatalogStatusFilter,
 } from "@/lib/catalog-ux";
-
-const STATUS_OPTIONS: { id: CatalogStatusFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "approved", label: "Approved" },
-];
 
 const SELECT_CLASS =
   "w-full rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white";
@@ -102,26 +96,6 @@ export function CatalogPanel() {
               aria-label="Search catalog"
             />
           </label>
-
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Approval status">
-            {STATUS_OPTIONS.map((option) => {
-              const active = filters.status === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => patchFilters({ status: option.id })}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                    active
-                      ? "border-white bg-white text-black"
-                      : "border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             <FilterSelect

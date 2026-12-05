@@ -8,7 +8,6 @@ import {
   catalogPageBlurb,
   EMPTY_CATALOG_FILTERS,
   filterCatalogItems,
-  parseCatalogStatus,
   type CatalogListItem,
 } from "@/lib/catalog-ux";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
@@ -93,7 +92,7 @@ describe("catalog filters", () => {
     expect(item.expected_line2).toBe("On les a descendues.");
   });
 
-  it("filters by status, verb, and prompt search", () => {
+  it("filters by verb and prompt search", () => {
     const items = [
       sampleItem(),
       sampleItem({
@@ -104,9 +103,7 @@ describe("catalog filters", () => {
         expected_line1: "Marie a sorti sa valise.",
       }),
     ];
-    expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, status: "approved" })).toHaveLength(
-      2
-    );
+    expect(filterCatalogItems(items, EMPTY_CATALOG_FILTERS)).toHaveLength(2);
     expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, verb: "descendre" })[0]?.verb).toBe(
       "descendre"
     );
@@ -115,9 +112,6 @@ describe("catalog filters", () => {
     );
     expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, q: "nobody" })).toEqual([]);
     expect(catalogFacets(items).verbs).toEqual(["descendre", "sortir"]);
-    expect(parseCatalogStatus("pending")).toBe("all");
-    expect(parseCatalogStatus("approved")).toBe("approved");
-    expect(parseCatalogStatus("nope")).toBe("all");
     expect(catalogPageBlurb()).toMatch(/approved/i);
     const fromKey = applyCatalogKeyFallbacks(
       sampleItem({

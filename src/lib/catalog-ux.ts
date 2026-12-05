@@ -1,7 +1,5 @@
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 
-export type CatalogStatusFilter = "all" | "approved";
-
 export type CatalogListItem = {
   catalog_key: string;
   approved: boolean;
@@ -26,7 +24,6 @@ export type CatalogFilters = {
   tense: string;
   clause: string;
   frame: string;
-  status: CatalogStatusFilter;
 };
 
 export type CatalogFacets = {
@@ -42,7 +39,6 @@ export const EMPTY_CATALOG_FILTERS: CatalogFilters = {
   tense: "",
   clause: "",
   frame: "",
-  status: "all",
 };
 
 export const EMPTY_CATALOG_FACETS: CatalogFacets = {
@@ -103,19 +99,12 @@ export function catalogFacets(items: CatalogListItem[]): CatalogFacets {
   };
 }
 
-export function parseCatalogStatus(value: string | null | undefined): CatalogStatusFilter {
-  if (value === "approved") return value;
-  return "all";
-}
-
 export function filterCatalogItems(
   items: CatalogListItem[],
   filters: CatalogFilters
 ): CatalogListItem[] {
   const q = filters.q.trim().toLowerCase();
   return items.filter((item) => {
-    // Catalog storage is approved-only; keep the approved filter for API compatibility.
-    if (filters.status === "approved" && !item.approved) return false;
     if (filters.verb && item.verb !== filters.verb) return false;
     if (filters.tense && item.tense !== filters.tense) return false;
     if (filters.clause && item.clause !== filters.clause) return false;

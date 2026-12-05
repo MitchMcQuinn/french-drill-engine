@@ -2,7 +2,6 @@ import { listSharedCatalogItems } from "@/db/repository";
 import {
   catalogFacets,
   filterCatalogItems,
-  parseCatalogStatus,
   type CatalogFilters,
 } from "@/lib/catalog-ux";
 import { API_RATE_LIMITS, jsonPrivate, requireApiCaller, requireRole } from "@/lib/api-guard";
@@ -22,7 +21,6 @@ export async function GET(request: Request) {
     tense: url.searchParams.get("tense") ?? "",
     clause: url.searchParams.get("clause") ?? "",
     frame: url.searchParams.get("frame") ?? "",
-    status: parseCatalogStatus(url.searchParams.get("status")),
   };
   const all = listSharedCatalogItems();
   return jsonPrivate({
