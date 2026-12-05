@@ -74,6 +74,14 @@ export async function POST(request: Request) {
       const write = (payload: unknown) => {
         controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
       };
+      // Keep proxies from idle-closing the stream while Gemini is thinking.
+      const heartbeat = setInterval(() => {
+        try {
+          write({ type: "heartbeat", at: new Date().toISOString() });
+        } catch {
+          // Controller may already be closed.
+        }
+      }, 10_000);
       try {
         const result = await runRerollBatchGenerate({
           count,
@@ -93,6 +101,7 @@ export async function POST(request: Request) {
           errors: [message],
         });
       } finally {
+        clearInterval(heartbeat);
         controller.close();
       }
     },
@@ -103,6 +112,7 @@ export async function POST(request: Request) {
     headers: {
       "Content-Type": "application/x-ndjson; charset=utf-8",
       "Cache-Control": "private, no-store",
+      "X-Accel-Buffering": "no",
     },
   });
 }

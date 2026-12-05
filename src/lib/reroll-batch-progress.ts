@@ -1,4 +1,4 @@
-/** Shared progress events for streaming "Generate N exercises" on Rerolls. */
+/** Shared progress events for streaming / stepped "Generate N exercises" on Rerolls. */
 
 export type RerollBatchProgressSnapshot = {
   completed: number;
@@ -7,6 +7,70 @@ export type RerollBatchProgressSnapshot = {
   deny_reasons: Record<string, number>;
   errors: string[];
 };
+
+export type RerollBatchStepResult = {
+  requested: number;
+  completed: number;
+  outcomes: Record<string, number>;
+  deny_reasons: Record<string, number>;
+  denials_logged: number;
+  errors: string[];
+};
+
+/** Transient transport failures that are safe to retry mid-batch. */
+export function isRerollBatchTransientError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    err.name === "TypeError" ||
+    err.name === "AbortError" ||
+    msg.includes("network") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("fetch failed") ||
+    msg.includes("load failed") ||
+    msg.includes("connection") ||
+    msg.includes("timeout") ||
+    msg.includes("econnreset") ||
+    msg.includes("socket") ||
+    msg.includes("broken pipe")
+  );
+}
+
+export function mergeCountMaps(
+  into: Record<string, number>,
+  from: Record<string, number> | undefined
+): Record<string, number> {
+  if (!from) return into;
+  for (const [key, value] of Object.entries(from)) {
+    into[key] = (into[key] ?? 0) + value;
+  }
+  return into;
+}
+
+export function summarizeRerollBatchNote(params: {
+  completed: number;
+  requested: number;
+  denialsLogged: number;
+  denyReasons: Record<string, number>;
+  errors: string[];
+}): string {
+  const topReasons = Object.entries(params.denyReasons)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([reason, n]) => `${reason} (${n})`)
+    .join(", ");
+  const errorNote =
+    params.errors.length > 0
+      ? ` Step errors: ${params.errors.slice(0, 3).join("; ")}${
+          params.errors.length > 3 ? "…" : ""
+        }.`
+      : "";
+  return (
+    `Generated ${params.completed}/${params.requested}. Denials logged: ${params.denialsLogged}.` +
+    (topReasons ? ` Top reasons: ${topReasons}.` : "") +
+    errorNote
+  );
+}
 
 export type RerollBatchProgressEvent = RerollBatchProgressSnapshot & {
   type: "progress";
@@ -30,6 +94,7 @@ export function parseRerollBatchStreamLine(line: string): RerollBatchStreamEvent
   }
   if (!parsed || typeof parsed !== "object") return null;
   const row = parsed as Record<string, unknown>;
+  if (row.type === "heartbeat") return null;
   const completed = typeof row.completed === "number" ? row.completed : null;
   const requested = typeof row.requested === "number" ? row.requested : null;
   if (completed == null || requested == null) return null;

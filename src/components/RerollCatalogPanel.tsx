@@ -7,10 +7,11 @@ import { PageLoading } from "@/components/LoadingArrows";
 import { roleAtLeast, type AppRole } from "@/lib/access";
 import type { GateRerollRecord, GenerationOutcomeRecord } from "@/db/repository";
 import type { RerollHealthPoint } from "@/lib/reroll-catalog-ux";
+import { runRerollBatchClientSteps } from "@/lib/reroll-batch-client";
 import {
-  consumeRerollBatchNdjsonStream,
   rerollBatchProgressLabel,
   rerollBatchProgressPercent,
+  summarizeRerollBatchNote,
 } from "@/lib/reroll-batch-progress";
 import {
   EMPTY_REROLL_FACETS,
@@ -140,7 +141,7 @@ export function RerollCatalogPanel() {
       .catch(() => window.location.replace("/"));
   }, []);
 
-  const reloadCatalog = useCallback(() => {
+  const reloadCatalog = useCallback((opts?: { soft?: boolean }) => {
     return fetch("/api/rerolls")
       .then(async (res) => {
         const data = await res.json();
@@ -151,6 +152,10 @@ export function RerollCatalogPanel() {
         setAdaptiveRules(data.adaptive_rules ?? []);
       })
       .catch((err: Error) => {
+        if (opts?.soft) {
+          console.error("[rerolls] soft catalog refresh failed:", err.message);
+          return;
+        }
         setError(err.message);
         setAllItems([]);
         setFacets(EMPTY_REROLL_FACETS);
@@ -191,43 +196,38 @@ export function RerollCatalogPanel() {
     setBatchNote(null);
     setError(null);
     try {
-      const res = await fetch("/api/rerolls/batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count, stream: true }),
+      // One short request per exercise: keeps Fly proxies from killing a
+      // long-lived stream, and lets Generation health / denials refresh live.
+      const done = await runRerollBatchClientSteps({
+        count,
+        onProgress: (progress) => {
+          setBatchProgress({
+            completed: progress.attempted,
+            requested: progress.requested,
+          });
+        },
+        onStepComplete: async () => {
+          await reloadCatalog({ soft: true });
+        },
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(
-          typeof data.error === "string" ? data.error : "Batch generate failed."
-        );
-      }
-      if (!res.body) throw new Error("Batch generate stream was empty.");
 
-      const done = await consumeRerollBatchNdjsonStream(res.body, (event) => {
-        setBatchProgress({
-          completed: event.completed,
-          requested: event.requested,
-        });
-      });
-      if (!done) throw new Error("Batch generate ended without a result.");
-      if (done.errors.length && done.completed === 0) {
+      if (done.completed === 0 && done.errors.length > 0) {
         throw new Error(done.errors[0] || "Batch generate failed.");
       }
 
       setBatchNote(
-        `Generated ${done.completed}/${done.requested}. Denials logged: ${done.denials_logged}.` +
-          (Object.keys(done.deny_reasons).length
-            ? ` Top reasons: ${Object.entries(done.deny_reasons)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 3)
-                .map(([reason, n]) => `${reason} (${n})`)
-                .join(", ")}.`
-            : "")
+        summarizeRerollBatchNote({
+          completed: done.completed,
+          requested: done.requested,
+          denialsLogged: done.denials_logged,
+          denyReasons: done.deny_reasons,
+          errors: done.errors,
+        })
       );
-      await reloadCatalog();
+      await reloadCatalog({ soft: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Batch generate failed.");
+      await reloadCatalog({ soft: true });
     } finally {
       setBatchRunning(false);
       setBatchProgress(null);
