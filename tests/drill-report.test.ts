@@ -36,6 +36,7 @@ function sampleReport(): DrillAttemptReportRecord {
     isCorrect: false,
     canonicalCorrection: "Rentrons l'ordinateur à la maison!",
     feedbackSummary: "The conjugated answer still needs the expected form.",
+    feedbackSummaryEn: "",
     errorNodes: ["verb_rentrer"],
     roll: {
       verb: { lemma: "rentrer" },
@@ -69,6 +70,13 @@ describe("drill report GitHub payload", () => {
     expect(body).toContain("Impératif présent");
     expect(body).toContain("att_report_1");
     expect(body).not.toMatch(/viewer|email|user:dev|@/i);
+  });
+
+  it("attaches the reporter Google email when provided", () => {
+    const body = drillReportBody(sampleReport(), "Broken cloze.", {
+      reporterEmail: "ada@example.com",
+    });
+    expect(body).toContain("ada@example.com");
   });
 
   it("builds a prefilled GitHub new-issue URL when no write token is set", async () => {

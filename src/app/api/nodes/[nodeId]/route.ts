@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deleteNode, updateNode } from "@/db/repository";
+import { deleteNode, updateNode, updateViewerNodePrefs } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
   API_MAX_ID_CHARS,
@@ -9,6 +9,8 @@ import {
   metadataFitsCap,
   readJsonBody,
   requireApiCaller,
+  requireRole,
+  viewerDataKey,
 } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +48,24 @@ export async function PATCH(
       );
     }
 
-    const updated = updateNode(nodeId, parsed.data);
+    const catalogPatch = {
+      lemma: parsed.data.lemma,
+      metadata: parsed.data.metadata,
+    };
+    if (catalogPatch.lemma !== undefined || catalogPatch.metadata !== undefined) {
+      const forbidden = requireRole(caller, "super_admin");
+      if (forbidden) return forbidden;
+      const updated = updateNode(nodeId, catalogPatch);
+      if (!updated) {
+        return jsonPrivate({ error: "Node not found" }, { status: 404 });
+      }
+    }
+
+    const updated = updateViewerNodePrefs(viewerDataKey(caller), nodeId, {
+      enabled: parsed.data.enabled,
+      static_weight: parsed.data.static_weight,
+      dynamic_weight: parsed.data.dynamic_weight,
+    });
     if (!updated) {
       return jsonPrivate({ error: "Node not found" }, { status: 404 });
     }
@@ -64,6 +83,8 @@ export async function DELETE(
 ) {
   const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   const { nodeId } = await context.params;
   if (!nodeId || nodeId.length > API_MAX_ID_CHARS) {

@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { PageLoading } from "@/components/LoadingArrows";
 import type { EngineConfigRecord } from "@/lib/types";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import {
@@ -19,7 +18,6 @@ import {
   floorSliderTitle,
   GUARDRAIL_LEVELS,
   guardrailLevelLabel,
-  guardrailsGrammarHandoff,
   guardrailsPageBlurb,
   guardrailsRangeBlurb,
   pctFromCeilingLevel,
@@ -117,16 +115,9 @@ export function GuardrailsPanel() {
     void patchConfig(next, "Guardrails saved");
   };
 
-  if (loading || !config) {
-    return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading guardrails...</span>
-      </div>
-    );
-  }
-
   return (
+    <PageLoading loading={loading || !config} label="Loading guardrails">
+    {config ? (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -134,14 +125,7 @@ export function GuardrailsPanel() {
             Adaptive Guardrails
           </h1>
           <p className="text-sm text-zinc-400 mt-0.5">
-            {guardrailsPageBlurb()} {guardrailsGrammarHandoff()}{" "}
-            <Link
-              href="/config"
-              data-guardrails-grammar-handoff
-              className="text-zinc-200 underline underline-offset-2 hover:text-white"
-            >
-              Open Grammar
-            </Link>
+            {guardrailsPageBlurb()}
           </p>
         </div>
 
@@ -246,5 +230,7 @@ export function GuardrailsPanel() {
         </p>
       </div>
     </div>
+    ) : null}
+    </PageLoading>
   );
 }

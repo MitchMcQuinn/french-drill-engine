@@ -390,6 +390,8 @@ describe("Practice Hint chrome", () => {
     expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");
     expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
     expect(src).toContain("buildPracticeHint");
+    expect(src).toContain('data-practice-chrome="hint-link"');
+    expect(src).not.toContain("rounded-md bg-zinc-950 border border-zinc-700");
   });
 
   it("does not print en, y, or être in Hint helper source strings", () => {

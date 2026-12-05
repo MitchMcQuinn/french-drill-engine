@@ -13,6 +13,9 @@ export function unescapeGradeOutput(grade: GradeOutput): GradeOutput {
   return {
     ...grade,
     feedback_summary: unescapeGraderApostrophes(grade.feedback_summary),
+    feedback_summary_en: grade.feedback_summary_en
+      ? unescapeGraderApostrophes(grade.feedback_summary_en)
+      : undefined,
     canonical_correction: unescapeGraderApostrophes(grade.canonical_correction),
     canonical_line1: unescapeGraderApostrophes(grade.canonical_line1),
     canonical_line2: unescapeGraderApostrophes(grade.canonical_line2),

@@ -8,6 +8,7 @@ primary_region = "iad"
   GEMINI_MODEL = "gemini-3.5-flash-lite"
   NODE_ENV = "production"
   PORT = "3000"
+  APP_URL = "https://french-drill-engine.fly.dev"
 
 [[mounts]]
   source = "french_drill_data"
@@ -21,6 +22,8 @@ primary_region = "iad"
   auto_start_machines = true
   min_machines_running = 0
   processes = ["app"]
+  # Bulk generate can sit on Gemini for a long stretch; keep the proxy patient.
+  idle_timeout = 600
 
   [[http_service.checks]]
     interval = "30s"

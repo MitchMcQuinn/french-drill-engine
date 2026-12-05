@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Eye,
-  EyeOff,
   Loader2,
   RefreshCw,
   Send,
@@ -19,27 +17,22 @@ import {
 import type { GeneratedDrillPayload, GradeOutput, VerbConjugationTable } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
 import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
+import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import { VerbLemmaChip } from "@/components/VerbLemmaChip";
+import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
+import { RollTreeWaitAnimation } from "@/components/RollTreeWaitAnimation";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
-import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
-import { finalizeNaturalPrompt, shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
-import { ensureAdverbPositionLocked } from "@/lib/llm/adverb-position";
-import { ensureClozeVerbBlanksConsistent } from "@/lib/llm/cloze-verb-blanks";
-import { ensureRequiredComplementVisible } from "@/lib/llm/visible-complement";
-import {
-  ensureIndefiniteCodCue,
-} from "@/lib/llm/indefinite-cod-cue";
-import { ensureLine2InstructionMatchesGrade } from "@/lib/llm/line2-instruction";
-import {
-  ensureImperativePersonVisible,
-  practicePromptImperativePersonChip,
-} from "@/lib/llm/visible-imperative-person";
-import {
-  ensureSubjectGenderVisible,
-  practicePromptGenderCaption,
-  practicePromptGenderChip,
-} from "@/lib/llm/visible-subject-gender";
+import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
+import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
+import { BottleneckOverviewText } from "@/components/BottleneckOverviewText";
+import { buildPhraseGlossTargets } from "@/lib/practice-phrase-gloss";
+import {
+  requestPracticeDrill,
+  readPracticeGenerateContext,
+  shouldPrefetchNextPracticeDrill,
+} from "@/lib/practice-generate";
 import {
   PRACTICE_ACCENT_BAR_VISIBILITY_CLASS,
   PRACTICE_INPUT_AUTOCOMPLETE,
@@ -51,12 +44,10 @@ import {
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
-  PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   parsePracticeSession,
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
   practiceExerciseSurface,
-  practiceInputInstruction,
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
@@ -68,17 +59,27 @@ import {
   practiceLinePredictiveTextProps,
   practiceSessionSnapshot,
   practiceStickyGradeSummary,
-  practiceStreakAfterGradedAttempt,
+  PRACTICE_NEW_EXERCISE_COOLDOWN_MS,
+  PRACTICE_NEW_EXERCISE_ICON_CLASS,
+  PRACTICE_STREAK_COUNT_CLASS,
+  PRACTICE_STREAK_PILL_CLASS,
+  practiceNewExerciseControlsLocked,
+  practiceVerbGloss,
+  practiceAttemptCountsForStreak,
+  practiceStreakAfterAttempt,
   practiceSubmitEnabled,
   promptScrollIntoViewOptions,
-  replayAttemptIdFromSearch,
   resetPracticeChromeOnNext,
   serializePracticeSession,
   shouldRestorePracticeDrill,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
+  shouldShowPracticeNewExercise,
+  practiceErrorLikelihoodChips,
+  practiceErrorLikelihoodChipText,
   shouldShowPracticeWeightChips,
 } from "@/lib/practice-ux";
+import type { AppRole } from "@/lib/access";
 
 const FRENCH_ACCENTS = ["é", "è", "ê", "ë", "ç", "à", "â", "ù", "û", "ô", "î", "ï", "œ", "’"];
 
@@ -95,12 +96,13 @@ interface GradeResponse {
   grade: GradeOutput;
   conjugation_table?: VerbConjugationTable | null;
   weight_updates: WeightUpdate[];
-  llm_provider: "gemini" | "fallback";
+  llm_provider: "gemini" | "fallback" | "catalog";
 }
 
 export function DrillWorkspace() {
   const [drill, setDrill] = useState<GeneratedDrillPayload | null>(null);
   const [loadingExercise, setLoadingExercise] = useState(false);
+  const [newExerciseCooldown, setNewExerciseCooldown] = useState(false);
   const [grading, setGrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,17 +126,61 @@ export function DrillWorkspace() {
   const [showHint, setShowHint] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [viewerRole, setViewerRole] = useState<AppRole | null>(null);
+  const [headerSlot, setHeaderSlot] = useState<Element | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [forceWaitAnim, setForceWaitAnim] = useState(false);
   const skipRestoredGradeScrollRef = useRef(false);
+  const loadInFlightRef = useRef(false);
+  const newExerciseCooldownRef = useRef(false);
+  const newExerciseCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prefetchedRef = useRef<{
+    cacheKey: string;
+    promise: Promise<GeneratedDrillPayload>;
+  } | null>(null);
   const [qaCanonicals, setQaCanonicals] = useState<{ line1: string; line2: string } | null>(
     null
   );
 
+  const beginPrefetchNext = useCallback(() => {
+    const { forceBody, replayId, cacheKey } = readPracticeGenerateContext(
+      window.location.search
+    );
+    if (!shouldPrefetchNextPracticeDrill(replayId)) {
+      prefetchedRef.current = null;
+      return;
+    }
+    if (prefetchedRef.current?.cacheKey === cacheKey) return;
+    const promise = requestPracticeDrill({ forceBody, replayId: null }).catch((err) => {
+      if (prefetchedRef.current?.cacheKey === cacheKey) {
+        prefetchedRef.current = null;
+      }
+      throw err;
+    });
+    prefetchedRef.current = { cacheKey, promise };
+  }, []);
+
   useEffect(() => {
     setMounted(true);
+    setHeaderSlot(document.querySelector("[data-app-header-end]"));
+    setForceWaitAnim(
+      new URLSearchParams(window.location.search).get("forceWaitAnim") === "1"
+    );
     return () => {
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+      if (newExerciseCooldownTimerRef.current) {
+        clearTimeout(newExerciseCooldownTimerRef.current);
+      }
     };
+  }, []);
+
+  useEffect(() => {
+    void fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data: { role?: AppRole | null }) => {
+        setViewerRole(data.role ?? null);
+      })
+      .catch(() => setViewerRole(null));
   }, []);
 
   // Keep the sticky accents bar docked directly above mobile soft keyboards
@@ -177,8 +223,24 @@ export function DrillWorkspace() {
     }, 140);
   };
 
+  const armNewExerciseCooldown = useCallback(() => {
+    if (newExerciseCooldownTimerRef.current) {
+      clearTimeout(newExerciseCooldownTimerRef.current);
+    }
+    newExerciseCooldownRef.current = true;
+    setNewExerciseCooldown(true);
+    newExerciseCooldownTimerRef.current = setTimeout(() => {
+      newExerciseCooldownRef.current = false;
+      setNewExerciseCooldown(false);
+      newExerciseCooldownTimerRef.current = null;
+    }, PRACTICE_NEW_EXERCISE_COOLDOWN_MS);
+  }, []);
+
   const loadNextExercise = useCallback(async () => {
-    setLoadingExercise(true);
+    // Ignore spam taps while a generate is in flight or the post-load cooldown is active.
+    if (loadInFlightRef.current || newExerciseCooldownRef.current) return;
+    loadInFlightRef.current = true;
+
     setError(null);
     setResult(null);
     setFocusedField(null);
@@ -189,69 +251,29 @@ export function DrillWorkspace() {
     setShowBreakdown(chrome.showBreakdown);
     pendingBreakdownScrollRef.current = false;
 
+    const { forceBody, replayId, cacheKey } = readPracticeGenerateContext(
+      window.location.search
+    );
+    const cached =
+      !replayId && prefetchedRef.current?.cacheKey === cacheKey
+        ? prefetchedRef.current
+        : null;
+    if (cached) {
+      prefetchedRef.current = null;
+    } else {
+      setLoadingExercise(true);
+    }
+
     try {
-      const params = new URLSearchParams(window.location.search);
-      const replayId = replayAttemptIdFromSearch(params.toString());
-      const forceBody: Record<string, string> = {};
-      for (const key of [
-        "forceClauseNodeId",
-        "forceTenseNodeId",
-        "forceFrameNodeId",
-        "forceVerbNodeId",
-        "forceNounNodeId",
-        "forceSubjectNodeId",
-        "forceAdverbNodeId",
-        "forceDeterminerMode",
-        "forceNaturalGateDenies",
-      ] as const) {
-        const value = params.get(key);
-        if (value) forceBody[key] = value;
-      }
-      const res = replayId
-        ? await fetch(`/api/drill/replay?attemptId=${encodeURIComponent(replayId)}`)
-        : await fetch("/api/drill/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(forceBody),
-          });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to generate exercise.");
-      }
-      const payload = data as GeneratedDrillPayload;
-      const repairedPrompt = ensureAdverbPositionLocked(
-        ensureImperativePersonVisible(
-          ensureClozeVerbBlanksConsistent(
-            finalizeNaturalPrompt(
-              ensureIndefiniteCodCue(
-                ensureLine2InstructionMatchesGrade(
-                  ensureSubjectGenderVisible(
-                    ensureRequiredComplementVisible(payload.prompt, payload.roll),
-                    payload.roll
-                  ),
-                  payload.roll
-                ),
-                payload.roll
-              ),
-              payload.roll
-            ),
-            payload.roll
-          ),
-          payload.roll
-        ),
-        payload.roll
-      );
-      const aligned = alignDrillToClozePolarity(payload.roll, repairedPrompt);
-      setDrill({
-        ...payload,
-        roll: aligned.roll,
-        prompt: aligned.prompt,
-      });
+      const prepared = cached
+        ? await cached.promise
+        : await requestPracticeDrill({ forceBody, replayId });
+      setDrill(prepared);
       setQaCanonicals(
         forceBody.forceNaturalGateDenies
           ? {
-              line1: aligned.prompt.expected_line1_canonical,
-              line2: aligned.prompt.expected_line2_canonical,
+              line1: prepared.prompt.expected_line1_canonical,
+              line2: prepared.prompt.expected_line2_canonical,
             }
           : null
       );
@@ -262,15 +284,22 @@ export function DrillWorkspace() {
         window.history.replaceState({}, "", next || "/");
       }
       pendingPromptScrollRef.current = true;
+      // Warm the following drill while the learner works this one.
+      beginPrefetchNext();
+      // Keep New Exercise / Next frozen for a beat after the drill is on screen.
+      armNewExerciseCooldown();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
+      // Prefetch may have failed — clear and let the next click fetch fresh.
+      prefetchedRef.current = null;
     } finally {
       setLoadingExercise(false);
+      loadInFlightRef.current = false;
     }
-  }, []);
+  }, [armNewExerciseCooldown, beginPrefetchNext]);
 
   useEffect(() => {
-    const replayId = replayAttemptIdFromSearch(window.location.search);
+    const { replayId } = readPracticeGenerateContext(window.location.search);
     const saved = parsePracticeSession(window.localStorage.getItem(PRACTICE_SESSION_STORAGE_KEY));
     if (saved) setStreak(saved.streak);
     if (!replayId && shouldRestorePracticeDrill(saved) && saved?.drill) {
@@ -282,11 +311,13 @@ export function DrillWorkspace() {
         setResult(saved.result as GradeResponse);
       }
       setSessionReady(true);
+      // Restored drills still warm the next generate in the background.
+      beginPrefetchNext();
       return;
     }
     setSessionReady(true);
     void loadNextExercise();
-  }, [loadNextExercise]);
+  }, [loadNextExercise, beginPrefetchNext]);
 
   useEffect(() => {
     if (!sessionReady || loadingExercise) return;
@@ -385,6 +416,7 @@ export function DrillWorkspace() {
           prompt: drill.prompt,
           userLine1,
           userLine2: includeLine2 ? userLine2 : userLine1,
+          fromReplay: !practiceAttemptCountsForStreak(drill.llm_provider),
         }),
       });
       const data = await res.json();
@@ -396,7 +428,13 @@ export function DrillWorkspace() {
       setFocusedField(null);
       setShowHint(false);
       setShowBreakdown(false);
-      setStreak((prev) => practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct));
+      setStreak((prev) =>
+        practiceStreakAfterAttempt(
+          prev,
+          graded.grade.is_correct,
+          practiceAttemptCountsForStreak(drill.llm_provider)
+        )
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to grade answer.");
     } finally {
@@ -407,19 +445,25 @@ export function DrillWorkspace() {
   const practiceHint = drill ? buildPracticeHint(drill.roll, drill.prompt.context_hint) : null;
   const breakdownDump = drill ? grammarBreakdownFacts(drill.roll) : null;
   const stickyGrade = result ? practiceStickyGradeSummary(result.grade) : null;
+  const errorLikelihoodChips = result
+    ? practiceErrorLikelihoodChips(result.weight_updates)
+    : [];
   const showLine2 = drill
     ? shouldShowPracticeLine2(getFrameCode(drill.roll.syntactic_frame))
     : true;
-  const inputInstruction = drill
-    ? practiceInputInstruction(getTenseCode(drill.roll.tense_mood))
-    : "";
   const line1Placeholder = practiceLine1Placeholder();
   const line2Placeholder = practiceLine2Placeholder();
+  const line1TenseCode = drill ? getTenseCode(drill.roll.tense_mood) : "";
   const exerciseSurface = practiceExerciseSurface(
-    loadingExercise || !sessionReady,
-    Boolean(drill)
+    loadingExercise || !sessionReady || forceWaitAnim,
+    forceWaitAnim ? false : Boolean(drill)
   );
   const showExerciseChrome = shouldShowPracticeExerciseChrome(Boolean(result));
+  const showNewExercise = shouldShowPracticeNewExercise(viewerRole);
+  const newExerciseLocked = practiceNewExerciseControlsLocked(
+    loadingExercise,
+    newExerciseCooldown
+  );
 
   return (
     <div
@@ -427,34 +471,18 @@ export function DrillWorkspace() {
         result ? PRACTICE_GRADE_FOOTER_CLEARANCE_CLASS : ""
       }`}
     >
-      {/* Streak + New Exercise */}
-      {showExerciseChrome && (
-      <div
-        data-practice-chrome="practice-header"
-        className="flex flex-wrap items-center justify-between gap-2.5"
-      >
-        <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
-          {streak > 0 && (
-            <div className="px-3 py-1.5 rounded-md bg-zinc-950 border border-emerald-500/40 text-emerald-300 font-mono text-xs">
-              STREAK {streak}
-            </div>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={loadNextExercise}
-          disabled={loadingExercise}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
-        >
-          {loadingExercise ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4" />
-          )}
-          New Exercise
-        </button>
-      </div>
-      )}
+      {mounted && headerSlot
+        ? createPortal(
+            <div data-practice-streak={streak} data-practice-loading={loadingExercise}>
+              {streak > 0 && (
+                <div className={PRACTICE_STREAK_PILL_CLASS} data-app-header-streak>
+                  STREAK <span className={PRACTICE_STREAK_COUNT_CLASS}>{streak}</span>
+                </div>
+              )}
+            </div>,
+            headerSlot
+          )
+        : null}
 
       {error && (
         <div className="rounded-lg border border-rose-500/50 bg-rose-950/30 p-4 text-sm text-rose-200 flex items-start gap-2.5">
@@ -467,25 +495,18 @@ export function DrillWorkspace() {
       )}
 
       {/* Main Exercise Card */}
-      {showExerciseChrome && (exerciseSurface === "skeleton" ? (
+      {showExerciseChrome && (
+        <>
+      {exerciseSurface === "skeleton" ? (
         <div
           key="practice-skeleton"
           data-practice-generating
           data-practice-exercise-surface="skeleton"
-          className={PRACTICE_EXERCISE_CARD_CLASS}
+          className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
+          role="status"
+          aria-label="Generating your next exercise"
         >
-          <div className="space-y-6">
-            <div className="rounded-lg bg-black border border-zinc-800 p-5 space-y-3">
-              <div className={`h-3 w-40 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-              <div className={`h-8 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-              <div className={`h-8 w-3/4 ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-            </div>
-            <div className="flex flex-col items-center justify-center gap-2 text-zinc-400 py-2">
-              <Loader2 className="h-5 w-5 animate-spin text-white" />
-              <p className="text-sm">Generating your next exercise...</p>
-            </div>
-            <div className={`h-12 w-full ${PRACTICE_EXERCISE_SKELETON_PULSE_CLASS}`} />
-          </div>
+          <RollTreeWaitAnimation active />
         </div>
       ) : drill ? (
         <div
@@ -512,29 +533,34 @@ export function DrillWorkspace() {
                       </span>
                       <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {practicePromptImperativePersonChip(drill.prompt, drill.roll) && (
-                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                          {practicePromptImperativePersonChip(drill.prompt, drill.roll)}
-                        </span>
+                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                      {showNewExercise && (
+                        <button
+                          type="button"
+                          data-practice-chrome="practice-header"
+                          aria-label="New Exercise"
+                          title="New Exercise"
+                          onClick={loadNextExercise}
+                          disabled={newExerciseLocked}
+                          className={PRACTICE_NEW_EXERCISE_ICON_CLASS}
+                        >
+                          {loadingExercise ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       )}
-                      {practicePromptGenderChip(drill.prompt, drill.roll) && (
-                        <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                          {practicePromptGenderChip(drill.prompt, drill.roll)}
-                        </span>
-                      )}
-                      <span className="text-xs font-mono text-white border border-zinc-700 bg-zinc-900 px-2 py-0.5 rounded">
-                        {drill.roll.verb.lemma}
-                      </span>
-                    </div>
+                      <VerbLemmaChip
+                        lemma={drill.roll.verb.lemma}
+                        gloss={practiceVerbGloss(drill.roll.verb)}
+                      />
+                    </span>
                   </div>
-                  <p
-                    data-practice-chrome="input-instruction"
-                    className={PRACTICE_INPUT_INSTRUCTION_CLASS}
-                  >
-                    {inputInstruction}
-                  </p>
-                  <p
+                  <PracticeInputInstruction tenseCode={line1TenseCode} chrome />
+                  <ClozePrompt
+                    text={drill.prompt.line1_prompt}
+                    glossTargets={buildPhraseGlossTargets(drill.roll)}
                     className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     data-practice-cloze
                     {...(qaCanonicals
@@ -543,9 +569,7 @@ export function DrillWorkspace() {
                           "data-qa-canonical-line2": qaCanonicals.line2,
                         }
                       : {})}
-                  >
-                    {drill.prompt.line1_prompt}
-                  </p>
+                  />
                   {practicePromptGenderCaption(drill.prompt, drill.roll) && (
                     <p className="text-sm text-zinc-400">
                       {practicePromptGenderCaption(drill.prompt, drill.roll)}
@@ -581,30 +605,33 @@ export function DrillWorkspace() {
                   data-practice-chrome="line2-task"
                   className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5 scroll-mt-20"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
-                          {practiceTransformationCardTitle()}
-                        </span>
-                        <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
-                      </div>
-                      <p
-                        data-practice-chrome="line2-instruction"
-                        className={PRACTICE_INPUT_INSTRUCTION_CLASS}
-                      >
-                        {drill.prompt.line2_instruction}
-                      </p>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
+                        {practiceTransformationCardTitle()}
+                      </span>
+                      <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowHint((v) => !v)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white px-3 py-1.5 rounded-md bg-zinc-950 border border-zinc-700 hover:border-zinc-500 transition-colors cursor-pointer"
+                    <p
+                      data-practice-chrome="line2-instruction"
+                      className={PRACTICE_INPUT_INSTRUCTION_CLASS}
                     >
-                      {showHint ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      {showHint ? "Hide Hint" : "Hint"}
-                    </button>
+                      {drill.prompt.line2_instruction}
+                      {practiceHint ? (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            data-practice-chrome="hint-link"
+                            aria-expanded={showHint}
+                            onClick={() => setShowHint((v) => !v)}
+                            className="underline underline-offset-2 text-inherit hover:text-white cursor-pointer"
+                          >
+                            {showHint ? "Hide hint" : "Hint"}
+                          </button>
+                        </>
+                      ) : null}
+                    </p>
                   </div>
                   <div data-practice-chrome="line2-input" className="pt-1">
                     <label
@@ -733,7 +760,9 @@ export function DrillWorkspace() {
               </div>
             </form>
         </div>
-      ) : null)}
+      ) : null}
+        </>
+      )}
 
       {/* Instant Breakdown & Diff Panel */}
       {result && (
@@ -763,22 +792,21 @@ export function DrillWorkspace() {
                     ? "Correct Execution"
                     : "Grammar Bottleneck Detected"}
                 </h2>
-                <p className="text-sm text-zinc-300 mt-1">
-                  {formatGradeFeedback(
-                    result.grade.feedback_summary,
-                    drill?.roll.locked_auxiliary,
-                    drill?.roll
-                  )}
-                </p>
+                <BottleneckOverviewText
+                  summary={result.grade.feedback_summary}
+                  summaryEn={result.grade.feedback_summary_en}
+                  formatText={(text) =>
+                    formatGradeFeedback(
+                      text,
+                      drill?.roll.locked_auxiliary,
+                      drill?.roll
+                    )
+                  }
+                />
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs font-mono" data-practice-streak={streak}>
-              {streak > 0 && (
-                <span className="px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-950/40 text-emerald-300">
-                  STREAK {streak}
-                </span>
-              )}
+            <div className="flex items-center gap-2 text-xs font-mono">
               <span
                 className={`px-2.5 py-1 rounded border ${
                   result.grade.line1_correct
@@ -871,6 +899,31 @@ export function DrillWorkspace() {
             )}
           </div>
 
+          {errorLikelihoodChips.length > 0 ? (
+            <div
+              data-practice-chrome="error-likelihood-chips"
+              className="space-y-2"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                <span>More practice queued</span>
+                <InfoTooltip text="Each miss raises how often that word or grammar rule is drawn in future drills. The percent is the bump in its adaptive likelihood after this answer." />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {errorLikelihoodChips.map((chip) => (
+                  <span
+                    key={chip.node_id}
+                    data-practice-chrome="error-likelihood-chip"
+                    className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded text-xs font-mono border border-rose-500/40 bg-rose-950/40 text-rose-200"
+                    title={practiceErrorLikelihoodChipText(chip)}
+                  >
+                    <span className="truncate">{chip.label}</span>
+                    <span className="shrink-0 text-rose-300">+{chip.increase_pct}%</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {result.conjugation_table && (
             <div
               data-practice-chrome="verb-reference"
@@ -948,7 +1001,7 @@ export function DrillWorkspace() {
             <button
               type="button"
               onClick={loadNextExercise}
-              disabled={loadingExercise}
+              disabled={newExerciseLocked}
               data-practice-chrome="grade-next"
               className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
             >
@@ -1110,7 +1163,7 @@ export function DrillWorkspace() {
               <button
                 type="button"
                 onClick={loadNextExercise}
-                disabled={loadingExercise}
+                disabled={newExerciseLocked}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 Next

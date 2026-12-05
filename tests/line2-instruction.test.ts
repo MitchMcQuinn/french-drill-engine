@@ -309,7 +309,8 @@ describe("Practice render wiring", () => {
     const workspace = fs.readFileSync(WORKSPACE, "utf8");
     const renderer = fs.readFileSync(RENDERER, "utf8");
     const filter = fs.readFileSync(FILTER, "utf8");
-    expect(workspace).toContain("ensureLine2InstructionMatchesGrade");
+    const generateHelper = fs.readFileSync(path.resolve(process.cwd(), "src/lib/practice-generate.ts"), "utf8");
+    expect(generateHelper).toContain("ensureLine2InstructionMatchesGrade");
     expect(renderer).toContain("ensureLine2InstructionMatchesGrade");
     expect(filter).toContain("ensureLine2InstructionMatchesGrade");
     expect(renderer).toContain("French only");

@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { describe, expect, it } from "vitest";
 import { SEED_NODES } from "@/db/seed-data";
 import { executeSixStageRoll } from "@/lib/engine/dice-roll";
@@ -215,5 +217,19 @@ describe("Copying the gender cue is not a grading error", () => {
     });
     expect(analysis.line1Correct).toBe(true);
     expect(analysis.line2Correct).toBe(true);
+  });
+});
+
+describe("Practice UI gender cue placement", () => {
+  it("keeps the cue in the cloze/caption and omits the duplicate header chip", () => {
+    const workspace = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
+      "utf8"
+    );
+    expect(workspace).toContain("practicePromptGenderCaption");
+    const generateHelper = fs.readFileSync(path.resolve(process.cwd(), "src/lib/practice-generate.ts"), "utf8");
+    expect(generateHelper).toContain("ensureSubjectGenderVisible");
+    expect(workspace).toContain("practicePromptGenderCaption");
+    expect(workspace).not.toContain("practicePromptGenderChip");
   });
 });

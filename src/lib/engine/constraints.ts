@@ -1,5 +1,7 @@
 import type {
+  AdaptiveRollRuleRecord,
   ClauseFormMetadata,
+  CombinationBanRecord,
   DeterminerMetadata,
   NodeRecord,
   NounMetadata,
@@ -8,6 +10,13 @@ import type {
   TenseMoodMetadata,
   VerbMetadata,
 } from "@/lib/types";
+import { adaptiveRuleApplies } from "@/lib/adaptive-constraints";
+import {
+  isClauseTenseBanned,
+  isClauseVerbBanned,
+  isVerbNounFrameBanned,
+} from "@/lib/combination-bans";
+import { isLocativePairAllowed } from "./locative-pairs";
 
 export function getClauseCode(node: NodeRecord): ClauseFormMetadata["code"] {
   return (node.metadata.code as ClauseFormMetadata["code"]) ?? "declarative";
@@ -97,6 +106,7 @@ export function getVerbMeta(node: NodeRecord): VerbMetadata {
     elision: Boolean(m.elision),
     gloss: m.gloss,
     forbids_partitive_object: Boolean(m.forbids_partitive_object),
+    forbids_passive: Boolean(m.forbids_passive),
   };
 }
 
@@ -134,11 +144,26 @@ export function getSubjectMeta(node: NodeRecord): SubjectMetadata {
 }
 
 /**
+ * Clause forms that cannot host infinitif passé.
+ * That mood is drilled as « Après avoir/être… », which is not a fit for
+ * questions, clefts, dummy-il, passive, negation, or relatives.
+ */
+const CLAUSES_BAN_INFINITIF_PASSE: ReadonlySet<ClauseFormMetadata["code"]> = new Set([
+  "interrogative",
+  "impersonal",
+  "emphatic",
+  "passive",
+  "negative",
+  "subordinated",
+]);
+
+/**
  * Stage 1 pruning: filters Tenses & Moods based on Roll 0 (Clause Form).
  */
 export function pruneTensesForClause(
   tenses: NodeRecord[],
-  clauseForm: NodeRecord
+  clauseForm: NodeRecord,
+  combinationBans?: CombinationBanRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
@@ -154,12 +179,33 @@ export function pruneTensesForClause(
     prunedReasons.push("Non-imperative clause pruned impératif présent");
   }
 
-  // Infinitif passé doesn't pair naturally with interrogative/impersonal/emphatic/passive
-  if (["interrogative", "impersonal", "emphatic", "passive"].includes(clauseCode)) {
+  if (CLAUSES_BAN_INFINITIF_PASSE.has(clauseCode)) {
     const before = survivors.length;
     survivors = survivors.filter((t) => getTenseCode(t) !== "infinitif_passe");
     if (survivors.length < before) {
       prunedReasons.push(`${clauseForm.lemma} clause pruned infinitif passé`);
+    }
+  }
+
+  // Passive + futur proche (va être acheté / va en être acheté…) is vanishingly rare
+  // in real usage and a poor A2–B1 drill — ban it at roll time (issue #38).
+  if (clauseCode === "passive") {
+    const before = survivors.length;
+    survivors = survivors.filter((t) => getTenseCode(t) !== "futur_proche");
+    if (survivors.length < before) {
+      prunedReasons.push("Passive clause pruned futur proche");
+    }
+  }
+
+  if (combinationBans?.length) {
+    const before = survivors.length;
+    survivors = survivors.filter(
+      (t) => !isClauseTenseBanned(clauseCode, getTenseCode(t), combinationBans)
+    );
+    if (survivors.length < before) {
+      prunedReasons.push(
+        `Manual combination bans pruned ${before - survivors.length} clause×tense pair(s)`
+      );
     }
   }
 
@@ -185,6 +231,11 @@ export function isVerbCompatibleWithFrame(
   }
 
   if (clauseCode === "passive" && !hasTransDirect) {
+    return false;
+  }
+
+  // Idiomatic transitive senses (passer des vacances) never take Passive + par-agent.
+  if (clauseCode === "passive" && meta.forbids_passive) {
     return false;
   }
 
@@ -224,6 +275,8 @@ export function isVerbCompatibleWithFrame(
 
 /**
  * Returns nouns semantically compatible with the rolled verb + frame.
+ * Direct-object frames require object tags (no silent fall-back to location tags
+ * or to the full lexicon). Locative intransitive frames use location tags.
  */
 export function getCompatibleNouns(
   nouns: NodeRecord[],
@@ -235,11 +288,12 @@ export function getCompatibleNouns(
     ? meta.required_location_tags && meta.required_location_tags.length > 0
       ? meta.required_location_tags
       : meta.required_object_tags ?? []
-    : meta.required_object_tags && meta.required_object_tags.length > 0
-      ? meta.required_object_tags
-      : meta.required_location_tags ?? [];
+    : meta.required_object_tags ?? [];
 
-  if (requiredTags.length === 0) return nouns;
+  if (requiredTags.length === 0) {
+    // No tag allowlist on a COD frame ⇒ nothing is known-safe (do not return all nouns).
+    return isDirectObjectFrame(frameCode) || isLocativeIntransitiveFrame(frameCode) ? [] : nouns;
+  }
 
   const matched = nouns.filter((n) => {
     const tags = getNounMeta(n).semantic_tags;
@@ -249,6 +303,32 @@ export function getCompatibleNouns(
   return matched;
 }
 
+export function filterAdaptiveBlockedNouns(
+  nouns: NodeRecord[],
+  verb: NodeRecord,
+  frameCode: SyntacticFrameMetadata["code"],
+  adaptiveRules?: AdaptiveRollRuleRecord[],
+  combinationBans?: CombinationBanRecord[]
+): NodeRecord[] {
+  if (!adaptiveRules?.length && !combinationBans?.length) return nouns;
+  return nouns.filter((noun) => {
+    if (adaptiveRuleApplies(adaptiveRules, frameCode, verb.node_id, noun.node_id)) {
+      return false;
+    }
+    if (
+      isVerbNounFrameBanned(
+        frameCode,
+        verb.node_id,
+        noun.node_id,
+        combinationBans
+      )
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
 /**
  * Stage 2 pruning: filters Syntactic Frames based on Roll 0 (Clause Form) + downstream verb feasibility.
  */
@@ -256,7 +336,9 @@ export function pruneFramesForClause(
   frames: NodeRecord[],
   clauseForm: NodeRecord,
   enabledVerbs: NodeRecord[],
-  enabledNouns: NodeRecord[]
+  enabledNouns: NodeRecord[],
+  adaptiveRules?: AdaptiveRollRuleRecord[],
+  combinationBans?: CombinationBanRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
@@ -283,11 +365,19 @@ export function pruneFramesForClause(
   // Lookahead feasibility pruning: remove frames with 0 compatible verbs (that have >=1 compatible noun)
   const feasible = survivors.filter((frame) => {
     const fCode = getFrameCode(frame);
-    return enabledVerbs.some(
-      (verb) =>
-        isVerbCompatibleWithFrame(verb, fCode, clauseCode) &&
-        getCompatibleNouns(enabledNouns, verb, fCode).length > 0
-    );
+    return enabledVerbs.some((verb) => {
+      if (!isVerbCompatibleWithFrame(verb, fCode, clauseCode)) return false;
+      if (isClauseVerbBanned(clauseCode, verb.node_id, combinationBans)) return false;
+      const nouns = filterAdaptiveBlockedNouns(
+        getCompatibleNouns(enabledNouns, verb, fCode),
+        verb,
+        fCode,
+        adaptiveRules,
+        combinationBans
+      );
+      if (!isLocativeIntransitiveFrame(fCode)) return nouns.length > 0;
+      return nouns.some((n) => isLocativePairAllowed(verb, n));
+    });
   });
 
   if (feasible.length < survivors.length) {
@@ -306,21 +396,42 @@ export function pruneVerbsForFrame(
   verbs: NodeRecord[],
   frame: NodeRecord,
   clauseForm: NodeRecord,
-  enabledNouns: NodeRecord[]
+  enabledNouns: NodeRecord[],
+  adaptiveRules?: AdaptiveRollRuleRecord[],
+  combinationBans?: CombinationBanRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const frameCode = getFrameCode(frame);
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
 
-  const compatible = verbs.filter(
+  const compatible = verbs.filter((v) => {
+    if (!isVerbCompatibleWithFrame(v, frameCode, clauseCode)) return false;
+    if (isClauseVerbBanned(clauseCode, v.node_id, combinationBans)) return false;
+    const nouns = filterAdaptiveBlockedNouns(
+      getCompatibleNouns(enabledNouns, v, frameCode),
+      v,
+      frameCode,
+      adaptiveRules,
+      combinationBans
+    );
+    if (!isLocativeIntransitiveFrame(frameCode)) return nouns.length > 0;
+    // Avoid selecting verbs whose only tag matches are banned locative pairs.
+    return nouns.some((n) => isLocativePairAllowed(v, n));
+  });
+
+  const clauseVerbBanned = verbs.filter(
     (v) =>
       isVerbCompatibleWithFrame(v, frameCode, clauseCode) &&
-      getCompatibleNouns(enabledNouns, v, frameCode).length > 0
-  );
-
+      isClauseVerbBanned(clauseCode, v.node_id, combinationBans)
+  ).length;
   prunedReasons.push(
     `Filtered ${verbs.length} active verbs to ${compatible.length} matching ${frame.lemma} (${clauseForm.lemma})`
   );
+  if (clauseVerbBanned > 0) {
+    prunedReasons.push(
+      `Manual/system clause×verb bans pruned ${clauseVerbBanned} verb(s) for ${clauseForm.lemma}`
+    );
+  }
 
   return { survivors: compatible, prunedReasons };
 }

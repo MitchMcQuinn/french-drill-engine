@@ -1,5 +1,7 @@
 import crypto from "crypto";
 import type {
+  AdaptiveRollRuleRecord,
+  CombinationBanRecord,
   EngineConfigRecord,
   NodeRecord,
   RollResult,
@@ -8,6 +10,7 @@ import type {
 import {
   computeTargetClitics,
   formatFrenchComplement,
+  filterAdaptiveBlockedNouns,
   getClauseCode,
   getCompatibleNouns,
   getFrameCode,
@@ -30,12 +33,14 @@ import {
   weightedSample,
 } from "./weighting";
 import {
-  nounAllowsLocativePP,
+  isLocativePairAllowed,
   resolveLocativePreposition,
   resolveTransitiveDeterminerMode,
 } from "./naturalness";
 
 export interface DiceRollOptions {
+  adaptiveRules?: AdaptiveRollRuleRecord[];
+  combinationBans?: CombinationBanRecord[];
   rng?: () => number;
   forceClauseNodeId?: string;
   forceTenseNodeId?: string;
@@ -63,6 +68,8 @@ export function executeSixStageRoll(
   options?: DiceRollOptions
 ): RollResult {
   const rng = options?.rng ?? Math.random;
+  const adaptiveRules = options?.adaptiveRules ?? [];
+  const combinationBans = options?.combinationBans ?? [];
   const guardrails = {
     floorPct: config.dynamic_floor_pct,
     ceilingPct: config.dynamic_ceiling_pct,
@@ -88,9 +95,16 @@ export function executeSixStageRoll(
   // ROLL 0: Clause Form / Transformation (with feasibility lookahead!)
   // =========================================================================
   const feasibleClauses = enabledClauses.filter((clause) => {
-    const t = pruneTensesForClause(enabledTenses, clause).survivors;
+    const t = pruneTensesForClause(enabledTenses, clause, combinationBans).survivors;
     if (t.length === 0) return false;
-    const f = pruneFramesForClause(enabledFrames, clause, enabledVerbs, enabledNouns).survivors;
+    const f = pruneFramesForClause(
+      enabledFrames,
+      clause,
+      enabledVerbs,
+      enabledNouns,
+      adaptiveRules,
+      combinationBans
+    ).survivors;
     if (f.length === 0) return false;
     const s = pruneSubjectsForClause(enabledSubjects, clause).survivors;
     return s.length > 0;
@@ -133,7 +147,7 @@ export function executeSixStageRoll(
   // =========================================================================
   // ROLL 1: Tense & Mood
   // =========================================================================
-  const tensePrune = pruneTensesForClause(enabledTenses, clauseForm);
+  const tensePrune = pruneTensesForClause(enabledTenses, clauseForm, combinationBans);
   if (tensePrune.survivors.length === 0) {
     throw new Error(`No compatible tenses enabled for clause form '${clauseForm.lemma}'.`);
   }
@@ -166,7 +180,14 @@ export function executeSixStageRoll(
   // =========================================================================
   // ROLL 2: Syntactic Frame
   // =========================================================================
-  const framePrune = pruneFramesForClause(enabledFrames, clauseForm, enabledVerbs, enabledNouns);
+  const framePrune = pruneFramesForClause(
+    enabledFrames,
+    clauseForm,
+    enabledVerbs,
+    enabledNouns,
+    adaptiveRules,
+    combinationBans
+  );
   if (framePrune.survivors.length === 0) {
     throw new Error(`No compatible syntactic frames enabled for clause form '${clauseForm.lemma}'.`);
   }
@@ -199,7 +220,14 @@ export function executeSixStageRoll(
   // =========================================================================
   // ROLL 3: Verb (locks auxiliary & preposition glue)
   // =========================================================================
-  const verbPrune = pruneVerbsForFrame(enabledVerbs, syntacticFrame, clauseForm, enabledNouns);
+  const verbPrune = pruneVerbsForFrame(
+    enabledVerbs,
+    syntacticFrame,
+    clauseForm,
+    enabledNouns,
+    adaptiveRules,
+    combinationBans
+  );
   if (verbPrune.survivors.length === 0) {
     throw new Error(`No compatible verbs enabled for frame '${syntacticFrame.lemma}'.`);
   }
@@ -264,13 +292,26 @@ export function executeSixStageRoll(
   // ROLL 4: Complement, Article & Modifiers
   // =========================================================================
   const isIntransitiveLocative = isLocativeIntransitiveFrame(frameCode);
-  const compatibleNouns = getCompatibleNouns(enabledNouns, verb, frameCode).filter((n) =>
-    isIntransitiveLocative ? nounAllowsLocativePP(n) : true
+  const compatibleNouns = filterAdaptiveBlockedNouns(
+    getCompatibleNouns(enabledNouns, verb, frameCode).filter((n) =>
+      isIntransitiveLocative ? isLocativePairAllowed(verb, n) : true
+    ),
+    verb,
+    frameCode,
+    adaptiveRules,
+    combinationBans
   );
-  const nounPool = compatibleNouns.length > 0 ? compatibleNouns : enabledNouns;
+  // Never fall back to the full lexicon — that is how odd CODs (passer une clé…) leaked in.
+  if (compatibleNouns.length === 0) {
+    throw new Error(
+      `No compatible complement nouns for '${verb.lemma}' on frame '${frameCode}'.`
+    );
+  }
+  const nounPool = compatibleNouns;
   let complementNoun: NodeRecord;
   let sampledNounProbability = 1;
   if (options?.forceNounNodeId) {
+    // Force may intentionally pin edge-case nouns in tests; random rolls never leave nounPool.
     const forcedNoun =
       nounPool.find((n) => n.node_id === options.forceNounNodeId) ??
       enabledNouns.find((n) => n.node_id === options.forceNounNodeId);
@@ -426,6 +467,12 @@ export function executeSixStageRoll(
     candidate_count: nounPool.length,
     pruned_reasons: [
       `Semantic tag filter retained ${compatibleNouns.length}/${enabledNouns.length} nouns`,
+      ...(adaptiveRules.length > 0
+        ? [`Adaptive constraints active: ${adaptiveRules.length} exact-pair block(s)`]
+        : []),
+      ...(combinationBans.length > 0
+        ? [`Manual combination bans active: ${combinationBans.length}`]
+        : []),
     ],
     effective_probability: Number((sampledNounProbability * 100).toFixed(1)),
   });

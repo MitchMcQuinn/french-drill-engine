@@ -8,6 +8,7 @@ import {
   formatGradeFeedback,
   isAuxiliaryToken,
   rewriteLineNumberLabels,
+  stripAppMechanicsFromFeedback,
   subjectAliasFromLemma,
 } from "@/lib/grade-match";
 import { gradeDrillResponse } from "@/lib/llm/grader";
@@ -16,6 +17,8 @@ import type { GradeOutput, PromptRenderOutput, RollResult } from "@/lib/types";
 const CLAIRE_SOPHIE = subjectAliasFromLemma("Claire et Sophie", "elles");
 const ETUDIANTS = subjectAliasFromLemma("Les étudiants", "ils");
 const MARIE = subjectAliasFromLemma("Marie", "elle");
+const JE = subjectAliasFromLemma("Je", "je");
+const IL = subjectAliasFromLemma("Il", "il");
 
 const SCREENSHOT = {
   canonicalLine1: "Claire et Sophie ont immédiatement monté les cartons.",
@@ -341,6 +344,54 @@ function coreEtreGarePasseComposeRoll(): RollResult {
   };
 }
 
+function coreEtreEscalierFuturProcheRoll(): RollResult {
+  return {
+    roll_id: "test-ne-vais-pas-etre-blank",
+    mode_used: "static",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_futur_proche"),
+    syntactic_frame: node("frame_core_etre"),
+    verb: node("verb_etre"),
+    locked_auxiliary: "être",
+    locked_preposition: "dans",
+    complement_noun: node("noun_escalier"),
+    determiner_mode: "definite",
+    determiner_surface: "l'",
+    complement_phrase: "dans l'escalier",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_je"),
+    active_mechanics: [],
+    stage_audits: [],
+  };
+}
+
+function coreAuxEtreMonterCaveNegativeRoll(): RollResult {
+  return {
+    roll_id: "test-nest-pas-monte-cave",
+    mode_used: "dynamic",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_passe_compose"),
+    syntactic_frame: node("frame_core_aux_etre"),
+    verb: node("verb_monter"),
+    locked_auxiliary: "être",
+    locked_preposition: "dans",
+    complement_noun: node("noun_cave"),
+    determiner_mode: "definite",
+    determiner_surface: "la",
+    complement_phrase: "dans la cave",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_il"),
+    active_mechanics: ["aux_eviction", "negation_framing"],
+    stage_audits: [],
+  };
+}
+
 function venirGareRoll(): RollResult {
   return {
     roll_id: "test-viennent-blank-fill",
@@ -361,6 +412,31 @@ function venirGareRoll(): RollResult {
     target_clitics: ["en"],
     subject: node("subj_les_etudiants"),
     active_mechanics: [],
+    stage_audits: [],
+  };
+}
+
+/** Screenshot: Marie ne ______ pas ______ son dictionnaire. / n'a pas eu */
+function marieAvoirDictionnairePasseComposeRoll(): RollResult {
+  return {
+    roll_id: "test-na-pas-eu-blank-fill",
+    mode_used: "static",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_passe_compose"),
+    syntactic_frame: node("frame_core_avoir"),
+    verb: node("verb_avoir"),
+    locked_auxiliary: "avoir",
+    locked_preposition: null,
+    complement_noun: node("noun_dictionnaire"),
+    determiner_mode: "definite",
+    determiner_surface: "son",
+    complement_phrase: "son dictionnaire",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: [],
+    subject: node("subj_marie"),
+    active_mechanics: ["elision_liaison"],
     stage_audits: [],
   };
 }
@@ -423,6 +499,65 @@ describe("Line 1 conjugated blank fills", () => {
       expect(match.equivalent, fill).toBe(true);
       expect(match.orderMismatch, fill).toBe(false);
     }
+  });
+
+  it("accepts a negated futur proche être blank without Je or the locative", () => {
+    const canonical = "Je ne vais pas être dans l'escalier.";
+    const roll = coreEtreEscalierFuturProcheRoll();
+    for (const fill of ["ne vais pas être", "vais être", "Je ne vais pas être"]) {
+      const match = analyzeLineMatch(fill, canonical, JE, {
+        allowPartial: true,
+        roll,
+      });
+      expect(match.equivalent, fill).toBe(true);
+      expect(match.orderMismatch, fill).toBe(false);
+    }
+
+    const tokens = diffFrenchWords("ne vais pas être", canonical, {
+      subjectLemma: "Je",
+      subjectPronoun: "je",
+    });
+    expect(tokens.some((t) => t.status === "removed")).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^je$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /escalier/i.test(t.text))).toBe(false);
+  });
+
+  it("accepts the negative aux-only fill from issue #37 without repeating the visible participle", () => {
+    const canonical = "Il n'est pas monté dans la cave.";
+    const roll = coreAuxEtreMonterCaveNegativeRoll();
+    for (const fill of ["est", "n'est pas", "Il n'est pas"]) {
+      const match = analyzeLineMatch(fill, canonical, IL, {
+        allowPartial: true,
+        roll,
+      });
+      expect(match.equivalent, fill).toBe(true);
+      expect(match.orderMismatch, fill).toBe(false);
+    }
+
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "n'est pas",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line1.orderMismatch).toBe(false);
+  });
+
+  it("does not accept a subject-only or locative-only fill on that futur proche drill", () => {
+    const canonical = "Je ne vais pas être dans l'escalier.";
+    const roll = coreEtreEscalierFuturProcheRoll();
+    expect(
+      analyzeLineMatch("Je", canonical, JE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
+    expect(
+      analyzeLineMatch("dans l'escalier", canonical, JE, { allowPartial: true, roll })
+        .equivalent
+    ).toBe(false);
+    expect(
+      analyzeLineMatch("vais", canonical, JE, { allowPartial: true, roll }).equivalent
+    ).toBe(false);
   });
 
   it("does not accept a participle-only or complement-only fill on that drill", () => {
@@ -521,6 +656,261 @@ describe("Line 1 conjugated blank fills", () => {
     expect(guarded.feedback_summary).not.toMatch(/full complement|à la gare/i);
     expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
   });
+
+  it("overrides Gemini when it demands Je after a correct ne vais pas être fill", () => {
+    const roll = coreEtreEscalierFuturProcheRoll();
+    const canonical = "Je ne vais pas être dans l'escalier.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "ne vais pas être",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+
+    const geminiFail: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "The sentence is missing the subject pronoun 'Je' at the beginning. Please make sure to include the full subject and verb phrase for the sentence.",
+      error_nodes: [roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiFail,
+      analysis,
+      [...geminiFail.mastered_nodes, roll.verb.node_id],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.feedback_summary).not.toMatch(/missing the subject|full subject/i);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+});
+
+describe("Blank-fill subject omission vs real elision (screenshot)", () => {
+  const canonical = "Marie n'a pas eu son dictionnaire.";
+  const diffOpts = {
+    subjectLemma: "Marie",
+    subjectPronoun: "elle",
+  };
+
+  it("PASSes a correct blank fill that omits Marie and the complement", () => {
+    const roll = marieAvoirDictionnairePasseComposeRoll();
+    for (const fill of ["n'a pas eu", "a pas eu", "a eu"]) {
+      const analysis = analyzeDrillSubmission({
+        roll,
+        canonicalLine1: canonical,
+        canonicalLine2: canonical,
+        userLine1: fill,
+        userLine2: "",
+      });
+      expect(analysis.line1Correct, fill).toBe(true);
+      expect(analysis.elision.missingRequiredElision, fill).toBe(false);
+    }
+  });
+
+  it("does not paint omitted subject or complement as added on a correct blank fill", () => {
+    const tokens = diffFrenchWords("n'a pas eu", canonical, diffOpts);
+    expect(tokens.some((t) => t.status === "removed")).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^marie$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^son$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /dictionnaire/i.test(t.text))).toBe(
+      false
+    );
+    expect(tokens.filter((t) => t.status === "equal").map((t) => t.text)).toEqual([
+      "n'a",
+      "pas",
+      "eu",
+    ]);
+  });
+
+  it("FIXes unelided ne a with elision-only feedback and blank-span review chips", () => {
+    const roll = marieAvoirDictionnairePasseComposeRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "ne a pas eu",
+      userLine2: "",
+    });
+    expect(analysis.line1.equivalent).toBe(true);
+    expect(analysis.elision.missingRequiredElision).toBe(true);
+    expect(analysis.line1Correct).toBe(false);
+
+    const tokens = diffFrenchWords("ne a pas eu", canonical, diffOpts);
+    expect(tokens.some((t) => t.status === "added" && /^marie$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /^son$/i.test(t.text))).toBe(false);
+    expect(tokens.some((t) => t.status === "added" && /dictionnaire/i.test(t.text))).toBe(
+      false
+    );
+    expect(tokens.some((t) => t.status === "removed" && /^ne$/i.test(t.text))).toBe(true);
+    expect(tokens.some((t) => t.status === "removed" && /^a$/i.test(t.text))).toBe(true);
+    expect(tokens.some((t) => t.status === "added" && /^n'a$/i.test(t.text))).toBe(true);
+
+    const gemini: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "Great job! The sentence is correctly written in the present indicative, but you forgot the required elision on the auxiliary verb (n'a instead of ne a) and omitted the subject.",
+      error_nodes: ["elision_liaison", roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      gemini,
+      analysis,
+      [...gemini.mastered_nodes, roll.verb.node_id, "elision_liaison"],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(false);
+    expect(guarded.is_correct).toBe(false);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/elision|n'a|ne a/);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /omitted the subject|omitting the subject|filling in a blank|\bblank\b/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/present indicative/);
+  });
+
+  it("overrides Gemini when it fails a correct n'a pas eu blank for omitting Marie", () => {
+    const roll = marieAvoirDictionnairePasseComposeRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "n'a pas eu",
+      userLine2: "",
+    });
+    expect(analysis.line1Correct).toBe(true);
+
+    const geminiFail: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary:
+        "Almost — you omitted the subject and the complement 'son dictionnaire'.",
+      error_nodes: [roll.verb.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiFail,
+      analysis,
+      [...geminiFail.mastered_nodes, roll.verb.node_id],
+      roll
+    );
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /omitted the subject|complement|son dictionnaire/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/exact match|conjugated form/);
+  });
+});
+
+const SCREENSHOT_APP_MECHANICS_NOTE =
+  "Good job! For the conjugated answer, omitting the subject when filling in a blank is completely fine, and the transformation correctly replaces both the noun subject and the prepositional phrase with the appropriate pronouns.";
+
+describe("Learner-facing feedback stays on French grammar", () => {
+  it("does not eat grammar 'and' in a clean pass note", () => {
+    const kept = stripAppMechanicsFromFeedback(
+      "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target."
+    );
+    expect(kept).toBe(
+      "Exact match! Auxiliary choice, clitic ordering, and agreement are all on target."
+    );
+  });
+
+  it("strips the blank-fill UI rule from the Correct Execution note", () => {
+    const shown = stripAppMechanicsFromFeedback(SCREENSHOT_APP_MECHANICS_NOTE);
+    expect(shown.toLowerCase()).not.toMatch(/omitting the subject/);
+    expect(shown.toLowerCase()).not.toMatch(/filling in a blank/);
+    expect(shown.toLowerCase()).not.toMatch(/\bblank\b/);
+    expect(shown.toLowerCase()).toMatch(/pronoun/);
+    expect(shown.toLowerCase()).toMatch(/prepositional phrase|transformation/);
+  });
+
+  it("formatGradeFeedback drops app mechanics even when Line 1 labels are still present", () => {
+    const shown = formatGradeFeedback(
+      "Good job! For Line 1, omitting the subject when filling in a blank is completely fine, and Line 2 correctly replaces both the noun subject and the prepositional phrase with the appropriate pronouns."
+    );
+    expect(shown.toLowerCase()).not.toMatch(/omitting the subject|filling in a blank|\bblank\b/);
+    expect(shown).not.toMatch(/\bLine 1\b/i);
+    expect(shown).not.toMatch(/\bLine 2\b/i);
+    expect(shown.toLowerCase()).toMatch(/pronoun/);
+  });
+
+  it("applyMechanicalGuards keeps a nothing-red PASS but does not narrate the blank-fill rule", () => {
+    const roll = screenshotRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: SCREENSHOT.canonicalLine1,
+      canonicalLine2: SCREENSHOT.canonicalLine2,
+      userLine1: SCREENSHOT.canonicalLine1,
+      userLine2: SCREENSHOT.canonicalLine2,
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line2Correct).toBe(true);
+
+    const geminiPass: GradeOutput = {
+      is_correct: true,
+      line1_correct: true,
+      line2_correct: true,
+      canonical_correction: `${SCREENSHOT.canonicalLine1}  →  ${SCREENSHOT.canonicalLine2}`,
+      canonical_line1: SCREENSHOT.canonicalLine1,
+      canonical_line2: SCREENSHOT.canonicalLine2,
+      feedback_summary: SCREENSHOT_APP_MECHANICS_NOTE,
+      error_nodes: [],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiPass,
+      analysis,
+      geminiPass.mastered_nodes,
+      roll
+    );
+    expect(guarded.is_correct).toBe(true);
+    expect(guarded.line1_correct).toBe(true);
+    expect(guarded.line2_correct).toBe(true);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /omitting the subject|filling in a blank|\bblank\b/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(
+      /pronoun|clitic|agreement|auxiliary|transformation/
+    );
+  });
 });
 
 describe("Learner-facing copy drops Line 1 / Line 2", () => {
@@ -545,3 +935,286 @@ describe("Learner-facing copy drops Line 1 / Line 2", () => {
     expect(shown).not.toMatch(/\bLine 2\b/i);
   });
 });
+
+function seServirFuturProcheRoll(): RollResult {
+  return {
+    roll_id: "test-se-servir-futur-proche",
+    mode_used: "static",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_futur_proche"),
+    syntactic_frame: node("frame_reflexive_preposition"),
+    verb: node("verb_se_servir"),
+    locked_auxiliary: "être",
+    locked_preposition: "de",
+    complement_noun: node("noun_dictionnaire"),
+    determiner_mode: "definite",
+    determiner_surface: "du",
+    complement_phrase: "du dictionnaire",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["en", "te"],
+    subject: node("subj_tu"),
+    active_mechanics: ["reflexive_clustering", "en_replacement"],
+    stage_audits: [],
+  };
+}
+
+describe("Deterministic Grammar Bottleneck overview", () => {
+  it("keeps compound-tense adverb advice only for aux+pp adverb mismatches", () => {
+    const roll = screenshotRoll();
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: SCREENSHOT.canonicalLine1,
+      canonicalLine2: SCREENSHOT.canonicalLine2,
+      userLine1: SCREENSHOT.userLine1,
+      userLine2: SCREENSHOT.userLine2,
+    });
+    expect(analysis.line1.adverbParticipleOrderMismatch).toBe(true);
+
+    const guarded = applyMechanicalGuards(
+      {
+        is_correct: true,
+        line1_correct: true,
+        line2_correct: true,
+        canonical_correction: `${SCREENSHOT.canonicalLine1}  →  ${SCREENSHOT.canonicalLine2}`,
+        canonical_line1: SCREENSHOT.canonicalLine1,
+        canonical_line2: SCREENSHOT.canonicalLine2,
+        feedback_summary: "Looks great overall!",
+        error_nodes: [],
+        mastered_nodes: [
+          roll.clause_form.node_id,
+          roll.tense_mood.node_id,
+          roll.syntactic_frame.node_id,
+          roll.verb.node_id,
+          roll.modifier_adverb!.node_id,
+        ],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+        roll.modifier_adverb!.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.is_correct).toBe(false);
+    expect(guarded.feedback_summary).toMatch(/immédiatement/i);
+    expect(guarded.feedback_summary).toMatch(/between the auxiliary and the past participle/i);
+  });
+
+  it("never mentions compound-tense adverb advice on futur proche se servir word-order misses", () => {
+    const roll = seServirFuturProcheRoll();
+    const canonicalLine1 = "Tu vas te servir du dictionnaire.";
+    const canonicalLine2 = "Tu vas t'en servir.";
+    const userLine1 = "Tu te vas servir du dictionnaire.";
+    const userLine2 = "Tu t'en vas servir.";
+
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1,
+      userLine2,
+    });
+    expect(analysis.line1Correct).toBe(false);
+    expect(analysis.line1.orderMismatch || analysis.line2.orderMismatch).toBe(true);
+    // Raw adverb/pp detection may fire on aller forms; compound+adverb gating
+    // in the overview renderer is what keeps advice accurate.
+
+    const gemini: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: false,
+      canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+      canonical_line1: canonicalLine1,
+      canonical_line2: canonicalLine2,
+      feedback_summary:
+        "Word order is not quite right. In compound tenses, a short adverb such as « immédiatement » belongs between the auxiliary and the past participle (ont immédiatement monté), not after the participle.",
+      error_nodes: [roll.verb.node_id, roll.tense_mood.node_id],
+      mastered_nodes: [roll.clause_form.node_id, roll.syntactic_frame.node_id],
+    };
+
+    const guarded = applyMechanicalGuards(
+      gemini,
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/immédiatement/);
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(
+      /between the auxiliary and the past participle/
+    );
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/compound tenses/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/word order|clitic|transformation/);
+  });
+
+  it("always overwrites free-form Gemini prose with the structured overview", () => {
+    const roll = seServirFuturProcheRoll();
+    const canonicalLine1 = "Tu vas te servir du dictionnaire.";
+    const canonicalLine2 = "Tu vas t'en servir.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1: "Tu vas te servir du dictionnaire.",
+      userLine2: "Tu vas le servir.",
+    });
+    expect(analysis.line1Correct).toBe(true);
+    expect(analysis.line2Correct).toBe(false);
+
+    const guarded = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary:
+          "Nice try, but remember that in compound tenses adverbs like immédiatement sit between auxiliary and past participle.",
+        error_nodes: [roll.verb.node_id],
+        mastered_nodes: [
+          roll.clause_form.node_id,
+          roll.tense_mood.node_id,
+          roll.syntactic_frame.node_id,
+        ],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/immédiatement|compound tenses/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/transformation|clitic|« en »/);
+  });
+
+  it("explains s'en vs s'y for s'intéresser à (au bruit), not bare word order", () => {
+    const roll = sInteresserFuturProcheRoll();
+    const canonicalLine1 = "On va s'intéresser au bruit déjà, et on part.";
+    const canonicalLine2 = "On va s'y intéresser déjà, et on part.";
+    const userLine1 = "va s'intéresser";
+    const userLine2 = "On va s'en intéresser déjà, et on part.";
+
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1,
+      userLine2,
+    });
+    expect(analysis.line2Correct).toBe(false);
+    expect(analysis.locativeClitic?.expected).toBe("y");
+    expect(analysis.locativeClitic?.usedWrong).toBe("en");
+    expect(analysis.locativeClitic?.cue).toMatch(/au bruit/i);
+
+    const guarded = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary:
+          "The transformation word order is not quite right. Check the highlighted differences below.",
+        error_nodes: [roll.verb.node_id],
+        mastered_nodes: [
+          roll.clause_form.node_id,
+          roll.tense_mood.node_id,
+          roll.syntactic_frame.node_id,
+        ],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/word order/);
+    expect(guarded.feedback_summary).toMatch(/« y »/);
+    expect(guarded.feedback_summary).toMatch(/au bruit/i);
+    expect(guarded.feedback_summary).toMatch(/à → y/);
+    expect(guarded.feedback_summary).toMatch(/not « en »/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/de\/du\/des/);
+  });
+
+  it("explains wrong y for a de → en reflexive (se servir)", () => {
+    const roll = seServirFuturProcheRoll();
+    const canonicalLine1 = "Tu vas te servir du dictionnaire.";
+    const canonicalLine2 = "Tu vas t'en servir.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1: canonicalLine1,
+      userLine2: "Tu vas t'y servir.",
+    });
+    expect(analysis.locativeClitic?.expected).toBe("en");
+    expect(analysis.locativeClitic?.usedWrong).toBe("y");
+
+    const summary = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary: "Word order is not quite right.",
+        error_nodes: [roll.verb.node_id],
+        mastered_nodes: [],
+      },
+      analysis,
+      [],
+      roll
+    ).feedback_summary;
+
+    expect(summary.toLowerCase()).not.toMatch(/word order/);
+    expect(summary).toMatch(/« en »/);
+    expect(summary).toMatch(/de → en/);
+    expect(summary).toMatch(/not « y »/);
+  });
+});
+
+function sInteresserFuturProcheRoll(): RollResult {
+  return {
+    roll_id: "test-s-interesser-futur-proche",
+    mode_used: "static",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_futur_proche"),
+    syntactic_frame: node("frame_reflexive_preposition"),
+    verb: node("verb_s_interesser"),
+    locked_auxiliary: "être",
+    locked_preposition: "à",
+    complement_noun: node("noun_bruit"),
+    determiner_mode: "definite",
+    determiner_surface: "au",
+    complement_phrase: "au bruit",
+    modifier_adverb: node("adv_deja"),
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["se", "y"],
+    subject: node("subj_on"),
+    active_mechanics: ["reflexive_clustering", "y_replacement"],
+    stage_audits: [],
+  };
+}

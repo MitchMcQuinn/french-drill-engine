@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { roleAtLeast, type AppRole } from "@/lib/access";
 import { frameRequiresLine2 } from "@/lib/engine/constraints";
+import type { PhraseGlossTarget } from "@/lib/practice-phrase-gloss";
 import {
   GradeOutputSchema,
   VerbConjugationTableSchema,
@@ -49,6 +51,7 @@ export interface PracticeLogPreviewDto {
   frame: string;
   clause_form: string;
   tense_instruction: string;
+  tense_code: string;
   line1_prompt: string;
   line2_instruction: string;
   gender_caption: string | null;
@@ -60,7 +63,10 @@ export interface PracticeLogPreviewDto {
   line1_correct: boolean;
   line2_correct: boolean;
   feedback_summary: string;
+  /** English twin when bilingual polish was stored with the attempt. */
+  feedback_summary_en?: string;
   error_tags: Array<{ id: string; label: string }>;
+  phrase_glosses: PhraseGlossTarget[];
   diff_options: PracticeLogPreviewDiffOptions;
   conjugation_table: VerbConjugationTable | null;
 }
@@ -86,6 +92,20 @@ export function resetPracticeChromeOnNext(): PracticeChromeAfterNext {
   return { showHint: false, showBreakdown: false };
 }
 
+/**
+ * After a new exercise finishes loading, ignore further New Exercise / Next taps
+ * for this long so rapid clicks cannot spam generates (especially with prefetch).
+ */
+export const PRACTICE_NEW_EXERCISE_COOLDOWN_MS = 2000;
+
+/** True while generate is in flight or the post-load cooldown is still running. */
+export function practiceNewExerciseControlsLocked(
+  loadingExercise: boolean,
+  cooldownActive: boolean
+): boolean {
+  return loadingExercise || cooldownActive;
+}
+
 export type PracticeExerciseSurface = "skeleton" | "drill";
 
 /**
@@ -105,12 +125,45 @@ export const PRACTICE_EXERCISE_CARD_CLASS = "scroll-mt-20" as const;
 
 export const PRACTICE_EXERCISE_FADE_CLASS = "practice-exercise-fade" as const;
 
-export const PRACTICE_EXERCISE_SKELETON_PULSE_CLASS =
-  "rounded bg-zinc-800 animate-pulse" as const;
-
 /** Streak counts graded attempts only. A correct grade increments; a wrong grade resets. */
 export function practiceStreakAfterGradedAttempt(prev: number, isCorrect: boolean): number {
   return isCorrect ? prev + 1 : 0;
+}
+
+/** Log replays are practice, not a new attempt. They must not move the live streak. */
+export function practiceAttemptCountsForStreak(
+  llmProvider?: string | null
+): boolean {
+  return llmProvider !== "replay";
+}
+
+export function practiceStreakAfterAttempt(
+  prev: number,
+  isCorrect: boolean,
+  countsForStreak: boolean
+): number {
+  if (!countsForStreak) return prev;
+  return practiceStreakAfterGradedAttempt(prev, isCorrect);
+}
+
+/** Longest run of consecutive correct grades, oldest attempt first. */
+export function longestCorrectStreakFromAttempts(
+  attempts: Array<{ is_correct: boolean; created_at: string; counts_for_streak?: boolean }>
+): number {
+  const ordered = [...attempts].sort((a, b) => {
+    const ta = new Date(a.created_at).getTime();
+    const tb = new Date(b.created_at).getTime();
+    if (ta !== tb) return ta - tb;
+    return a.created_at.localeCompare(b.created_at);
+  });
+  let best = 0;
+  let run = 0;
+  for (const row of ordered) {
+    if (row.counts_for_streak === false) continue;
+    run = practiceStreakAfterGradedAttempt(run, row.is_correct);
+    if (run > best) best = run;
+  }
+  return best;
 }
 
 /** New Exercise / silent gate regenerations are not attempts. Leave streak alone. */
@@ -137,7 +190,7 @@ export function practiceResponseFieldLabel(): string {
 }
 
 export function practiceLine1DiffTitle(): string {
-  return "Diff";
+  return "Review";
 }
 
 export function practiceTransformationCardTitle(): string {
@@ -149,7 +202,7 @@ export function practiceTransformationFieldLabel(): string {
 }
 
 export function practiceTransformationDiffTitle(): string {
-  return "Transformation Diff";
+  return "Transformation Review";
 }
 
 export function practiceConjugationGradeChip(): string {
@@ -170,24 +223,28 @@ export function practiceSubmitEnabled(
   return line2.trim().length > 0;
 }
 
-const TENSE_RESPONSE_PHRASE: Record<string, string> = {
-  passe_compose: "dans le passé composé",
-  plus_que_parfait: "dans le plus-que-parfait",
-  infinitif_passe: "à l'infinitif passé",
-  indicatif_present: "à l'indicatif présent",
-  imparfait: "à l'imparfait",
-  imperatif_present: "à l'impératif présent",
-  futur_proche: "au futur proche",
+const TENSE_RESPONSE_PARTS: Record<string, { lead: string; tense: string }> = {
+  passe_compose: { lead: "Écrivez la réponse dans le ", tense: "passé composé" },
+  plus_que_parfait: { lead: "Écrivez la réponse dans le ", tense: "plus-que-parfait" },
+  infinitif_passe: { lead: "Écrivez la réponse à l'", tense: "infinitif passé" },
+  indicatif_present: { lead: "Écrivez la réponse à l'", tense: "indicatif présent" },
+  imparfait: { lead: "Écrivez la réponse à l'", tense: "imparfait" },
+  imperatif_present: { lead: "Écrivez la réponse à l'", tense: "impératif présent" },
+  futur_proche: { lead: "Écrivez la réponse au ", tense: "futur proche" },
 };
 
 /** Shared Line 1 tense cue and Line 2 rewrite copy: body paragraph, not a heading. */
 export const PRACTICE_INPUT_INSTRUCTION_CLASS =
   "text-base font-normal leading-relaxed text-zinc-300" as const;
 
+export function practiceInputInstructionParts(tenseCode: string): { lead: string; tense: string } {
+  return TENSE_RESPONSE_PARTS[tenseCode] ?? TENSE_RESPONSE_PARTS.passe_compose;
+}
+
 /** Brief French cue above the Line 1 cloze. */
 export function practiceInputInstruction(tenseCode: string): string {
-  const phrase = TENSE_RESPONSE_PHRASE[tenseCode] ?? "dans le passé composé";
-  return `Écrivez la réponse ${phrase}.`;
+  const { lead, tense } = practiceInputInstructionParts(tenseCode);
+  return `${lead}${tense}.`;
 }
 
 /** Static Line 1 hint — not this drill’s cloze, which can look like the answer. */
@@ -195,6 +252,52 @@ export const PRACTICE_LINE1_PLACEHOLDER = "Écrivez la phrase ou la forme conjug
 
 /** Static Line 2 hint — not a copy of the Line 1 cloze. */
 export const PRACTICE_LINE2_PLACEHOLDER = "Écrivez la phrase transformée" as const;
+
+/** Same yellow as the ENCORE wordmark (`text-yellow-400`). */
+export const PRACTICE_CLOZE_ACCENT_CLASS = "text-yellow-400" as const;
+export const PRACTICE_CLOZE_BLANK_CLASS =
+  "inline-block h-[0.92em] border-b-[3px] border-yellow-400 text-yellow-400 align-baseline mx-0.5" as const;
+
+export type ClozePromptPart =
+  | { kind: "text"; text: string }
+  | { kind: "blank"; width: number }
+  | { kind: "negation"; text: string };
+
+export function clozePromptHasNegation(prompt: string): boolean {
+  const lower = prompt.toLowerCase();
+  const hasNe = /\bne\b/.test(lower) || /\bn['’]/.test(lower);
+  const hasPas = /\bpas\b/.test(lower);
+  return hasNe && hasPas;
+}
+
+/** Split a cloze so blanks (and ne / pas on negative drills) can share the logo yellow. */
+export function clozePromptParts(prompt: string): ClozePromptPart[] {
+  const pattern = clozePromptHasNegation(prompt)
+    ? /_{3,}|\bne\b|\bpas\b|n['’]/gi
+    : /_{3,}/g;
+  const parts: ClozePromptPart[] = [];
+  let last = 0;
+  for (const match of prompt.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > last) {
+      parts.push({ kind: "text", text: prompt.slice(last, index) });
+    }
+    const token = match[0];
+    if (/^_{3,}$/.test(token)) {
+      parts.push({ kind: "blank", width: token.length });
+    } else {
+      parts.push({ kind: "negation", text: token });
+    }
+    last = index + token.length;
+  }
+  if (last < prompt.length) {
+    parts.push({ kind: "text", text: prompt.slice(last) });
+  }
+  if (parts.length === 0) {
+    return [{ kind: "text", text: prompt }];
+  }
+  return parts;
+}
 
 export function practiceLine1Placeholder(): string {
   return PRACTICE_LINE1_PLACEHOLDER;
@@ -207,6 +310,55 @@ export function practiceLine2Placeholder(): string {
 /** Engine weight chips (`aux_eviction 76.8→87.6`) stay on Analytics, not Practice. */
 export function shouldShowPracticeWeightChips(): boolean {
   return false;
+}
+
+export type PracticeWeightUpdate = {
+  node_id: string;
+  lemma: string;
+  before: number;
+  after: number;
+  outcome: "error" | "mastered";
+};
+
+export type PracticeErrorLikelihoodChip = {
+  node_id: string;
+  label: string;
+  increase_pct: number;
+};
+
+/**
+ * Relative increase in adaptive weight after a miss — a proxy for how much more
+ * often that rule/word will be drawn in future exercises.
+ */
+export function adaptiveLikelihoodIncreasePercent(before: number, after: number): number {
+  if (!Number.isFinite(before) || !Number.isFinite(after) || before <= 0) return 0;
+  if (after <= before) return 0;
+  return Math.max(0, Math.round(((after - before) / before) * 100));
+}
+
+/** Learner-facing chips for errors only (mastered decays stay off Practice). */
+export function practiceErrorLikelihoodChips(
+  updates: PracticeWeightUpdate[] | null | undefined
+): PracticeErrorLikelihoodChip[] {
+  if (!updates?.length) return [];
+  const chips: PracticeErrorLikelihoodChip[] = [];
+  for (const update of updates) {
+    if (update.outcome !== "error") continue;
+    const increase_pct = adaptiveLikelihoodIncreasePercent(update.before, update.after);
+    if (increase_pct <= 0) continue;
+    const label = (update.lemma || update.node_id).trim();
+    if (!label) continue;
+    chips.push({
+      node_id: update.node_id,
+      label,
+      increase_pct,
+    });
+  }
+  return chips;
+}
+
+export function practiceErrorLikelihoodChipText(chip: PracticeErrorLikelihoodChip): string {
+  return `${chip.label} +${chip.increase_pct}%`;
 }
 
 /** Scroll the new cloze into view after Next (sticky nav sits above the card). */
@@ -237,8 +389,9 @@ export function practicePassFixLabel(correct: boolean): PracticePassFixLabel {
 }
 
 /**
- * Log preview chips must follow the grade, not the word diff. A correct
- * conjugated blank (`est venu`) still paints extra canonical words as added.
+ * Log preview chips must follow the grade, not the word diff. Blank-span
+ * diffs no longer paint omitted subject/complement as added; still trust
+ * line*_correct over chip color when they disagree.
  */
 export function practiceLogPreviewLineCorrect(params: {
   attemptCorrect: boolean;
@@ -288,12 +441,39 @@ export function shouldShowPracticeAccentBar(params: {
 }
 
 /**
- * After Check Answer, hide New Exercise / streak and the cloze card.
- * Only the grade panel and Next remain.
+ * After Check Answer, hide New Exercise and the cloze card.
+ * Streak stays in the app header. Only the grade panel and Next remain.
  */
 export function shouldShowPracticeExerciseChrome(hasGradeResult: boolean): boolean {
   return !hasGradeResult;
 }
+
+/** Skip-without-grading is admin chrome. Learners go through Check Answer → Next. */
+export function shouldShowPracticeNewExercise(role?: AppRole | null): boolean {
+  return Boolean(role) && roleAtLeast(role as AppRole, "admin");
+}
+
+export const PRACTICE_STREAK_PILL_CLASS =
+  "px-2.5 py-1 rounded-md bg-black border border-white text-white font-mono text-xs inline-flex items-center gap-1" as const;
+
+export const PRACTICE_STREAK_COUNT_CLASS = "text-yellow-400 font-semibold" as const;
+
+export const PRACTICE_VERB_LEMMA_CHIP_CLASS =
+  "text-xs font-mono text-yellow-400 border border-yellow-400/40 bg-zinc-900 px-2 py-0.5 rounded" as const;
+
+/** English gloss from verb/lexicon metadata — no translation pipeline. */
+export function practiceVerbGloss(
+  verb: { metadata?: Record<string, unknown> | null } | null | undefined
+): string | null {
+  const raw = verb?.metadata?.gloss;
+  if (typeof raw !== "string") return null;
+  const gloss = raw.trim();
+  return gloss.length > 0 ? gloss : null;
+}
+
+/** Admin skip-without-grading control: icon only, sits left of the infinitive chip. */
+export const PRACTICE_NEW_EXERCISE_ICON_CLASS =
+  "inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer" as const;
 
 /**
  * After Check Answer, park Next + PASS/FIX in a mobile-only sticky footer so
@@ -325,7 +505,7 @@ export interface PracticePersistedGrade {
   grade: GradeOutput;
   conjugation_table?: VerbConjugationTable | null;
   weight_updates: unknown[];
-  llm_provider: "gemini" | "fallback";
+  llm_provider: "gemini" | "fallback" | "catalog";
 }
 
 export interface PracticeSessionSnapshot {
@@ -342,7 +522,7 @@ const PersistedGradeSchema = z.object({
   grade: GradeOutputSchema,
   conjugation_table: VerbConjugationTableSchema.nullable().optional(),
   weight_updates: z.array(z.unknown()).optional().default([]),
-  llm_provider: z.enum(["gemini", "fallback"]),
+  llm_provider: z.enum(["gemini", "fallback", "catalog"]),
 });
 
 function isNodeLike(value: unknown): boolean {
@@ -355,7 +535,8 @@ export function isPersistedPracticeDrill(value: unknown): value is GeneratedDril
   if (
     payload.llm_provider !== "gemini" &&
     payload.llm_provider !== "fallback" &&
-    payload.llm_provider !== "replay"
+    payload.llm_provider !== "replay" &&
+    payload.llm_provider !== "catalog"
   ) {
     return false;
   }

@@ -70,6 +70,13 @@ describe("API request guards", () => {
 });
 
 describe("API route wiring", () => {
+  it("forwards unsigned page visits to Google sign-in", () => {
+    const middleware = fs.readFileSync(path.resolve(process.cwd(), "src/middleware.ts"), "utf8");
+    expect(middleware).toContain("shouldRedirectUnsignedToSignIn");
+    expect(middleware).toContain('signIn.pathname = "/signin"');
+    expect(middleware).toContain("ENCORE_SESSION_COOKIE");
+  });
+
   it("requires a signed-in caller on every data and Gemini route", () => {
     const guarded = [
       "config/route.ts",
@@ -83,6 +90,8 @@ describe("API route wiring", () => {
       "drill/grade/route.ts",
       "analytics/route.ts",
       "analytics/coach/route.ts",
+      "access/route.ts",
+      "catalog/route.ts",
     ];
     for (const rel of guarded) {
       const src = routeSrc(rel);
@@ -96,11 +105,40 @@ describe("API route wiring", () => {
     expect(health).toContain('{ status: "ok" }');
   });
 
+  it("lets unsigned-in Google users file an access request", () => {
+    const src = routeSrc("access/request/route.ts");
+    expect(src).toContain("requireSessionCaller");
+    expect(src).not.toContain("requireApiCaller");
+    expect(routeSrc("access/review/route.ts")).toContain('requireRole(caller, "admin")');
+  });
+
+  it("keeps custom vocabulary on super admins while personal toggles stay open", () => {
+    expect(routeSrc("config/route.ts")).not.toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("nodes/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("lexicon/autotag/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("updateViewerNodePrefs");
+    expect(routeSrc("access/route.ts")).toContain('requireRole(caller, "admin")');
+    expect(routeSrc("catalog/route.ts")).toContain('requireRole(caller, "admin")');
+  });
+
   it("caps Line 1 and Line 2 length on grade", () => {
     const src = routeSrc("drill/grade/route.ts");
     expect(src).toContain("API_MAX_LINE_CHARS");
     expect(src).toContain("viewerDataKey(caller)");
+    expect(src).toContain("roleSkipsPracticeQuota(caller.role)");
+    expect(src).toContain("fromReplay");
+    expect(src).toContain("countsForStreak: !parsed.data.fromReplay");
     expect(API_MAX_LINE_CHARS).toBe(400);
+  });
+
+  it("lets admins skip the daily generate and grade caps", () => {
+    const generate = routeSrc("drill/generate/route.ts");
+    expect(generate).toContain("skipDailyQuota: roleSkipsPracticeQuota(caller.role)");
+    const grade = routeSrc("drill/grade/route.ts");
+    expect(grade).toContain("!roleSkipsPracticeQuota(caller.role) && !consumeDailyGrade");
+    const guard = fs.readFileSync(path.resolve(process.cwd(), "src/lib/api-guard.ts"), "utf8");
+    expect(guard).toContain("roleSkipsPracticeQuota(role)");
+    expect(guard).toContain("consumeRateLimit");
   });
 
   it("scopes drill previews to the signed-in viewer's attempt", () => {
@@ -117,6 +155,7 @@ describe("API route wiring", () => {
     expect(src).toContain("getDrillAttemptReportForViewer(viewerDataKey(caller)");
     expect(src).toContain("API_MAX_REPORT_MESSAGE_CHARS");
     expect(src).toContain("API_RATE_LIMITS.drillReport");
+    expect(src).toContain("callerEmail(caller)");
     expect(src).not.toContain("identity.email");
     expect(src).not.toContain("identity.sub");
   });

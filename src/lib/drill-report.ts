@@ -31,7 +31,7 @@ function line(label: string, value: string | null | undefined): string {
 export function drillReportBody(
   report: DrillAttemptReportRecord,
   message: string,
-  options?: { compact?: boolean }
+  options?: { compact?: boolean; reporterEmail?: string }
 ): string {
   const roll = report.roll;
   const prompt = report.prompt;
@@ -43,6 +43,7 @@ export function drillReportBody(
     note,
     "",
     "## Drill",
+    line("Reporter", options?.reporterEmail?.trim() || "—"),
     line("Attempt", report.id),
     line("When", report.createdAt),
     line("Result", report.isCorrect ? "PASS" : "FIX"),
@@ -69,8 +70,12 @@ export function drillReportBody(
   return parts.join("\n");
 }
 
-export function drillReportNewIssueUrl(report: DrillAttemptReportRecord, message: string): string {
-  let body = drillReportBody(report, message, { compact: true });
+export function drillReportNewIssueUrl(
+  report: DrillAttemptReportRecord,
+  message: string,
+  reporterEmail?: string
+): string {
+  let body = drillReportBody(report, message, { compact: true, reporterEmail });
   if (body.length > DRILL_REPORT_GITHUB_URL_BODY_MAX) {
     body = `${body.slice(0, DRILL_REPORT_GITHUB_URL_BODY_MAX).trimEnd()}\n\n_(truncated)_`;
   }
@@ -84,9 +89,10 @@ export function drillReportNewIssueUrl(report: DrillAttemptReportRecord, message
 export async function publishDrillReportToGitHub(params: {
   report: DrillAttemptReportRecord;
   message: string;
+  reporterEmail?: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ issueUrl: string; issueNumber: number } | { githubUrl: string }> {
-  const githubUrl = drillReportNewIssueUrl(params.report, params.message);
+  const githubUrl = drillReportNewIssueUrl(params.report, params.message, params.reporterEmail);
   const token = drillReportGithubToken();
   if (!token) return { githubUrl };
 
@@ -103,7 +109,9 @@ export async function publishDrillReportToGitHub(params: {
     },
     body: JSON.stringify({
       title: drillReportTitle(params.report),
-      body: drillReportBody(params.report, params.message),
+      body: drillReportBody(params.report, params.message, {
+        reporterEmail: params.reporterEmail,
+      }),
     }),
   });
 

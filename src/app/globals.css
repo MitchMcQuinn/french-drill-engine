@@ -58,21 +58,169 @@ input[type="range"]::-moz-range-thumb {
   border: 2px solid #000000;
 }
 
-@keyframes practiceFadeIn {
+.practice-exercise-fade {
+  animation: appViewIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes appViewOut {
   from {
-    opacity: 0;
+    opacity: 1;
+    transform: translateY(0);
   }
   to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes appViewIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * Strictly sequential: A fully out → brief empty hold → B in.
+ * Keyframe % of 720ms total (280 out + 120 hold + 320 in):
+ *   out ends ~38.9%, hold through ~55.6%, then B fades in.
+ * Opaque black on the group so the empty hold does not flash live DOM.
+ */
+@keyframes appViewSequentialOut {
+  0% {
+    opacity: 1;
+  }
+  38.9%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes appViewSequentialIn {
+  0%,
+  55.6% {
+    opacity: 0;
+  }
+  100% {
     opacity: 1;
   }
 }
 
-.practice-exercise-fade {
-  animation: practiceFadeIn 200ms ease-out;
+.app-view-out {
+  animation-name: appViewOut;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+
+.app-view-in {
+  animation-name: appViewIn;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+
+[data-app-chrome] {
+  view-transition-name: encore-chrome;
+}
+
+[data-app-view] {
+  view-transition-name: encore-view;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(encore-chrome),
+::view-transition-new(encore-chrome) {
+  animation: none;
+}
+
+::view-transition-group(encore-view) {
+  animation-duration: 720ms;
+  background-color: #000000;
+  /* Avoid clipping late-mounted content taller than the transition snapshot. */
+  overflow: visible;
+  height: auto;
+}
+
+::view-transition-image-pair(encore-view) {
+  isolation: isolate;
+}
+
+::view-transition-old(encore-view) {
+  animation: appViewSequentialOut 720ms ease-in-out both;
+  mix-blend-mode: normal;
+  z-index: 2;
+}
+
+::view-transition-new(encore-view) {
+  animation: appViewSequentialIn 720ms ease-in-out both;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+
+@keyframes encoreSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.encore-loading-arrows {
+  transform-origin: 50% 50%;
+  animation: encoreSpin 1.05s linear infinite;
+}
+
+.encore-loading-fade {
+  opacity: 0;
+  transition-property: opacity;
+  transition-timing-function: ease-in-out;
+}
+
+.encore-loading-fade-in {
+  opacity: 1;
+}
+
+/* Practice generate wait: soft swap of the decision line under the arrows */
+@keyframes rollTreeCopyIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.roll-tree-wait-copy {
+  animation: rollTreeCopyIn 220ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .practice-exercise-fade {
+  .practice-exercise-fade,
+  .app-view-transition,
+  .app-view-in,
+  .app-view-out,
+  ::view-transition-old(encore-view),
+  ::view-transition-new(encore-view),
+  ::view-transition-group(encore-view) {
+    animation: none;
+  }
+
+  .encore-loading-arrows {
+    animation: none;
+  }
+
+  .encore-loading-fade {
+    transition: none;
+  }
+
+  .roll-tree-wait-copy {
     animation: none;
   }
 }
