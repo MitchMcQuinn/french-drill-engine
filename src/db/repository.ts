@@ -32,6 +32,7 @@ import {
   type CatalogListItem,
 } from "@/lib/catalog-ux";
 import { rollMatchesEnabledNodes } from "@/lib/null-exercises";
+import type { SharedDrillExportRow } from "@/lib/config-data-export";
 import { sharedDrillCatalogKey, type SharedDrillRecord } from "@/lib/shared-catalog";
 import type { GeneratedDrillPayload, VerbConjugationTable } from "@/lib/types";
 import { SEED_NODES } from "./seed-data";
@@ -1132,6 +1133,25 @@ export function listSharedCatalogItems(): CatalogListItem[] {
   );
 }
 
+/** Full shared_drills dump for super-admin config export (no UI facet limit). */
+export function listSharedDrillsForExport(): SharedDrillExportRow[] {
+  const rows = getDb()
+    .select()
+    .from(sharedDrills)
+    .orderBy(desc(sharedDrills.updatedAt))
+    .all();
+  return rows.map((row) => ({
+    catalog_key: row.catalogKey,
+    approved: Boolean(row.approved),
+    approved_by: row.approvedBy ?? null,
+    created_at: row.createdAt,
+    updated_at: row.updatedAt,
+    roll: parseCatalogJson<RollResult>(row.rollJson),
+    prompt: parseCatalogJson<PromptRenderOutput>(row.promptJson),
+    conjugation_table: parseCatalogJson<VerbConjugationTable>(row.conjugationTableJson),
+  }));
+}
+
 export function getApprovedSharedDrill(roll: RollResult): SharedDrillRecord | null {
   const entry = getSharedDrill(sharedDrillCatalogKey(roll));
   if (!entry?.approved || !entry.roll || !entry.prompt) return null;
@@ -1707,6 +1727,16 @@ export function listGateRerolls(limit = 200): GateRerollRecord[] {
     .from(gateRerolls)
     .orderBy(desc(gateRerolls.createdAt))
     .limit(Math.max(1, Math.min(limit, 500)))
+    .all();
+  return rows.map(gateRerollFromRow);
+}
+
+/** Full gate_rerolls dump for super-admin config export. */
+export function listGateRerollsForExport(): GateRerollRecord[] {
+  const rows = getDb()
+    .select()
+    .from(gateRerolls)
+    .orderBy(desc(gateRerolls.createdAt))
     .all();
   return rows.map(gateRerollFromRow);
 }

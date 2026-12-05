@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { PageLoading } from "@/components/LoadingArrows";
 import type { AppRole } from "@/lib/access";
 import { BOOTSTRAP_SUPER_ADMIN_EMAIL } from "@/lib/access";
+import { configDataExportFilename } from "@/lib/config-data-export";
 
 interface AccessUser {
   email: string;
@@ -27,6 +29,8 @@ export function AdminAccessPanel() {
   const [nextRole, setNextRole] = useState<AppRole>("user");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/access");
@@ -112,6 +116,37 @@ export function AdminAccessPanel() {
     await load();
   };
 
+  const exportConfigData = async () => {
+    setError(null);
+    setExportStatus(null);
+    setExporting(true);
+    try {
+      const res = await fetch("/api/config/export");
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(data.error || "Could not export catalog data.");
+        return;
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const match = /filename="([^"]+)"/.exec(disposition);
+      const filename = match?.[1] ?? configDataExportFilename();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setExportStatus(`Downloaded ${filename}`);
+    } catch {
+      setError("Could not export catalog data.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const roleOptions: AppRole[] =
     role === "super_admin" ? ["user", "admin", "super_admin"] : ["user", "admin"];
   const openRequests = requests.filter((item) => item.status === "pending");
@@ -125,6 +160,27 @@ export function AdminAccessPanel() {
           grant super admin.
         </p>
       </div>
+
+      {role === "super_admin" ? (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Config data export</h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              Download saved drills, gate rerolls, and combination bans as JSON.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void exportConfigData()}
+            className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            {exporting ? "Exporting…" : "Export JSON"}
+          </button>
+          {exportStatus ? <p className="text-xs text-emerald-400">{exportStatus}</p> : null}
+        </div>
+      ) : null}
 
       <form
         onSubmit={addUser}

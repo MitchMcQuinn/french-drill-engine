@@ -44,6 +44,7 @@ export const API_RATE_LIMITS = {
   accessRequest: { limit: 8, windowMs: 60_000 },
   bansRead: { limit: 60, windowMs: 60_000 },
   bansWrite: { limit: 30, windowMs: 60_000 },
+  configDataExport: { limit: 6, windowMs: 60_000 },
 } as const;
 
 const buckets = new Map<string, number[]>();
