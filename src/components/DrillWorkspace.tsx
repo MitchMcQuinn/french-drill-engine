@@ -59,9 +59,11 @@ import {
   practiceLinePredictiveTextProps,
   practiceSessionSnapshot,
   practiceStickyGradeSummary,
+  PRACTICE_NEW_EXERCISE_COOLDOWN_MS,
   PRACTICE_NEW_EXERCISE_ICON_CLASS,
   PRACTICE_STREAK_COUNT_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
+  practiceNewExerciseControlsLocked,
   practiceVerbGloss,
   practiceAttemptCountsForStreak,
   practiceStreakAfterAttempt,
@@ -100,6 +102,7 @@ interface GradeResponse {
 export function DrillWorkspace() {
   const [drill, setDrill] = useState<GeneratedDrillPayload | null>(null);
   const [loadingExercise, setLoadingExercise] = useState(false);
+  const [newExerciseCooldown, setNewExerciseCooldown] = useState(false);
   const [grading, setGrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,6 +131,9 @@ export function DrillWorkspace() {
   const [sessionReady, setSessionReady] = useState(false);
   const [forceWaitAnim, setForceWaitAnim] = useState(false);
   const skipRestoredGradeScrollRef = useRef(false);
+  const loadInFlightRef = useRef(false);
+  const newExerciseCooldownRef = useRef(false);
+  const newExerciseCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prefetchedRef = useRef<{
     cacheKey: string;
     promise: Promise<GeneratedDrillPayload>;
@@ -162,6 +168,9 @@ export function DrillWorkspace() {
     );
     return () => {
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+      if (newExerciseCooldownTimerRef.current) {
+        clearTimeout(newExerciseCooldownTimerRef.current);
+      }
     };
   }, []);
 
@@ -214,7 +223,24 @@ export function DrillWorkspace() {
     }, 140);
   };
 
+  const armNewExerciseCooldown = useCallback(() => {
+    if (newExerciseCooldownTimerRef.current) {
+      clearTimeout(newExerciseCooldownTimerRef.current);
+    }
+    newExerciseCooldownRef.current = true;
+    setNewExerciseCooldown(true);
+    newExerciseCooldownTimerRef.current = setTimeout(() => {
+      newExerciseCooldownRef.current = false;
+      setNewExerciseCooldown(false);
+      newExerciseCooldownTimerRef.current = null;
+    }, PRACTICE_NEW_EXERCISE_COOLDOWN_MS);
+  }, []);
+
   const loadNextExercise = useCallback(async () => {
+    // Ignore spam taps while a generate is in flight or the post-load cooldown is active.
+    if (loadInFlightRef.current || newExerciseCooldownRef.current) return;
+    loadInFlightRef.current = true;
+
     setError(null);
     setResult(null);
     setFocusedField(null);
@@ -260,14 +286,17 @@ export function DrillWorkspace() {
       pendingPromptScrollRef.current = true;
       // Warm the following drill while the learner works this one.
       beginPrefetchNext();
+      // Keep New Exercise / Next frozen for a beat after the drill is on screen.
+      armNewExerciseCooldown();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error generating exercise.");
       // Prefetch may have failed — clear and let the next click fetch fresh.
       prefetchedRef.current = null;
     } finally {
       setLoadingExercise(false);
+      loadInFlightRef.current = false;
     }
-  }, [beginPrefetchNext]);
+  }, [armNewExerciseCooldown, beginPrefetchNext]);
 
   useEffect(() => {
     const { replayId } = readPracticeGenerateContext(window.location.search);
@@ -431,6 +460,10 @@ export function DrillWorkspace() {
   );
   const showExerciseChrome = shouldShowPracticeExerciseChrome(Boolean(result));
   const showNewExercise = shouldShowPracticeNewExercise(viewerRole);
+  const newExerciseLocked = practiceNewExerciseControlsLocked(
+    loadingExercise,
+    newExerciseCooldown
+  );
 
   return (
     <div
@@ -508,7 +541,7 @@ export function DrillWorkspace() {
                           aria-label="New Exercise"
                           title="New Exercise"
                           onClick={loadNextExercise}
-                          disabled={loadingExercise}
+                          disabled={newExerciseLocked}
                           className={PRACTICE_NEW_EXERCISE_ICON_CLASS}
                         >
                           {loadingExercise ? (
@@ -968,7 +1001,7 @@ export function DrillWorkspace() {
             <button
               type="button"
               onClick={loadNextExercise}
-              disabled={loadingExercise}
+              disabled={newExerciseLocked}
               data-practice-chrome="grade-next"
               className="hidden md:inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
             >
@@ -1130,7 +1163,7 @@ export function DrillWorkspace() {
               <button
                 type="button"
                 onClick={loadNextExercise}
-                disabled={loadingExercise}
+                disabled={newExerciseLocked}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-md border border-zinc-600 bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-50 transition-colors cursor-pointer"
               >
                 Next

@@ -92,6 +92,20 @@ export function resetPracticeChromeOnNext(): PracticeChromeAfterNext {
   return { showHint: false, showBreakdown: false };
 }
 
+/**
+ * After a new exercise finishes loading, ignore further New Exercise / Next taps
+ * for this long so rapid clicks cannot spam generates (especially with prefetch).
+ */
+export const PRACTICE_NEW_EXERCISE_COOLDOWN_MS = 2000;
+
+/** True while generate is in flight or the post-load cooldown is still running. */
+export function practiceNewExerciseControlsLocked(
+  loadingExercise: boolean,
+  cooldownActive: boolean
+): boolean {
+  return loadingExercise || cooldownActive;
+}
+
 export type PracticeExerciseSurface = "skeleton" | "drill";
 
 /**

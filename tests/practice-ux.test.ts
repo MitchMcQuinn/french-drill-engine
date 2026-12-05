@@ -58,10 +58,12 @@ import {
   serializePracticeSession,
   shouldRestorePracticeDrill,
   shouldShowPracticeAccentBar,
+  PRACTICE_NEW_EXERCISE_COOLDOWN_MS,
   PRACTICE_NEW_EXERCISE_ICON_CLASS,
   PRACTICE_STREAK_COUNT_CLASS,
   PRACTICE_STREAK_PILL_CLASS,
   PRACTICE_VERB_LEMMA_CHIP_CLASS,
+  practiceNewExerciseControlsLocked,
   practiceVerbGloss,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
@@ -140,6 +142,10 @@ describe("Practice UX chrome", () => {
     expect(src).toContain("PRACTICE_NEW_EXERCISE_ICON_CLASS");
     expect(src).toContain("shouldShowPracticeNewExercise");
     expect(src).toContain('aria-label="New Exercise"');
+    expect(src).toContain("PRACTICE_NEW_EXERCISE_COOLDOWN_MS");
+    expect(src).toContain("practiceNewExerciseControlsLocked");
+    expect(src).toContain("armNewExerciseCooldown");
+    expect(src).toContain("newExerciseLocked");
     expect(src).toContain('inline-flex items-center gap-1.5 shrink-0');
     expect(src.lastIndexOf("className={PRACTICE_NEW_EXERCISE_ICON_CLASS}")).toBeLessThan(
       src.lastIndexOf("<VerbLemmaChip")
@@ -149,6 +155,13 @@ describe("Practice UX chrome", () => {
     expect(chipSrc).toContain("role=\"tooltip\"");
     expect(src).not.toContain(">New Exercise<");
     expect(src).not.toContain("text-emerald-300 font-mono text-xs");
+  });
+
+  it("freezes New Exercise taps during load and for 2s after the drill lands", () => {
+    expect(PRACTICE_NEW_EXERCISE_COOLDOWN_MS).toBe(2000);
+    expect(practiceNewExerciseControlsLocked(true, false)).toBe(true);
+    expect(practiceNewExerciseControlsLocked(false, true)).toBe(true);
+    expect(practiceNewExerciseControlsLocked(false, false)).toBe(false);
   });
 
   it("records the longest consecutive correct streak in chronological order", () => {
