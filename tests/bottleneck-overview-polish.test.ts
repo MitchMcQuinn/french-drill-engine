@@ -7,6 +7,7 @@ import {
 import { buildBottleneckOverviewPackage } from "@/lib/bottleneck-overview";
 import {
   buildBottleneckOverviewPolishPrompt,
+  buildOverviewDiffHighlights,
   isAcceptablePolishedOverview,
   polishBottleneckOverviewFeedback,
 } from "@/lib/llm/bottleneck-overview-polish";
@@ -98,41 +99,65 @@ describe("Bottleneck overview polish grounding", () => {
   });
 });
 
-describe("Bottleneck overview polish prompt never includes user input", () => {
-  it("builds a prompt from deterministic review + canonical only", () => {
+describe("Bottleneck overview polish prompt uses diffs, not raw user lines", () => {
+  it("includes highlighted differences without a user_submission field", () => {
     const roll = sInteresserRoll();
     const canonicalLine1 = "On va s'intéresser au bruit déjà, et on part.";
     const canonicalLine2 = "On va s'y intéresser déjà, et on part.";
+    const userLine1 = "va s'intéresser";
+    const userLine2 = "On va s'en intéresser déjà, et on part.";
     const analysis = analyzeDrillSubmission({
       roll,
       canonicalLine1,
       canonicalLine2,
-      userLine1: "va s'intéresser",
-      userLine2: "On va s'en intéresser déjà, et on part.",
+      userLine1,
+      userLine2,
     });
 
     const overview = buildBottleneckOverviewPackage({
       analysis,
       roll,
-      line1Correct: analysis.line1Correct,
-      line2Correct: analysis.line2Correct,
+      line1Correct: true,
+      line2Correct: false,
     });
+
+    const highlightedDifferences = buildOverviewDiffHighlights({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1,
+      userLine2,
+      line1Correct: true,
+      line2Correct: false,
+    });
+
+    expect(highlightedDifferences.conjugated).toBeNull();
+    expect(highlightedDifferences.transformation?.some((t) => t.status === "removed" && /s'en/i.test(t.text))).toBe(
+      true
+    );
+    expect(highlightedDifferences.transformation?.some((t) => t.status === "added" && /s'y/i.test(t.text))).toBe(
+      true
+    );
 
     const prompt = buildBottleneckOverviewPolishPrompt({
       overview,
       canonicalLine1,
       canonicalLine2,
       roll,
+      highlightedDifferences,
     });
 
     expect(prompt).toMatch(/deterministic_review/);
     expect(prompt).toMatch(/correct_answer/);
+    expect(prompt).toMatch(/highlighted_differences/);
     expect(prompt).toMatch(/au bruit/);
     expect(prompt).toMatch(/On va s'y intéresser/);
     expect(prompt).toMatch(/French and English/i);
     expect(prompt).not.toMatch(/user_submission/);
     expect(prompt).not.toMatch(/userLine/);
-    expect(prompt).not.toMatch(/s'en/);
+    // Mistake may appear only as a structured removed token, not as a raw answer field.
+    expect(prompt).toMatch(/"status": "removed"/);
+    expect(prompt).toMatch(/s'en/);
     expect(JSON.stringify(overview.issues.map((i) => i.code))).toContain("locative_clitic_y_en");
   });
 });
@@ -173,13 +198,19 @@ describe("polishBottleneckOverviewFeedback", () => {
       canonicalLine1,
       canonicalLine2,
       roll,
+      userLine1: "va s'intéresser",
+      userLine2: "On va s'en intéresser déjà, et on part.",
+      line1Correct: true,
+      line2Correct: false,
     });
 
     expect(polished?.fr).toMatch(/« y »/);
     expect(polished?.en).toMatch(/« y »/);
     expect(polished?.fr).not.toEqual(polished?.en);
     const prompt = String(vi.mocked(geminiClient.generateStructuredJson).mock.calls[0]?.[0]?.prompt);
-    expect(prompt).not.toMatch(/user_submission|s'en intéresser/);
+    expect(prompt).not.toMatch(/user_submission/);
+    expect(prompt).toMatch(/highlighted_differences/);
+    expect(prompt).toMatch(/"status": "removed"/);
   });
 
   it("falls back to null when either language invents blank-fill talk", async () => {
@@ -208,6 +239,10 @@ describe("polishBottleneckOverviewFeedback", () => {
       canonicalLine1: "On va s'intéresser au bruit.",
       canonicalLine2: "On va s'y intéresser.",
       roll,
+      userLine1: "va s'intéresser",
+      userLine2: "On va s'en intéresser.",
+      line1Correct: true,
+      line2Correct: false,
     });
 
     expect(polished).toBeNull();

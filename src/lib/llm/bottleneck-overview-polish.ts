@@ -5,14 +5,16 @@ import {
   type BottleneckIssueCode,
   type BottleneckOverviewPackage,
 } from "@/lib/bottleneck-overview";
+import { diffFrenchWords, type DiffToken } from "@/lib/diff";
 import {
   feedbackMentionsAppMechanics,
   feedbackMentionsBlankFillOmissionBlame,
 } from "@/lib/grade-match";
 import { unescapeGraderApostrophes } from "@/lib/grader-text";
+import { getSubjectMeta, getVerbMeta, frameRequiresLine2, getFrameCode } from "@/lib/engine/constraints";
+import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import type { RollResult } from "@/lib/types";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
-import { frameRequiresLine2, getFrameCode } from "@/lib/engine/constraints";
 
 const PolishSchema = z.object({
   feedback_summary_fr: z.string().min(1),
@@ -33,18 +35,30 @@ export type PolishedBottleneckOverview = {
   en: string;
 };
 
+/** Compact highlighted-difference view for the polish model (same statuses as the UI). */
+export type OverviewDiffToken = {
+  text: string;
+  status: DiffToken["status"];
+};
+
+export type OverviewDiffHighlights = {
+  conjugated: OverviewDiffToken[] | null;
+  transformation: OverviewDiffToken[] | null;
+};
+
 export const BOTTLENECK_OVERVIEW_POLISH_SYSTEM = `You are a concise French grammar tutor writing the Grammar Bottleneck overview for Encore.
 
 You receive ONLY:
 - a locked deterministic review (issue codes + English sentences)
 - the correct canonical French answer(s)
 - roll context (tense, frame, clitics, complement cue)
+- optional highlighted_differences token lists (same paint as the UI: removed = incorrect, added = expected, equal = match)
 
-You do NOT receive the learner's submission. Do not invent, guess, or narrate what they typed. Do not mention blanks, cloze, chips, partial answers, omitting the subject, incomplete answers, or "you wrote / your answer" (nor French equivalents like « réponse incomplète », « trou », « vous avez écrit »).
+You do NOT receive the learner's raw submission as a free-form answer. Do not invent, guess, or narrate incompleteness, blanks, cloze, chips, partial answers, omitting the subject, or "you wrote / your answer" (nor French equivalents like « réponse incomplète », « trou », « vous avez écrit »).
 
 Rules:
-- Stay faithful to the deterministic review. You may rephrase for clarity and warmth, add a brief why when the locked facts support it, and point at the canonical form.
-- Do not invent new error types. If the review says locative à→y, explain that — do not switch to word order or conjugation.
+- Stay faithful to the deterministic review. You may rephrase for clarity and warmth, add a brief why when the locked facts support it, and use highlighted_differences to name concrete substitutions (e.g. « s'en » → « s'y »).
+- Do not invent new error types. If the review says locative à→y, explain that — do not switch to word order or conjugation unless that issue is also locked.
 - Do not mention compound-tense adverb / past-participle placement unless that issue is in the review.
 - Prefer "la réponse conjuguée" / "la transformation" (FR) and "the conjugated answer" / "the transformation" (EN) over "Line 1" / "Line 2".
 - Produce BOTH languages in one response: French first (primary), then a faithful English translation of the same points — not a different diagnosis.
@@ -87,12 +101,60 @@ export function isAcceptablePolishedOverview(params: {
   return true;
 }
 
-/** Build the JSON payload sent to the polish model — never includes user lines. */
+function diffOptionsForRoll(roll: RollResult) {
+  return {
+    subjectLemma: roll.subject.lemma,
+    subjectPronoun: getSubjectMeta(roll.subject).pronoun,
+    complementNoun: roll.complement_noun,
+    articleOfNegation: shouldApplyArticleOfNegation(roll),
+    pastParticiple: getVerbMeta(roll.verb).past_participle,
+  };
+}
+
+function toOverviewTokens(tokens: DiffToken[]): OverviewDiffToken[] {
+  return tokens.map((t) => ({ text: t.text, status: t.status }));
+}
+
+/**
+ * Build the same highlighted diffs the Practice UI shows — for polish context only.
+ * Correct lines are omitted so a blank-fill PASS does not look like missing words.
+ */
+export function buildOverviewDiffHighlights(params: {
+  roll: RollResult;
+  canonicalLine1: string;
+  canonicalLine2: string;
+  userLine1: string;
+  userLine2: string;
+  line1Correct: boolean;
+  line2Correct: boolean;
+}): OverviewDiffHighlights {
+  const opts = diffOptionsForRoll(params.roll);
+  const line2Required = frameRequiresLine2(getFrameCode(params.roll.syntactic_frame));
+
+  const conjugated =
+    params.line1Correct
+      ? null
+      : toOverviewTokens(
+          diffFrenchWords(params.userLine1, params.canonicalLine1, opts)
+        );
+
+  const transformation =
+    !line2Required || params.line2Correct
+      ? null
+      : toOverviewTokens(
+          diffFrenchWords(params.userLine2, params.canonicalLine2, opts)
+        );
+
+  return { conjugated, transformation };
+}
+
+/** Build the JSON payload sent to the polish model — never includes raw user lines. */
 export function buildBottleneckOverviewPolishPrompt(params: {
   overview: BottleneckOverviewPackage;
   canonicalLine1: string;
   canonicalLine2: string;
   roll: RollResult;
+  highlightedDifferences?: OverviewDiffHighlights | null;
 }): string {
   const { overview, roll } = params;
   const line2Required = frameRequiresLine2(getFrameCode(roll.syntactic_frame));
@@ -108,6 +170,7 @@ export function buildBottleneckOverviewPolishPrompt(params: {
       transformation: line2Required ? params.canonicalLine2 : null,
       line1_only: overview.line1_only,
     },
+    highlighted_differences: params.highlightedDifferences ?? null,
     roll_context: {
       tense_mood: roll.tense_mood.lemma,
       syntactic_frame: roll.syntactic_frame.lemma,
@@ -119,7 +182,7 @@ export function buildBottleneckOverviewPolishPrompt(params: {
     },
   };
 
-  return `Rephrase this locked Grammar Bottleneck review into tailored tutor feedback in French and English. Do not invent issues. You are not shown the learner's input.\n${JSON.stringify(context, null, 2)}`;
+  return `Rephrase this locked Grammar Bottleneck review into tailored tutor feedback in French and English. Use highlighted_differences only to name concrete substitutions; do not invent issues. You are not shown the learner's raw submission.\n${JSON.stringify(context, null, 2)}`;
 }
 
 /**
@@ -131,11 +194,31 @@ export async function polishBottleneckOverviewFeedback(params: {
   canonicalLine1: string;
   canonicalLine2: string;
   roll: RollResult;
+  userLine1: string;
+  userLine2: string;
+  line1Correct: boolean;
+  line2Correct: boolean;
 }): Promise<PolishedBottleneckOverview | null> {
   if (!isGeminiConfigured()) return null;
 
-  const prompt = buildBottleneckOverviewPolishPrompt(params);
-  // Defense in depth: never ship a prompt that accidentally embeds user lines.
+  const highlightedDifferences = buildOverviewDiffHighlights({
+    roll: params.roll,
+    canonicalLine1: params.canonicalLine1,
+    canonicalLine2: params.canonicalLine2,
+    userLine1: params.userLine1,
+    userLine2: params.userLine2,
+    line1Correct: params.line1Correct,
+    line2Correct: params.line2Correct,
+  });
+
+  const prompt = buildBottleneckOverviewPolishPrompt({
+    overview: params.overview,
+    canonicalLine1: params.canonicalLine1,
+    canonicalLine2: params.canonicalLine2,
+    roll: params.roll,
+    highlightedDifferences,
+  });
+  // Defense in depth: never ship a prompt that accidentally embeds raw user lines.
   if (/\buser_submission\b|\buserLine[12]\b|\blearner_submission\b/i.test(prompt)) {
     return null;
   }

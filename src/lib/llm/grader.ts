@@ -363,6 +363,11 @@ export async function gradeDrillResponse(params: {
         canonicalLine1: grade.canonical_line1,
         canonicalLine2: grade.canonical_line2,
         roll,
+        // Used only to build UI-style highlighted diffs for polish — never sent as raw user lines.
+        userLine1: params.userLine1,
+        userLine2: params.userLine2,
+        line1Correct: grade.line1_correct,
+        line2Correct: grade.line2_correct,
       });
       if (!polished) return grade;
       // French is the primary overview; English is available via UI toggle.
