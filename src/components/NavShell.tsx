@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BookOpen,
+  Ban,
   BookPlus,
   Layers,
   Library,
@@ -36,7 +37,8 @@ const MENU_ITEMS = [
   { href: "/catalog", label: "Catalog", hint: "Saved drills", icon: Library, minRole: "admin", group: "admin" },
   { href: "/rerolls", label: "Rerolls", hint: "Gate denials", icon: RefreshCw, minRole: "admin", group: "admin" },
   { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin", group: "admin" },
-  { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin", group: "admin" },
+  { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin", group: "super_admin" },
+  { href: "/bans", label: "Combination bans", hint: "Grammar & lexicon", icon: Ban, minRole: "super_admin", group: "super_admin" },
 ] as const;
 
 type MenuItem = (typeof MENU_ITEMS)[number];
@@ -138,6 +140,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
   });
   const mainItems = visibleMenu.filter((item) => item.group === "main");
   const adminItems = visibleMenu.filter((item) => item.group === "admin");
+  const superAdminItems = visibleMenu.filter((item) => item.group === "super_admin");
 
   return (
     <div className="min-h-screen flex flex-col bg-black text-white">
@@ -184,6 +187,16 @@ export function NavShell({ children }: { children: React.ReactNode }) {
                     Admin
                   </p>
                   {adminItems.map((item) => (
+                    <MenuLink key={item.href} item={item} pathname={pathname} />
+                  ))}
+                </div>
+              ) : null}
+              {superAdminItems.length > 0 ? (
+                <div data-app-menu-super-admin className="mt-1.5 border-t border-zinc-800 pt-1.5">
+                  <p className="px-3 pb-1 pt-0.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    Super admin
+                  </p>
+                  {superAdminItems.map((item) => (
                     <MenuLink key={item.href} item={item} pathname={pathname} />
                   ))}
                 </div>

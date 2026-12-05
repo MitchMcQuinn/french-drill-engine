@@ -269,12 +269,23 @@ describe("Config and Lexicon split grammar vs vocabulary", () => {
     expect(nav).toContain('href: "/vocabulary"');
     expect(nav).toContain('label: "Add Vocabulary"');
     expect(nav).toContain('minRole: "super_admin"');
-    expect(nav).toContain('group: "admin"');
+    expect(nav).toContain('group: "super_admin"');
     expect(fs.existsSync(path.resolve(process.cwd(), "src/app/vocabulary/page.tsx"))).toBe(
       true
     );
     expect(vocab).toContain("Add Custom Vocabulary");
     expect(vocab).toContain("/api/lexicon/autotag");
     expect(vocab).toContain('me.role === "super_admin"');
+  });
+
+  it("puts Combination bans in a Super admin menu section", () => {
+    const nav = fs.readFileSync(NAV, "utf8");
+    expect(nav).toContain('href: "/bans"');
+    expect(nav).toContain('label: "Combination bans"');
+    expect(nav).toContain("data-app-menu-super-admin");
+    expect(fs.existsSync(path.resolve(process.cwd(), "src/app/bans/page.tsx"))).toBe(true);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), "src/components/CombinationBansPanel.tsx"))
+    ).toBe(true);
   });
 });

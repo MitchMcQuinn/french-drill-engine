@@ -117,6 +117,24 @@ export const generationOutcomes = sqliteTable("generation_outcomes", {
   verb: text("verb").notNull().default(""),
 });
 
+/** Super-admin manual bans for clause×tense and verb×noun×frame combinations. */
+export const combinationBans = sqliteTable("combination_bans", {
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(),
+  clauseCode: text("clause_code"),
+  tenseCode: text("tense_code"),
+  frameCode: text("frame_code"),
+  verbNodeId: text("verb_node_id"),
+  verb: text("verb").notNull().default(""),
+  nounNodeId: text("noun_node_id"),
+  noun: text("noun").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdBy: text("created_by").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 /** Guarded auto-tightening rules learned from repeated reroll patterns. */
 export const adaptiveRollRules = sqliteTable("adaptive_roll_rules", {
   ruleKey: text("rule_key").primaryKey(),

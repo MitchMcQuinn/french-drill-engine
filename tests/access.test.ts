@@ -44,6 +44,7 @@ describe("access roles", () => {
     expect(menuHrefsForRole("admin")).toContain("/rerolls");
     expect(menuHrefsForRole("admin")).toContain("/lexicon");
     expect(menuHrefsForRole("admin")).not.toContain("/vocabulary");
+    expect(menuHrefsForRole("admin")).not.toContain("/bans");
     expect(menuHrefsForRole("super_admin")).toEqual(
       expect.arrayContaining([
         "/catalog",
@@ -53,6 +54,7 @@ describe("access roles", () => {
         "/guardrails",
         "/lexicon",
         "/vocabulary",
+        "/bans",
       ])
     );
   });

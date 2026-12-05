@@ -170,6 +170,24 @@ function createTables(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at);
 
+    CREATE TABLE IF NOT EXISTS combination_bans (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      clause_code TEXT,
+      tense_code TEXT,
+      frame_code TEXT,
+      verb_node_id TEXT,
+      verb TEXT NOT NULL DEFAULT '',
+      noun_node_id TEXT,
+      noun TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_combination_bans_active ON combination_bans(active, kind);
+
     CREATE TABLE IF NOT EXISTS adaptive_roll_rules (
       rule_key TEXT PRIMARY KEY,
       kind TEXT NOT NULL,
@@ -241,6 +259,25 @@ function migrateSchema(sqlite: Database.Database) {
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_adaptive_roll_rules_active ON adaptive_roll_rules(active, updated_at)`);
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS combination_bans (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      clause_code TEXT,
+      tense_code TEXT,
+      frame_code TEXT,
+      verb_node_id TEXT,
+      verb TEXT NOT NULL DEFAULT '',
+      noun_node_id TEXT,
+      noun TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_combination_bans_active ON combination_bans(active, kind)`);
   // Catalog only keeps Natural-French-approved drills; drop old conjugation-table stubs.
   sqlite.exec(`DELETE FROM shared_drills WHERE approved = 0`);
 }

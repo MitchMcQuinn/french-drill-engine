@@ -196,6 +196,26 @@ export interface StageAudit {
 
 export type AdaptiveRollRuleKind = "block_locative_pair" | "block_direct_object_pair";
 
+/** Super-admin manual bans: grammar (clause×tense) or lexicon (verb×noun×frame). */
+export type CombinationBanKind = "clause_tense" | "verb_noun_frame";
+
+export interface CombinationBanRecord {
+  id: string;
+  kind: CombinationBanKind;
+  clause_code: string | null;
+  tense_code: string | null;
+  frame_code: string | null;
+  verb_node_id: string | null;
+  verb: string;
+  noun_node_id: string | null;
+  noun: string;
+  notes: string;
+  active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AdaptiveRollRuleRecord {
   rule_key: string;
   kind: AdaptiveRollRuleKind;

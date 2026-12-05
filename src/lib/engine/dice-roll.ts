@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import type {
   AdaptiveRollRuleRecord,
+  CombinationBanRecord,
   EngineConfigRecord,
   NodeRecord,
   RollResult,
@@ -39,6 +40,7 @@ import {
 
 export interface DiceRollOptions {
   adaptiveRules?: AdaptiveRollRuleRecord[];
+  combinationBans?: CombinationBanRecord[];
   rng?: () => number;
   forceClauseNodeId?: string;
   forceTenseNodeId?: string;
@@ -67,6 +69,7 @@ export function executeSixStageRoll(
 ): RollResult {
   const rng = options?.rng ?? Math.random;
   const adaptiveRules = options?.adaptiveRules ?? [];
+  const combinationBans = options?.combinationBans ?? [];
   const guardrails = {
     floorPct: config.dynamic_floor_pct,
     ceilingPct: config.dynamic_ceiling_pct,
@@ -92,14 +95,15 @@ export function executeSixStageRoll(
   // ROLL 0: Clause Form / Transformation (with feasibility lookahead!)
   // =========================================================================
   const feasibleClauses = enabledClauses.filter((clause) => {
-    const t = pruneTensesForClause(enabledTenses, clause).survivors;
+    const t = pruneTensesForClause(enabledTenses, clause, combinationBans).survivors;
     if (t.length === 0) return false;
     const f = pruneFramesForClause(
       enabledFrames,
       clause,
       enabledVerbs,
       enabledNouns,
-      adaptiveRules
+      adaptiveRules,
+      combinationBans
     ).survivors;
     if (f.length === 0) return false;
     const s = pruneSubjectsForClause(enabledSubjects, clause).survivors;
@@ -143,7 +147,7 @@ export function executeSixStageRoll(
   // =========================================================================
   // ROLL 1: Tense & Mood
   // =========================================================================
-  const tensePrune = pruneTensesForClause(enabledTenses, clauseForm);
+  const tensePrune = pruneTensesForClause(enabledTenses, clauseForm, combinationBans);
   if (tensePrune.survivors.length === 0) {
     throw new Error(`No compatible tenses enabled for clause form '${clauseForm.lemma}'.`);
   }
@@ -181,7 +185,8 @@ export function executeSixStageRoll(
     clauseForm,
     enabledVerbs,
     enabledNouns,
-    adaptiveRules
+    adaptiveRules,
+    combinationBans
   );
   if (framePrune.survivors.length === 0) {
     throw new Error(`No compatible syntactic frames enabled for clause form '${clauseForm.lemma}'.`);
@@ -220,7 +225,8 @@ export function executeSixStageRoll(
     syntacticFrame,
     clauseForm,
     enabledNouns,
-    adaptiveRules
+    adaptiveRules,
+    combinationBans
   );
   if (verbPrune.survivors.length === 0) {
     throw new Error(`No compatible verbs enabled for frame '${syntacticFrame.lemma}'.`);
@@ -292,7 +298,8 @@ export function executeSixStageRoll(
     ),
     verb,
     frameCode,
-    adaptiveRules
+    adaptiveRules,
+    combinationBans
   );
   // Never fall back to the full lexicon — that is how odd CODs (passer une clé…) leaked in.
   if (compatibleNouns.length === 0) {
@@ -462,6 +469,9 @@ export function executeSixStageRoll(
       `Semantic tag filter retained ${compatibleNouns.length}/${enabledNouns.length} nouns`,
       ...(adaptiveRules.length > 0
         ? [`Adaptive constraints active: ${adaptiveRules.length} exact-pair block(s)`]
+        : []),
+      ...(combinationBans.length > 0
+        ? [`Manual combination bans active: ${combinationBans.length}`]
         : []),
     ],
     effective_probability: Number((sampledNounProbability * 100).toFixed(1)),

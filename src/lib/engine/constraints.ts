@@ -1,6 +1,7 @@
 import type {
   AdaptiveRollRuleRecord,
   ClauseFormMetadata,
+  CombinationBanRecord,
   DeterminerMetadata,
   NodeRecord,
   NounMetadata,
@@ -10,6 +11,10 @@ import type {
   VerbMetadata,
 } from "@/lib/types";
 import { adaptiveRuleApplies } from "@/lib/adaptive-constraints";
+import {
+  isClauseTenseBanned,
+  isVerbNounFrameBanned,
+} from "@/lib/combination-bans";
 import { isLocativePairAllowed } from "./locative-pairs";
 
 export function getClauseCode(node: NodeRecord): ClauseFormMetadata["code"] {
@@ -156,7 +161,8 @@ const CLAUSES_BAN_INFINITIF_PASSE: ReadonlySet<ClauseFormMetadata["code"]> = new
  */
 export function pruneTensesForClause(
   tenses: NodeRecord[],
-  clauseForm: NodeRecord
+  clauseForm: NodeRecord,
+  combinationBans?: CombinationBanRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
@@ -187,6 +193,18 @@ export function pruneTensesForClause(
     survivors = survivors.filter((t) => getTenseCode(t) !== "futur_proche");
     if (survivors.length < before) {
       prunedReasons.push("Passive clause pruned futur proche");
+    }
+  }
+
+  if (combinationBans?.length) {
+    const before = survivors.length;
+    survivors = survivors.filter(
+      (t) => !isClauseTenseBanned(clauseCode, getTenseCode(t), combinationBans)
+    );
+    if (survivors.length < before) {
+      prunedReasons.push(
+        `Manual combination bans pruned ${before - survivors.length} clause×tense pair(s)`
+      );
     }
   }
 
@@ -283,12 +301,26 @@ export function filterAdaptiveBlockedNouns(
   nouns: NodeRecord[],
   verb: NodeRecord,
   frameCode: SyntacticFrameMetadata["code"],
-  adaptiveRules?: AdaptiveRollRuleRecord[]
+  adaptiveRules?: AdaptiveRollRuleRecord[],
+  combinationBans?: CombinationBanRecord[]
 ): NodeRecord[] {
-  if (!adaptiveRules?.length) return nouns;
-  return nouns.filter(
-    (noun) => !adaptiveRuleApplies(adaptiveRules, frameCode, verb.node_id, noun.node_id)
-  );
+  if (!adaptiveRules?.length && !combinationBans?.length) return nouns;
+  return nouns.filter((noun) => {
+    if (adaptiveRuleApplies(adaptiveRules, frameCode, verb.node_id, noun.node_id)) {
+      return false;
+    }
+    if (
+      isVerbNounFrameBanned(
+        frameCode,
+        verb.node_id,
+        noun.node_id,
+        combinationBans
+      )
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 /**
@@ -299,7 +331,8 @@ export function pruneFramesForClause(
   clauseForm: NodeRecord,
   enabledVerbs: NodeRecord[],
   enabledNouns: NodeRecord[],
-  adaptiveRules?: AdaptiveRollRuleRecord[]
+  adaptiveRules?: AdaptiveRollRuleRecord[],
+  combinationBans?: CombinationBanRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const clauseCode = getClauseCode(clauseForm);
   const prunedReasons: string[] = [];
@@ -332,7 +365,8 @@ export function pruneFramesForClause(
         getCompatibleNouns(enabledNouns, verb, fCode),
         verb,
         fCode,
-        adaptiveRules
+        adaptiveRules,
+        combinationBans
       );
       if (!isLocativeIntransitiveFrame(fCode)) return nouns.length > 0;
       return nouns.some((n) => isLocativePairAllowed(verb, n));
@@ -356,7 +390,8 @@ export function pruneVerbsForFrame(
   frame: NodeRecord,
   clauseForm: NodeRecord,
   enabledNouns: NodeRecord[],
-  adaptiveRules?: AdaptiveRollRuleRecord[]
+  adaptiveRules?: AdaptiveRollRuleRecord[],
+  combinationBans?: CombinationBanRecord[]
 ): { survivors: NodeRecord[]; prunedReasons: string[] } {
   const frameCode = getFrameCode(frame);
   const clauseCode = getClauseCode(clauseForm);
@@ -368,7 +403,8 @@ export function pruneVerbsForFrame(
       getCompatibleNouns(enabledNouns, v, frameCode),
       v,
       frameCode,
-      adaptiveRules
+      adaptiveRules,
+      combinationBans
     );
     if (!isLocativeIntransitiveFrame(frameCode)) return nouns.length > 0;
     // Avoid selecting verbs whose only tag matches are banned locative pairs.

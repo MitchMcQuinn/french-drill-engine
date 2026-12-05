@@ -42,6 +42,8 @@ export const API_RATE_LIMITS = {
   rerollCatalogWrite: { limit: 20, windowMs: 60_000 },
   rerollBatch: { limit: 4, windowMs: 60_000 },
   accessRequest: { limit: 8, windowMs: 60_000 },
+  bansRead: { limit: 60, windowMs: 60_000 },
+  bansWrite: { limit: 30, windowMs: 60_000 },
 } as const;
 
 const buckets = new Map<string, number[]>();

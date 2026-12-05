@@ -20,6 +20,7 @@ import {
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { nullExerciseKeyFromRoll } from "@/lib/null-exercises";
+import { listCombinationBans } from "@/lib/repo/combination-bans";
 import { overlayCatalogRoll, sharedDrillCatalogKey } from "@/lib/shared-catalog";
 import type { GeneratedDrillPayload, PromptRenderOutput, RollResult } from "@/lib/types";
 import { renderDrillPrompt } from "./prompt-renderer";
@@ -67,12 +68,14 @@ export async function generateOneDrill(
     ? getAllNodesForViewer(options.viewerId)
     : getAllNodes();
   const adaptiveRules = listAdaptiveRollRules({ activeOnly: true, limit: 100 });
+  const combinationBans = listCombinationBans({ activeOnly: true, limit: 200 });
   const config = options?.viewerId
     ? getEngineConfigForViewer(options.viewerId)
     : getEngineConfig();
   const roll = executeSixStageRoll(allNodes, config, {
     ...rollOptionsFrom(options),
     adaptiveRules,
+    combinationBans,
   });
   const cached = getApprovedSharedDrill(roll);
   if (cached?.roll && cached.prompt) {
