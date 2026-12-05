@@ -1,4 +1,5 @@
 import {
+  approveSharedDrill,
   consumeDailyUncachedGenerate,
   DailyGenerateLimitError,
   getAllNodes,
@@ -12,6 +13,10 @@ import {
   recordGateReroll,
   recordGenerationOutcome,
 } from "@/db/repository";
+import {
+  CATALOG_APPROVED_BY_GATE,
+  shouldApproveGeneratedDrillForCatalog,
+} from "@/lib/catalog-approve";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { nullExerciseKeyFromRoll } from "@/lib/null-exercises";
@@ -201,6 +206,21 @@ export async function generateApprovedDrill(
     }
   } else {
     finalResult = result;
+  }
+
+  // Gate-approved drills enter the shared catalog immediately (no need to wait
+  // for a learner to grade them correct), unless an active ban still matches.
+  try {
+    const bans = listCombinationBans({ activeOnly: true, limit: 200 });
+    if (shouldApproveGeneratedDrillForCatalog(finalResult, bans)) {
+      approveSharedDrill({
+        roll: finalResult.payload.roll,
+        prompt: finalResult.payload.prompt,
+        approvedBy: CATALOG_APPROVED_BY_GATE,
+      });
+    }
+  } catch (err) {
+    console.error("[shared-catalog] failed to approve gate-passed drill:", err);
   }
 
   try {

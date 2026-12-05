@@ -49,7 +49,7 @@ export const EMPTY_CATALOG_FACETS: CatalogFacets = {
 };
 
 export function catalogPageBlurb(): string {
-  return "Browse shared exercises that were graded correct and Natural-French approved. Filter by verb, tense, clause form, or frame.";
+  return "Browse shared exercises that passed the Natural French gate (and are not banned). Filter by verb, tense, clause form, or frame.";
 }
 
 function lemmaOf(node: { lemma?: string } | null | undefined): string {

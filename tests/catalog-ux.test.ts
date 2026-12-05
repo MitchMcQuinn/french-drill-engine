@@ -112,7 +112,7 @@ describe("catalog filters", () => {
     );
     expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, q: "nobody" })).toEqual([]);
     expect(catalogFacets(items).verbs).toEqual(["descendre", "sortir"]);
-    expect(catalogPageBlurb()).toMatch(/approved/i);
+    expect(catalogPageBlurb()).toMatch(/Natural French gate/i);
     const fromKey = applyCatalogKeyFallbacks(
       sampleItem({
         catalog_key: "negative|passe_compose|core_aux_etre|verb_passer|noun_escalier|subj_elle|definite",
