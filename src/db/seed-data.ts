@@ -78,13 +78,6 @@ export const SEED_NODES: NodeRecord[] = [
     example: "Les valises ont été descendues par Marie.",
     phase: 2,
   }, { static_weight: 35 }),
-  makeNode("clause_coordinated", "clause_form", "Coordonnée", {
-    code: "coordinated",
-    label: "Coordinated",
-    description: "Two clauses linked with mais/et/donc/puis",
-    example: "Marie a descendu les valises, puis elle est partie.",
-    phase: 2,
-  }, { static_weight: 30 }),
   makeNode("clause_subordinated", "clause_form", "Subordonnée", {
     code: "subordinated",
     label: "Subordinated (Relative)",

@@ -55,7 +55,6 @@ describe("Stage 1 clause × tense pruning", () => {
       { id: "clause_emphatic", code: "emphatic" },
       { id: "clause_impersonal", code: "impersonal" },
       { id: "clause_passive", code: "passive" },
-      { id: "clause_coordinated", code: "coordinated" },
       { id: "clause_subordinated", code: "subordinated" },
     ];
 

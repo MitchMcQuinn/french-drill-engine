@@ -92,7 +92,6 @@ APPROVE when:
 DENY when:
 - The French is unidiomatic, calqued, or machine-translated
 - The situation does not make sense (wrong locative, a verb that cannot take that object, Line 1 and Line 2 describe different events)
-- The rolled clause_form is Coordonnée / coordinated and the cloze or canonical Line 1 is a single clause (no et / ou / mais / donc / or / ni / car / puis joining a second finite clause). "Marie va ouvrir cette cave." is DENY. "Marie va ouvrir cette cave, et elle part." is APPROVE. Joining two NPs ("et cette porte") is still DENY.
 
 Keep DENY for real problems, not textbook stiffness. Reason: one short English sentence. Never mention grammar node ids.
 
@@ -101,7 +100,7 @@ On DENY, also decide whether a PERMANENT PATTERN BAN should be applied before th
 - kind = clause_verb when this clause form should never host this verb (e.g. Passive with a verb whose transitive sense does not passivize).
 - kind = verb_noun_frame when this verb × complement (on this frame) is an impossible/unnatural collocation that will keep failing.
 - kind = clause_tense when this clause form should never host this tense/mood.
-- Set apply = false (or permanent_pattern_ban = null) for APPROVE, for one-off awkward phrasing, or when the problem is only missing coordination wording rather than a bad rolled combination.
+- Set apply = false (or permanent_pattern_ban = null) for APPROVE or for one-off awkward phrasing.
 - rationale: one short English sentence explaining why future rolls of that pattern would keep failing.`;
 
 export function parseForceNaturalGateDenies(value: unknown): number {

@@ -12,11 +12,6 @@ import {
   recordGateReroll,
   recordGenerationOutcome,
 } from "@/db/repository";
-import {
-  ensureCoordinatedClauses,
-  judgeCoordinatedClauseShape,
-  promptMatchesRolledClauseForm,
-} from "@/lib/engine/clause-coordination";
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { nullExerciseKeyFromRoll } from "@/lib/null-exercises";
@@ -86,13 +81,11 @@ export async function generateOneDrill(
       cached.prompt,
       allNodes
     );
-    if (promptMatchesRolledClauseForm(aligned.prompt, aligned.roll)) {
-      return {
-        roll: aligned.roll,
-        prompt: aligned.prompt,
-        llm_provider: "catalog",
-      };
-    }
+    return {
+      roll: aligned.roll,
+      prompt: aligned.prompt,
+      llm_provider: "catalog",
+    };
   }
 
   // Previously rejected roll key: invalidate immediately, no LLM review.
@@ -125,14 +118,6 @@ export async function generateOneDrill(
  * Denied payloads never leave this function except after the retry cap,
  * which prefers a saved catalog drill matching the learner's config.
  */
-function ensureGeneratedDrillMatchesClauseForm(
-  payload: GeneratedDrillPayload
-): GeneratedDrillPayload {
-  const prompt = ensureCoordinatedClauses(payload.prompt, payload.roll);
-  if (prompt === payload.prompt) return payload;
-  return { ...payload, prompt };
-}
-
 export async function generateApprovedDrill(
   options?: GenerateDrillOptions
 ): Promise<NaturalFrenchGateLoopResult<GeneratedDrillPayload>> {
@@ -147,8 +132,6 @@ export async function generateApprovedDrill(
       if (payload.llm_provider === "null_catalog") {
         return { decision: "deny" as const, reason: "null_catalog" };
       }
-      const structural = judgeCoordinatedClauseShape(payload.prompt, payload.roll);
-      if (structural) return structural;
       if (payload.llm_provider === "catalog") {
         return { decision: "approve" as const, reason: "shared_catalog" };
       }
@@ -207,23 +190,17 @@ export async function generateApprovedDrill(
       finalResult = {
         ...result,
         outcome: "catalog_fallback",
-        payload: ensureGeneratedDrillMatchesClauseForm({
+        payload: {
           roll: aligned.roll,
           prompt: aligned.prompt,
           llm_provider: "catalog",
-        }),
+        },
       };
     } else {
-      finalResult = {
-        ...result,
-        payload: ensureGeneratedDrillMatchesClauseForm(result.payload),
-      };
+      finalResult = result;
     }
   } else {
-    finalResult = {
-      ...result,
-      payload: ensureGeneratedDrillMatchesClauseForm(result.payload),
-    };
+    finalResult = result;
   }
 
   try {

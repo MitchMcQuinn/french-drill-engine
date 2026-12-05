@@ -146,7 +146,7 @@ export function getSubjectMeta(node: NodeRecord): SubjectMetadata {
 /**
  * Clause forms that cannot host infinitif passé.
  * That mood is drilled as « Après avoir/être… », which is not a fit for
- * questions, clefts, dummy-il, passive, negation, coordination, or relatives.
+ * questions, clefts, dummy-il, passive, negation, or relatives.
  */
 const CLAUSES_BAN_INFINITIF_PASSE: ReadonlySet<ClauseFormMetadata["code"]> = new Set([
   "interrogative",
@@ -154,7 +154,6 @@ const CLAUSES_BAN_INFINITIF_PASSE: ReadonlySet<ClauseFormMetadata["code"]> = new
   "emphatic",
   "passive",
   "negative",
-  "coordinated",
   "subordinated",
 ]);
 

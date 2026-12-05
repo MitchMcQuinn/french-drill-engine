@@ -31,7 +31,6 @@ const CLAUSE_CODES = [
   "emphatic",
   "impersonal",
   "passive",
-  "coordinated",
   "subordinated",
 ] as const;
 

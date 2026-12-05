@@ -101,7 +101,6 @@ export interface ClauseFormMetadata {
     | "emphatic"
     | "impersonal"
     | "passive"
-    | "coordinated"
     | "subordinated";
   label: string;
   description: string;

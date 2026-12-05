@@ -225,7 +225,63 @@ function createTables(sqlite: Database.Database) {
   `);
 }
 
+/** Drop Coordonnée clause form and every ban / reroll / catalog row that used it. */
+export function purgeCoordonneeClauseForm(sqlite: Database.Database): void {
+  const tables = (
+    sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{
+      name: string;
+    }>
+  ).map((row) => row.name);
+
+  const has = (name: string) => tables.includes(name);
+
+  if (has("nodes")) {
+    sqlite.exec(`DELETE FROM nodes WHERE node_id = 'clause_coordinated'`);
+  }
+  if (has("viewer_node_stats")) {
+    sqlite.exec(`DELETE FROM viewer_node_stats WHERE node_id = 'clause_coordinated'`);
+  }
+  if (has("node_weight_history")) {
+    sqlite.exec(`DELETE FROM node_weight_history WHERE node_id = 'clause_coordinated'`);
+  }
+  if (has("combination_bans")) {
+    sqlite.exec(
+      `DELETE FROM combination_bans
+       WHERE clause_code = 'coordinated'
+          OR id LIKE '%coordinated%'
+          OR lower(notes) LIKE '%coordonn%'`
+    );
+  }
+  if (has("gate_rerolls")) {
+    sqlite.exec(
+      `DELETE FROM gate_rerolls
+       WHERE lower(clause_form) LIKE '%coordonn%'
+          OR catalog_key LIKE 'coordinated|%'
+          OR roll_json LIKE '%clause_coordinated%'
+          OR roll_json LIKE '%"code":"coordinated"%'
+          OR roll_json LIKE '%"code": "coordinated"%'`
+    );
+  }
+  if (has("shared_drills")) {
+    sqlite.exec(
+      `DELETE FROM shared_drills
+       WHERE catalog_key LIKE 'coordinated|%'
+          OR roll_json LIKE '%clause_coordinated%'
+          OR roll_json LIKE '%"code":"coordinated"%'
+          OR roll_json LIKE '%"code": "coordinated"%'`
+    );
+  }
+  if (has("null_exercises")) {
+    sqlite.exec(
+      `DELETE FROM null_exercises
+       WHERE catalog_key LIKE 'coordinated|%'
+          OR lower(reason) LIKE '%coordonn%'`
+    );
+  }
+}
+
 function migrateSchema(sqlite: Database.Database) {
+  purgeCoordonneeClauseForm(sqlite);
   const cols = sqlite.pragma("table_info(drill_attempts)") as Array<{ name: string }>;
   if (Array.isArray(cols) && !cols.some((c) => c.name === "viewer_id")) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
