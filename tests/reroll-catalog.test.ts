@@ -15,11 +15,13 @@ import {
   buildRerollHealthTimeline,
   filterRerollCatalogItems,
   parseRerollHealthRecentLimit,
+  rerollBanChipLabel,
   rerollCatalogFacets,
   rerollHealthSummary,
   selectRecentGenerationOutcomes,
   rerollOutcomeLabel,
 } from "@/lib/reroll-catalog-ux";
+import type { GateRerollRecord } from "@/db/repository";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
 import { runNaturalFrenchGateLoop } from "@/lib/llm/natural-french-gate";
 
@@ -92,11 +94,88 @@ describe("reroll catalog", () => {
     expect(saved.will_reroll).toBe(true);
     expect(saved.verb).toBe("être");
     expect(saved.subject).toBe("Marie");
+    expect(saved.ban_applied).toBe(false);
+    expect(saved.ban_id).toBeNull();
 
     const listed = listGateRerolls();
     const found = listed.find((row) => row.id === saved.id);
     expect(found?.reason).toBe(marker);
     expect(found?.line1_prompt).toContain("Marie");
+  });
+
+  it("persists permanent-ban metadata on a denied roll", () => {
+    const marker = `ban_reason_${Date.now()}`;
+    const saved = recordGateReroll({
+      attempt: 1,
+      maxAttempts: 3,
+      reason: marker,
+      willReroll: true,
+      roll: stubRoll(),
+      prompt: stubPrompt(),
+      llmProvider: "gemini",
+      viewerId: "test:viewer",
+      ban: {
+        id: "ban_test_xyz",
+        kind: "clause_verb",
+        label: "Passive × passer",
+      },
+    });
+    expect(saved.ban_applied).toBe(true);
+    expect(saved.ban_kind).toBe("clause_verb");
+    expect(saved.ban_id).toBe("ban_test_xyz");
+    expect(saved.ban_label).toBe("Passive × passer");
+    expect(rerollBanChipLabel(saved)).toBe("Ban · Passive × passer");
+
+    const found = listGateRerolls().find((row) => row.id === saved.id);
+    expect(found?.ban_applied).toBe(true);
+    expect(found?.ban_label).toBe("Passive × passer");
+    expect(rerollBanChipLabel(found!)).toBe("Ban · Passive × passer");
+  });
+
+  it("labels ban chips for the Rerolls UI", () => {
+    const base = {
+      id: "r1",
+      created_at: "",
+      catalog_key: "",
+      attempt: 1,
+      max_attempts: 3,
+      reason: "awkward",
+      will_reroll: true,
+      verb: "",
+      tense: "",
+      clause_form: "",
+      frame: "",
+      subject: "",
+      complement: "",
+      line1_prompt: "",
+      expected_line1: "",
+      expected_line2: "",
+      llm_provider: "",
+      roll: null,
+      prompt: null,
+      viewer_id: "",
+      ban_applied: false,
+      ban_kind: null,
+      ban_id: null,
+      ban_label: "",
+    } satisfies GateRerollRecord;
+    expect(rerollBanChipLabel(base)).toBeNull();
+    expect(
+      rerollBanChipLabel({
+        ...base,
+        ban_applied: true,
+        ban_label: "Passive × passer",
+      })
+    ).toBe("Ban · Passive × passer");
+    expect(
+      rerollBanChipLabel({
+        ...base,
+        ban_applied: true,
+        ban_kind: "verb_noun_frame",
+        ban_label: "",
+      })
+    ).toBe("Ban · verb_noun_frame");
+    expect(rerollBanChipLabel({ ...base, ban_applied: true })).toBe("Ban applied");
   });
 
   it("activates a guarded adaptive rule after repeated locative rerolls", () => {
@@ -358,6 +437,9 @@ describe("reroll catalog", () => {
     expect(access).toContain('"/rerolls"');
     expect(generate).toContain("recordGateReroll");
     expect(generate).toContain("onDeniedAttempt");
+    expect(generate).toContain("applyPermanentBanFromGateDeny");
+    expect(generate).toContain("combinationBanLabel");
+    expect(generate).toContain("ban,");
     const route = fs.readFileSync(path.resolve(ROOT, "src/app/api/rerolls/route.ts"), "utf8");
     const panel = fs.readFileSync(path.resolve(ROOT, "src/components/RerollCatalogPanel.tsx"), "utf8");
     const adaptiveRoute = fs.readFileSync(
@@ -387,6 +469,9 @@ describe("reroll catalog", () => {
     expect(panel).toContain("Clear active");
     expect(panel).toContain("Disable");
     expect(panel).toContain("/api/rerolls/adaptive-rules");
+    expect(panel).toContain("rerollBanChipLabel");
+    expect(panel).toContain("data-reroll-ban-chip");
+    expect(panel).toContain("Permanent ban");
     expect(adaptiveRoute).toContain("clear_active");
     expect(adaptiveRoute).toContain("disableAdaptiveRollRule");
   });

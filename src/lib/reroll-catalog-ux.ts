@@ -72,6 +72,14 @@ export function rerollOutcomeLabel(item: GateRerollRecord): string {
   return item.will_reroll ? "Rerolled" : "Retry cap";
 }
 
+/** Chip text when a gate denial created a permanent combination ban. */
+export function rerollBanChipLabel(item: GateRerollRecord): string | null {
+  if (!item.ban_applied) return null;
+  if (item.ban_label.trim()) return `Ban · ${item.ban_label.trim()}`;
+  if (item.ban_kind?.trim()) return `Ban · ${item.ban_kind.trim()}`;
+  return "Ban applied";
+}
+
 
 export type RerollHealthPoint = {
   bucket_start: string;

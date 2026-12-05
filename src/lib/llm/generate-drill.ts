@@ -20,6 +20,7 @@ import {
 import { alignDrillToClozePolarity } from "@/lib/engine/clause-polarity";
 import { executeSixStageRoll, type DiceRollOptions } from "@/lib/engine/dice-roll";
 import { nullExerciseKeyFromRoll } from "@/lib/null-exercises";
+import { combinationBanLabel } from "@/lib/combination-bans";
 import { applyPermanentBanFromGateDeny } from "@/lib/gate-permanent-ban";
 import { listCombinationBans } from "@/lib/repo/combination-bans";
 import { overlayCatalogRoll, sharedDrillCatalogKey } from "@/lib/shared-catalog";
@@ -156,6 +157,30 @@ export async function generateApprovedDrill(
     forceDenies,
     log: logNaturalFrenchGateAttempt,
     onDeniedAttempt: ({ entry, verdict, payload, willReroll, maxAttempts }) => {
+      // Permanent pattern bans must land before the next generate() in this loop,
+      // and the resulting ban is attached to the cataloged denial for the Rerolls UI.
+      let ban:
+        | {
+            id: string;
+            kind: string;
+            label: string;
+          }
+        | null = null;
+      if (willReroll && entry.reason !== "forced_deny" && entry.reason !== "null_catalog") {
+        const created = applyPermanentBanFromGateDeny({
+          recommendation: verdict.permanent_pattern_ban,
+          roll: payload.roll,
+          denyReason: entry.reason,
+        });
+        if (created) {
+          ban = {
+            id: created.id,
+            kind: created.kind,
+            label: combinationBanLabel(created),
+          };
+        }
+      }
+
       try {
         recordGateReroll({
           attempt: entry.attempt,
@@ -166,18 +191,10 @@ export async function generateApprovedDrill(
           prompt: payload.prompt,
           llmProvider: payload.llm_provider,
           viewerId: options?.viewerId ?? "",
+          ban,
         });
       } catch (err) {
         console.error("[natural-french-gate] failed to persist reroll catalog entry:", err);
-      }
-
-      // Permanent pattern bans must land before the next generate() in this loop.
-      if (willReroll && entry.reason !== "forced_deny" && entry.reason !== "null_catalog") {
-        applyPermanentBanFromGateDeny({
-          recommendation: verdict.permanent_pattern_ban,
-          roll: payload.roll,
-          denyReason: entry.reason,
-        });
       }
     },
   });

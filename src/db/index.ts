@@ -153,7 +153,11 @@ function createTables(sqlite: Database.Database) {
       llm_provider TEXT NOT NULL DEFAULT '',
       roll_json TEXT NOT NULL,
       prompt_json TEXT NOT NULL,
-      viewer_id TEXT NOT NULL DEFAULT ''
+      viewer_id TEXT NOT NULL DEFAULT '',
+      ban_applied INTEGER NOT NULL DEFAULT 0,
+      ban_kind TEXT,
+      ban_id TEXT,
+      ban_label TEXT NOT NULL DEFAULT ''
     );
 
     CREATE INDEX IF NOT EXISTS idx_gate_rerolls_created ON gate_rerolls(created_at);
@@ -254,6 +258,18 @@ function migrateSchema(sqlite: Database.Database) {
   if (Array.isArray(gateRerollCols) && gateRerollCols.length > 0) {
     if (!gateRerollCols.some((c) => c.name === "catalog_key")) {
       sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN catalog_key TEXT NOT NULL DEFAULT ''`);
+    }
+    if (!gateRerollCols.some((c) => c.name === "ban_applied")) {
+      sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN ban_applied INTEGER NOT NULL DEFAULT 0`);
+    }
+    if (!gateRerollCols.some((c) => c.name === "ban_kind")) {
+      sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN ban_kind TEXT`);
+    }
+    if (!gateRerollCols.some((c) => c.name === "ban_id")) {
+      sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN ban_id TEXT`);
+    }
+    if (!gateRerollCols.some((c) => c.name === "ban_label")) {
+      sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN ban_label TEXT NOT NULL DEFAULT ''`);
     }
   }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);

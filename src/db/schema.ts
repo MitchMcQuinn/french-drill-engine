@@ -103,6 +103,10 @@ export const gateRerolls = sqliteTable("gate_rerolls", {
   rollJson: text("roll_json").notNull(),
   promptJson: text("prompt_json").notNull(),
   viewerId: text("viewer_id").notNull().default(""),
+  banApplied: integer("ban_applied", { mode: "boolean" }).notNull().default(false),
+  banKind: text("ban_kind"),
+  banId: text("ban_id"),
+  banLabel: text("ban_label").notNull().default(""),
 });
 
 /** One row per generate call so admin can track reroll/error rate over time. */

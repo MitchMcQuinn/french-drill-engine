@@ -13,6 +13,7 @@ import {
   buildRerollHealthTimeline,
   filterRerollCatalogItems,
   parseRerollHealthRecentLimit,
+  rerollBanChipLabel,
   rerollCatalogFacets,
   rerollCatalogPageBlurb,
   rerollHealthSummary,
@@ -472,6 +473,15 @@ export function RerollCatalogPanel() {
                             >
                               {rerollOutcomeLabel(item)}
                             </span>
+                            {rerollBanChipLabel(item) ? (
+                              <span
+                                data-reroll-ban-chip
+                                className="rounded-md border border-fuchsia-500/40 bg-fuchsia-500/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-fuchsia-200"
+                                title={item.ban_id ? `Ban id ${item.ban_id}` : undefined}
+                              >
+                                {rerollBanChipLabel(item)}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="text-sm text-zinc-300 truncate">{item.line1_prompt}</p>
                           <p className="text-xs text-zinc-500 font-mono">
@@ -520,6 +530,21 @@ export function RerollCatalogPanel() {
                               </dt>
                               <dd>{item.llm_provider || "—"}</dd>
                             </div>
+                            {item.ban_applied ? (
+                              <div className="sm:col-span-2">
+                                <dt className="text-xs uppercase tracking-wide text-zinc-500">
+                                  Permanent ban
+                                </dt>
+                                <dd className="text-fuchsia-200">
+                                  {item.ban_label || item.ban_kind || "Applied"}
+                                  {item.ban_id ? (
+                                    <span className="ml-2 font-mono text-[11px] text-zinc-500">
+                                      {item.ban_id}
+                                    </span>
+                                  ) : null}
+                                </dd>
+                              </div>
+                            ) : null}
                           </dl>
                           <div>
                             <div className="text-xs uppercase tracking-wide text-zinc-500 mb-1">

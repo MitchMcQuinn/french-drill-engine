@@ -51,6 +51,11 @@ describe("gate permanent pattern bans", () => {
     );
     expect(pipeline).toContain("applyPermanentBanFromGateDeny");
     expect(pipeline).toContain("willReroll");
+    expect(pipeline).toContain("combinationBanLabel");
+    expect(pipeline.indexOf("applyPermanentBanFromGateDeny")).toBeLessThan(
+      pipeline.indexOf("recordGateReroll({")
+    );
+    expect(pipeline).toContain("ban,");
   });
 
   it("applies a recommended permanent ban before the next generate in the gate loop", async () => {

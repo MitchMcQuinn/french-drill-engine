@@ -1278,6 +1278,11 @@ export type GateRerollRecord = {
   roll: RollResult | null;
   prompt: PromptRenderOutput | null;
   viewer_id: string;
+  /** True when this denial created a permanent combination ban. */
+  ban_applied: boolean;
+  ban_kind: string | null;
+  ban_id: string | null;
+  ban_label: string;
 };
 
 function adaptiveRollRuleFromRow(row: typeof adaptiveRollRules.$inferSelect): AdaptiveRollRuleRecord {
@@ -1505,11 +1510,20 @@ export function recordGateReroll(params: {
   prompt: PromptRenderOutput;
   llmProvider: string;
   viewerId?: string;
+  ban?: {
+    id: string;
+    kind: string;
+    label: string;
+  } | null;
 }): GateRerollRecord {
   const id = `reroll_${crypto.randomUUID().slice(0, 12)}`;
   const createdAt = new Date().toISOString();
   const catalogKey = sharedDrillCatalogKey(params.roll);
   const reason = params.reason.trim() || "unspecified";
+  const banApplied = Boolean(params.ban?.id);
+  const banKind = params.ban?.kind ?? null;
+  const banId = params.ban?.id ?? null;
+  const banLabel = params.ban?.label?.trim() ?? "";
 
   getDb()
     .insert(gateRerolls)
@@ -1534,6 +1548,10 @@ export function recordGateReroll(params: {
       rollJson: JSON.stringify(params.roll),
       promptJson: JSON.stringify(params.prompt),
       viewerId: params.viewerId ?? "",
+      banApplied,
+      banKind,
+      banId,
+      banLabel,
     })
     .run();
 
@@ -1582,6 +1600,10 @@ export function recordGateReroll(params: {
     roll: params.roll,
     prompt: params.prompt,
     viewer_id: params.viewerId ?? "",
+    ban_applied: banApplied,
+    ban_kind: banKind,
+    ban_id: banId,
+    ban_label: banLabel,
   };
 }
 
@@ -1607,6 +1629,10 @@ function gateRerollFromRow(row: typeof gateRerolls.$inferSelect): GateRerollReco
     roll: parseCatalogJson<RollResult>(row.rollJson),
     prompt: parseCatalogJson<PromptRenderOutput>(row.promptJson),
     viewer_id: row.viewerId,
+    ban_applied: Boolean(row.banApplied),
+    ban_kind: row.banKind ?? null,
+    ban_id: row.banId ?? null,
+    ban_label: row.banLabel ?? "",
   };
 }
 
