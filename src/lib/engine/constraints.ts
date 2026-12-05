@@ -137,6 +137,21 @@ export function getSubjectMeta(node: NodeRecord): SubjectMetadata {
 }
 
 /**
+ * Clause forms that cannot host infinitif passé.
+ * That mood is drilled as « Après avoir/être… », which is not a fit for
+ * questions, clefts, dummy-il, passive, negation, coordination, or relatives.
+ */
+const CLAUSES_BAN_INFINITIF_PASSE: ReadonlySet<ClauseFormMetadata["code"]> = new Set([
+  "interrogative",
+  "impersonal",
+  "emphatic",
+  "passive",
+  "negative",
+  "coordinated",
+  "subordinated",
+]);
+
+/**
  * Stage 1 pruning: filters Tenses & Moods based on Roll 0 (Clause Form).
  */
 export function pruneTensesForClause(
@@ -157,12 +172,21 @@ export function pruneTensesForClause(
     prunedReasons.push("Non-imperative clause pruned impératif présent");
   }
 
-  // Infinitif passé doesn't pair naturally with interrogative/impersonal/emphatic/passive
-  if (["interrogative", "impersonal", "emphatic", "passive"].includes(clauseCode)) {
+  if (CLAUSES_BAN_INFINITIF_PASSE.has(clauseCode)) {
     const before = survivors.length;
     survivors = survivors.filter((t) => getTenseCode(t) !== "infinitif_passe");
     if (survivors.length < before) {
       prunedReasons.push(`${clauseForm.lemma} clause pruned infinitif passé`);
+    }
+  }
+
+  // Passive + futur proche (va être acheté / va en être acheté…) is vanishingly rare
+  // in real usage and a poor A2–B1 drill — ban it at roll time (issue #38).
+  if (clauseCode === "passive") {
+    const before = survivors.length;
+    survivors = survivors.filter((t) => getTenseCode(t) !== "futur_proche");
+    if (survivors.length < before) {
+      prunedReasons.push("Passive clause pruned futur proche");
     }
   }
 
