@@ -73,6 +73,8 @@ import {
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
   shouldShowPracticeNewExercise,
+  practiceErrorLikelihoodChips,
+  practiceErrorLikelihoodChipText,
   shouldShowPracticeWeightChips,
 } from "@/lib/practice-ux";
 import type { AppRole } from "@/lib/access";
@@ -414,6 +416,9 @@ export function DrillWorkspace() {
   const practiceHint = drill ? buildPracticeHint(drill.roll, drill.prompt.context_hint) : null;
   const breakdownDump = drill ? grammarBreakdownFacts(drill.roll) : null;
   const stickyGrade = result ? practiceStickyGradeSummary(result.grade) : null;
+  const errorLikelihoodChips = result
+    ? practiceErrorLikelihoodChips(result.weight_updates)
+    : [];
   const showLine2 = drill
     ? shouldShowPracticeLine2(getFrameCode(drill.roll.syntactic_frame))
     : true;
@@ -860,6 +865,31 @@ export function DrillWorkspace() {
             </div>
             )}
           </div>
+
+          {errorLikelihoodChips.length > 0 ? (
+            <div
+              data-practice-chrome="error-likelihood-chips"
+              className="space-y-2"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                <span>More practice queued</span>
+                <InfoTooltip text="Each miss raises how often that word or grammar rule is drawn in future drills. The percent is the bump in its adaptive likelihood after this answer." />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {errorLikelihoodChips.map((chip) => (
+                  <span
+                    key={chip.node_id}
+                    data-practice-chrome="error-likelihood-chip"
+                    className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded text-xs font-mono border border-rose-500/40 bg-rose-950/40 text-rose-200"
+                    title={practiceErrorLikelihoodChipText(chip)}
+                  >
+                    <span className="truncate">{chip.label}</span>
+                    <span className="shrink-0 text-rose-300">+{chip.increase_pct}%</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {result.conjugation_table && (
             <div

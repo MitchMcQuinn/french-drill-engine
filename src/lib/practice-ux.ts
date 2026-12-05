@@ -298,6 +298,55 @@ export function shouldShowPracticeWeightChips(): boolean {
   return false;
 }
 
+export type PracticeWeightUpdate = {
+  node_id: string;
+  lemma: string;
+  before: number;
+  after: number;
+  outcome: "error" | "mastered";
+};
+
+export type PracticeErrorLikelihoodChip = {
+  node_id: string;
+  label: string;
+  increase_pct: number;
+};
+
+/**
+ * Relative increase in adaptive weight after a miss — a proxy for how much more
+ * often that rule/word will be drawn in future exercises.
+ */
+export function adaptiveLikelihoodIncreasePercent(before: number, after: number): number {
+  if (!Number.isFinite(before) || !Number.isFinite(after) || before <= 0) return 0;
+  if (after <= before) return 0;
+  return Math.max(0, Math.round(((after - before) / before) * 100));
+}
+
+/** Learner-facing chips for errors only (mastered decays stay off Practice). */
+export function practiceErrorLikelihoodChips(
+  updates: PracticeWeightUpdate[] | null | undefined
+): PracticeErrorLikelihoodChip[] {
+  if (!updates?.length) return [];
+  const chips: PracticeErrorLikelihoodChip[] = [];
+  for (const update of updates) {
+    if (update.outcome !== "error") continue;
+    const increase_pct = adaptiveLikelihoodIncreasePercent(update.before, update.after);
+    if (increase_pct <= 0) continue;
+    const label = (update.lemma || update.node_id).trim();
+    if (!label) continue;
+    chips.push({
+      node_id: update.node_id,
+      label,
+      increase_pct,
+    });
+  }
+  return chips;
+}
+
+export function practiceErrorLikelihoodChipText(chip: PracticeErrorLikelihoodChip): string {
+  return `${chip.label} +${chip.increase_pct}%`;
+}
+
 /** Scroll the new cloze into view after Next (sticky nav sits above the card). */
 export function promptScrollIntoViewOptions(): ScrollIntoViewOptions {
   return { behavior: "smooth", block: "start" };

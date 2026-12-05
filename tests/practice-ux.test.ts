@@ -68,6 +68,9 @@ import {
   shouldShowPracticeNewExercise,
   shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
+  adaptiveLikelihoodIncreasePercent,
+  practiceErrorLikelihoodChips,
+  practiceErrorLikelihoodChipText,
 } from "@/lib/practice-ux";
 import type { GeneratedDrillPayload } from "@/lib/types";
 
@@ -452,6 +455,43 @@ describe("Practice both lines at once", () => {
     expect(shouldShowPracticeWeightChips()).toBe(false);
   });
 
+  it("builds learner-facing error likelihood chips from weight bumps", () => {
+    expect(adaptiveLikelihoodIncreasePercent(50, 60)).toBe(20);
+    expect(adaptiveLikelihoodIncreasePercent(80, 92)).toBe(15);
+    expect(adaptiveLikelihoodIncreasePercent(50, 50)).toBe(0);
+    expect(adaptiveLikelihoodIncreasePercent(0, 10)).toBe(0);
+
+    const chips = practiceErrorLikelihoodChips([
+      {
+        node_id: "verb_s_interesser",
+        lemma: "s'intéresser",
+        before: 50,
+        after: 65,
+        outcome: "error",
+      },
+      {
+        node_id: "aux_eviction",
+        lemma: "Auxiliary eviction",
+        before: 70,
+        after: 60,
+        outcome: "mastered",
+      },
+      {
+        node_id: "clitic_order",
+        lemma: "Clitic order",
+        before: 40,
+        after: 52,
+        outcome: "error",
+      },
+    ]);
+
+    expect(chips).toEqual([
+      { node_id: "verb_s_interesser", label: "s'intéresser", increase_pct: 30 },
+      { node_id: "clitic_order", label: "Clitic order", increase_pct: 30 },
+    ]);
+    expect(practiceErrorLikelihoodChipText(chips[0]!)).toBe("s'intéresser +30%");
+  });
+
   it("wires both lines, the French instruction, static placeholders, and hidden weight chips", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeLine2");
@@ -460,7 +500,14 @@ describe("Practice both lines at once", () => {
     expect(src).toContain("practiceLine1Placeholder");
     expect(src).toContain("practiceLine2Placeholder");
     expect(src).toContain("shouldShowPracticeWeightChips");
+    expect(src).toContain("practiceErrorLikelihoodChips");
+    expect(src).toContain('data-practice-chrome="error-likelihood-chips"');
     expect(src).toContain('data-practice-chrome="line2-task"');
+    const likelihoodChips = src.indexOf('data-practice-chrome="error-likelihood-chips"');
+    const verbReference = src.indexOf('data-practice-chrome="verb-reference"');
+    const line1Diff = src.indexOf("practiceLine1DiffTitle");
+    expect(likelihoodChips).toBeGreaterThan(line1Diff);
+    expect(verbReference).toBeGreaterThan(likelihoodChips);
     expect(src).toContain('data-practice-chrome="line2-input"');
     expect(src).toContain("PRACTICE_INPUT_INSTRUCTION_CLASS");
     expect(src).toContain('data-practice-chrome="line2-instruction"');
