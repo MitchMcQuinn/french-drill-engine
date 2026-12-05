@@ -36,6 +36,7 @@ function sampleReport(): DrillAttemptReportRecord {
     isCorrect: false,
     canonicalCorrection: "Rentrons l'ordinateur à la maison!",
     feedbackSummary: "The conjugated answer still needs the expected form.",
+    feedbackSummaryEn: "",
     errorNodes: ["verb_rentrer"],
     roll: {
       verb: { lemma: "rentrer" },

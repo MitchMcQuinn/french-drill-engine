@@ -1394,5 +1394,7 @@ export function applyMechanicalGuards(
     error_nodes: errorList,
     mastered_nodes: masteredList,
     feedback_summary: unescapeGraderApostrophes(feedback),
+    // Deterministic overview is English-only; bilingual FR/EN comes from polish.
+    feedback_summary_en: undefined,
   };
 }

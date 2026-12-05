@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Flag, RotateCcw, X } from "lucide-react";
+import { BottleneckOverviewText } from "@/components/BottleneckOverviewText";
 import { ClozePrompt } from "@/components/ClozePrompt";
 import { PageLoading } from "@/components/LoadingArrows";
 import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
@@ -314,7 +315,11 @@ export function PracticeLogPreview({
                         >
                           {preview.is_correct ? "Correct Execution" : "Grammar Bottleneck Detected"}
                         </h2>
-                        <p className="text-sm text-zinc-300">{preview.feedback_summary}</p>
+                        <BottleneckOverviewText
+                          summary={preview.feedback_summary}
+                          summaryEn={preview.feedback_summary_en}
+                          className="text-sm text-zinc-300"
+                        />
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono">

@@ -300,7 +300,10 @@ export const GradeOutputSchema = z.object({
   canonical_correction: z.string().min(1),
   canonical_line1: z.string().min(1),
   canonical_line2: z.string().min(1),
+  /** Primary learner-facing overview (French when bilingual polish succeeds). */
   feedback_summary: z.string().min(1),
+  /** English twin of feedback_summary when bilingual polish succeeds. */
+  feedback_summary_en: z.string().min(1).optional(),
   error_nodes: z.array(z.string()).default([]),
   mastered_nodes: z.array(z.string()).default([]),
 });

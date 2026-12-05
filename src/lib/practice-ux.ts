@@ -63,6 +63,8 @@ export interface PracticeLogPreviewDto {
   line1_correct: boolean;
   line2_correct: boolean;
   feedback_summary: string;
+  /** English twin when bilingual polish was stored with the attempt. */
+  feedback_summary_en?: string;
   error_tags: Array<{ id: string; label: string }>;
   phrase_glosses: PhraseGlossTarget[];
   diff_options: PracticeLogPreviewDiffOptions;

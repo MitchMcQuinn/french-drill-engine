@@ -57,6 +57,7 @@ function createTables(sqlite: Database.Database) {
       is_correct INTEGER NOT NULL,
       canonical_correction TEXT NOT NULL,
       feedback_summary TEXT NOT NULL,
+      feedback_summary_en TEXT NOT NULL DEFAULT '',
       error_nodes_json TEXT NOT NULL,
       mastered_nodes_json TEXT NOT NULL,
       mode_used TEXT NOT NULL,
@@ -210,6 +211,11 @@ function migrateSchema(sqlite: Database.Database) {
   if (Array.isArray(cols) && !cols.some((c) => c.name === "counts_for_streak")) {
     sqlite.exec(
       `ALTER TABLE drill_attempts ADD COLUMN counts_for_streak INTEGER NOT NULL DEFAULT 1`
+    );
+  }
+  if (Array.isArray(cols) && !cols.some((c) => c.name === "feedback_summary_en")) {
+    sqlite.exec(
+      `ALTER TABLE drill_attempts ADD COLUMN feedback_summary_en TEXT NOT NULL DEFAULT ''`
     );
   }
   const historyCols = sqlite.pragma("table_info(node_weight_history)") as Array<{ name: string }>;

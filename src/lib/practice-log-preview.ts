@@ -85,12 +85,17 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
     canonical_line2: expected.line2,
     line1_correct,
     line2_correct,
-    feedback_summary: renderBottleneckOverview({
-      analysis,
-      roll,
-      line1Correct: line1_correct,
-      line2Correct: line2_correct,
-    }),
+    // Prefer the stored overview (French primary + optional English twin).
+    // Fall back to a fresh deterministic English summary for older attempts.
+    feedback_summary:
+      report.feedbackSummary.trim() ||
+      renderBottleneckOverview({
+        analysis,
+        roll,
+        line1Correct: line1_correct,
+        line2Correct: line2_correct,
+      }),
+    feedback_summary_en: report.feedbackSummaryEn.trim() || undefined,
     error_tags: report.errorNodes.map((id) => ({
       id,
       label: practiceErrorLabel(id, getNodeById(id) ?? undefined),

@@ -12,6 +12,11 @@ import {
 } from "@/lib/llm/bottleneck-overview-polish";
 import * as geminiClient from "@/lib/llm/client";
 import type { GradeOutput, RollResult } from "@/lib/types";
+import {
+  bottleneckOverviewToggleLabel,
+  hasBottleneckOverviewToggle,
+  nextBottleneckOverviewLang,
+} from "@/components/BottleneckOverviewText";
 
 function node(id: string) {
   const found = SEED_NODES.find((n) => n.node_id === id);
@@ -49,6 +54,16 @@ describe("Bottleneck overview polish grounding", () => {
       isAcceptablePolishedOverview({
         polished:
           "For « au bruit », the transformation needs « y » (à → y). « en » is the wrong locative here because it stands in for de/du/des.",
+        issueCodes: ["locative_clitic_y_en"],
+      })
+    ).toBe(true);
+  });
+
+  it("accepts French locative copy with y/en", () => {
+    expect(
+      isAcceptablePolishedOverview({
+        polished:
+          "La transformation demande « y » pour « au bruit » (à → y), et non « en ». « en » remplace les groupes en de/du/des.",
         issueCodes: ["locative_clitic_y_en"],
       })
     ).toBe(true);
@@ -114,9 +129,9 @@ describe("Bottleneck overview polish prompt never includes user input", () => {
     expect(prompt).toMatch(/correct_answer/);
     expect(prompt).toMatch(/au bruit/);
     expect(prompt).toMatch(/On va s'y intéresser/);
+    expect(prompt).toMatch(/French and English/i);
     expect(prompt).not.toMatch(/user_submission/);
     expect(prompt).not.toMatch(/userLine/);
-    // Learner's wrong clitic form must not appear (canonical has s'y, not s'en).
     expect(prompt).not.toMatch(/s'en/);
     expect(JSON.stringify(overview.issues.map((i) => i.code))).toContain("locative_clitic_y_en");
   });
@@ -127,11 +142,13 @@ describe("polishBottleneckOverviewFeedback", () => {
     vi.restoreAllMocks();
   });
 
-  it("returns polished text when Gemini stays grounded", async () => {
+  it("returns FR + EN when Gemini stays grounded", async () => {
     vi.spyOn(geminiClient, "isGeminiConfigured").mockReturnValue(true);
     vi.spyOn(geminiClient, "generateStructuredJson").mockResolvedValue({
-      feedback_summary:
-        "The transformation needs « y » for « au bruit » (à → y), not « en » — « en » stands in for de/du/des phrases.",
+      feedback_summary_fr:
+        "La transformation demande « y » pour « au bruit » (à → y), et non « en ».",
+      feedback_summary_en:
+        "The transformation needs « y » for « au bruit » (à → y), not « en ».",
     });
 
     const roll = sInteresserRoll();
@@ -158,16 +175,18 @@ describe("polishBottleneckOverviewFeedback", () => {
       roll,
     });
 
-    expect(polished).toMatch(/« y »/);
-    expect(polished).toMatch(/au bruit/);
+    expect(polished?.fr).toMatch(/« y »/);
+    expect(polished?.en).toMatch(/« y »/);
+    expect(polished?.fr).not.toEqual(polished?.en);
     const prompt = String(vi.mocked(geminiClient.generateStructuredJson).mock.calls[0]?.[0]?.prompt);
     expect(prompt).not.toMatch(/user_submission|s'en intéresser/);
   });
 
-  it("falls back to null when polish invents blank-fill talk", async () => {
+  it("falls back to null when either language invents blank-fill talk", async () => {
     vi.spyOn(geminiClient, "isGeminiConfigured").mockReturnValue(true);
     vi.spyOn(geminiClient, "generateStructuredJson").mockResolvedValue({
-      feedback_summary: "Your blank fill omitted the subject, so the answer looks incomplete.",
+      feedback_summary_fr: "La transformation demande « y » pour « au bruit » (à → y).",
+      feedback_summary_en: "Your blank fill omitted the subject, so the answer looks incomplete.",
     });
 
     const roll = sInteresserRoll();
@@ -195,6 +214,18 @@ describe("polishBottleneckOverviewFeedback", () => {
   });
 });
 
+describe("Bottleneck overview language toggle helpers", () => {
+  it("only enables the toggle when English differs from the primary summary", () => {
+    expect(hasBottleneckOverviewToggle("Bonjour", "Hello")).toBe(true);
+    expect(hasBottleneckOverviewToggle("Same", "Same")).toBe(false);
+    expect(hasBottleneckOverviewToggle("Only FR", "")).toBe(false);
+    expect(bottleneckOverviewToggleLabel("fr")).toBe("English");
+    expect(bottleneckOverviewToggleLabel("en")).toBe("Français");
+    expect(nextBottleneckOverviewLang("fr")).toBe("en");
+    expect(nextBottleneckOverviewLang("en")).toBe("fr");
+  });
+});
+
 describe("Mechanical guards still supply deterministic overview without Gemini", () => {
   it("keeps the locked locative copy when polishing is unavailable", () => {
     const roll = sInteresserRoll();
@@ -216,6 +247,7 @@ describe("Mechanical guards still supply deterministic overview without Gemini",
       canonical_line1: canonicalLine1,
       canonical_line2: canonicalLine2,
       feedback_summary: "Word order is not quite right.",
+      feedback_summary_en: "stale twin",
       error_nodes: [roll.verb.node_id],
       mastered_nodes: [],
     };
@@ -223,5 +255,6 @@ describe("Mechanical guards still supply deterministic overview without Gemini",
     const guarded = applyMechanicalGuards(gemini, analysis, [roll.verb.node_id], roll);
     expect(guarded.feedback_summary).toMatch(/à → y/);
     expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/word order/);
+    expect(guarded.feedback_summary_en).toBeUndefined();
   });
 });

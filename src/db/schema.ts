@@ -34,6 +34,8 @@ export const drillAttempts = sqliteTable("drill_attempts", {
   isCorrect: integer("is_correct", { mode: "boolean" }).notNull(),
   canonicalCorrection: text("canonical_correction").notNull(),
   feedbackSummary: text("feedback_summary").notNull(),
+  /** English twin when bilingual bottleneck polish succeeded; empty otherwise. */
+  feedbackSummaryEn: text("feedback_summary_en").notNull().default(""),
   errorNodesJson: text("error_nodes_json").notNull(),
   masteredNodesJson: text("mastered_nodes_json").notNull(),
   modeUsed: text("mode_used").notNull(),

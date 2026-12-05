@@ -26,6 +26,7 @@ import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
+import { BottleneckOverviewText } from "@/components/BottleneckOverviewText";
 import { buildPhraseGlossTargets } from "@/lib/practice-phrase-gloss";
 import {
   requestPracticeDrill,
@@ -753,13 +754,17 @@ export function DrillWorkspace() {
                     ? "Correct Execution"
                     : "Grammar Bottleneck Detected"}
                 </h2>
-                <p className="text-sm text-zinc-300 mt-1">
-                  {formatGradeFeedback(
-                    result.grade.feedback_summary,
-                    drill?.roll.locked_auxiliary,
-                    drill?.roll
-                  )}
-                </p>
+                <BottleneckOverviewText
+                  summary={result.grade.feedback_summary}
+                  summaryEn={result.grade.feedback_summary_en}
+                  formatText={(text) =>
+                    formatGradeFeedback(
+                      text,
+                      drill?.roll.locked_auxiliary,
+                      drill?.roll
+                    )
+                  }
+                />
               </div>
             </div>
 

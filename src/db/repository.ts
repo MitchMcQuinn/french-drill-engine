@@ -597,6 +597,7 @@ export function recordDrillAttempt(params: {
       isCorrect: params.grade.is_correct,
       canonicalCorrection: params.grade.canonical_correction,
       feedbackSummary: params.grade.feedback_summary,
+      feedbackSummaryEn: params.grade.feedback_summary_en?.trim() ?? "",
       errorNodesJson: JSON.stringify(params.grade.error_nodes),
       masteredNodesJson: JSON.stringify(params.grade.mastered_nodes),
       modeUsed: params.roll.mode_used,
@@ -625,6 +626,7 @@ export interface DrillAttemptReportRecord {
   isCorrect: boolean;
   canonicalCorrection: string;
   feedbackSummary: string;
+  feedbackSummaryEn: string;
   errorNodes: string[];
   roll: RollResult;
   prompt: PromptRenderOutput;
@@ -651,6 +653,7 @@ export function getDrillAttemptReportForViewer(
       isCorrect: Boolean(row.isCorrect),
       canonicalCorrection: row.canonicalCorrection,
       feedbackSummary: row.feedbackSummary,
+      feedbackSummaryEn: row.feedbackSummaryEn ?? "",
       errorNodes: JSON.parse(row.errorNodesJson) as string[],
       roll: JSON.parse(row.rollJson) as RollResult,
       prompt: JSON.parse(row.promptJson) as PromptRenderOutput,

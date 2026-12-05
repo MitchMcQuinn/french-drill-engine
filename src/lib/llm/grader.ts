@@ -365,7 +365,12 @@ export async function gradeDrillResponse(params: {
         roll,
       });
       if (!polished) return grade;
-      return { ...grade, feedback_summary: polished };
+      // French is the primary overview; English is available via UI toggle.
+      return {
+        ...grade,
+        feedback_summary: polished.fr,
+        feedback_summary_en: polished.en,
+      };
     } catch (err) {
       console.error("[gradeDrillResponse] overview polish error, keeping deterministic:", err);
       return grade;
