@@ -14,6 +14,8 @@ import {
   type MechanicalAnalysis,
 } from "@/lib/grade-match";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
+import { polishBottleneckOverviewFeedback } from "./bottleneck-overview-polish";
+import { buildBottleneckOverviewPackage } from "@/lib/bottleneck-overview";
 import {
   alignDrillToClozePolarity,
   remapGradeNodesToClausePolarity,
@@ -342,6 +344,34 @@ export async function gradeDrillResponse(params: {
       )
     );
 
+  /** Rephrase the locked deterministic overview — never re-diagnoses from user input. */
+  const maybePolishOverview = async (grade: GradeOutput): Promise<GradeOutput> => {
+    if (params.mechanicalOnly || !isGeminiConfigured()) return grade;
+    try {
+      const overview = buildBottleneckOverviewPackage({
+        analysis: {
+          ...analysis,
+          line1Correct: grade.line1_correct,
+          line2Correct: grade.line2_correct,
+        },
+        roll,
+        line1Correct: grade.line1_correct,
+        line2Correct: grade.line2_correct,
+      });
+      const polished = await polishBottleneckOverviewFeedback({
+        overview,
+        canonicalLine1: grade.canonical_line1,
+        canonicalLine2: grade.canonical_line2,
+        roll,
+      });
+      if (!polished) return grade;
+      return { ...grade, feedback_summary: polished };
+    } catch (err) {
+      console.error("[gradeDrillResponse] overview polish error, keeping deterministic:", err);
+      return grade;
+    }
+  };
+
   if (params.mechanicalOnly || !isGeminiConfigured()) {
     return {
       data: applyGuards(
@@ -413,7 +443,7 @@ export async function gradeDrillResponse(params: {
       }
     }
 
-    return { data: applyGuards(grade), provider: "gemini" };
+    return { data: await maybePolishOverview(applyGuards(grade)), provider: "gemini" };
   } catch (err) {
     console.error("[gradeDrillResponse] Gemini error, using fallback:", err);
     return {

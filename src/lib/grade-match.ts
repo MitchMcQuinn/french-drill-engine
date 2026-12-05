@@ -1375,8 +1375,8 @@ export function applyMechanicalGuards(
   const errorList = Array.from(errorNodes).filter((id) => candidateNodeIds.includes(id));
   const masteredList = candidateNodeIds.filter((id) => !errorNodes.has(id));
 
-  // Learner-facing Grammar Bottleneck overview is always deterministic from
-  // final structured issues. Free-form model prose never reaches the UI.
+  // Learner-facing Grammar Bottleneck overview starts from final structured
+  // issues. Optional LLM polish (no user input) may rephrase after guards.
   const feedback = buildMechanicalFeedback(
     {
       ...analysis,

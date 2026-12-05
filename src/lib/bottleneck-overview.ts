@@ -211,9 +211,25 @@ function renderIssue(
   }
 }
 
+export type BottleneckIssueBrief = {
+  code: BottleneckIssueCode;
+  line: 0 | 1 | 2;
+  severity: "success" | "note" | "fail";
+  /** Locked tutor sentence for this issue — polish may rephrase, not invent past it. */
+  deterministic_sentence: string;
+};
+
+export type BottleneckOverviewPackage = {
+  deterministic_summary: string;
+  issues: BottleneckIssueBrief[];
+  line1_only: boolean;
+  locative_clitic: MechanicalAnalysis["locativeClitic"];
+};
+
 /**
  * Deterministic Grammar Bottleneck overview. Every sentence maps to a
- * surviving final issue code; free-form model prose never enters here.
+ * surviving final issue code. Optional LLM polish may rephrase this text
+ * but must not invent new diagnoses.
  */
 export function renderBottleneckOverview(params: {
   analysis: MechanicalAnalysis;
@@ -221,15 +237,41 @@ export function renderBottleneckOverview(params: {
   line1Correct: boolean;
   line2Correct: boolean;
 }): string {
+  return buildBottleneckOverviewPackage(params).deterministic_summary;
+}
+
+/** Structured deterministic review for an optional LLM polish pass. */
+export function buildBottleneckOverviewPackage(params: {
+  analysis: MechanicalAnalysis;
+  roll: RollResult;
+  line1Correct: boolean;
+  line2Correct: boolean;
+}): BottleneckOverviewPackage {
   const line1Only = !frameRequiresLine2(getFrameCode(params.roll.syntactic_frame));
   const issues = collectFinalBottleneckIssues(params);
-  const parts = issues
-    .map((issue) => renderIssue(issue, { ...params, line1Only }))
-    .filter((part): part is string => Boolean(part && part.trim()));
+  const briefs: BottleneckIssueBrief[] = [];
+  for (const issue of issues) {
+    const sentence = renderIssue(issue, { ...params, line1Only });
+    if (!sentence?.trim()) continue;
+    briefs.push({
+      code: issue.code,
+      line: issue.line,
+      severity: issue.severity,
+      deterministic_sentence: sentence.trim(),
+    });
+  }
 
-  if (parts.length > 0) return parts.join(" ");
+  const deterministic_summary =
+    briefs.length > 0
+      ? briefs.map((b) => b.deterministic_sentence).join(" ")
+      : "There's still a grammar issue. Check the highlighted differences below.";
 
-  return "There's still a grammar issue. Check the highlighted differences below.";
+  return {
+    deterministic_summary,
+    issues: briefs,
+    line1_only: line1Only,
+    locative_clitic: params.analysis.locativeClitic,
+  };
 }
 
 /** Test/helper: whether a summary could have mentioned an inapplicable compound-adverb rule. */
