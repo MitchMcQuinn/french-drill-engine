@@ -24,6 +24,7 @@ import type { AppRole } from "@/lib/access";
 import { roleAtLeast } from "@/lib/access";
 import { AppWordmark } from "@/components/AppWordmark";
 import { useViewTransitionClicks, ViewStage } from "@/components/ViewStage";
+import { VIEW_NAVIGATION_START_EVENT } from "@/lib/view-ux";
 
 const MENU_ITEMS = [
   { href: "/", label: "Practice", hint: "Drills", icon: Terminal, minRole: "user", group: "main" },
@@ -43,18 +44,15 @@ type MenuItem = (typeof MENU_ITEMS)[number];
 function MenuLink({
   item,
   pathname,
-  onNavigate,
 }: {
   item: MenuItem;
   pathname: string;
-  onNavigate: () => void;
 }) {
   const Icon = item.icon;
   const active = pathname === item.href;
   return (
     <Link
       href={item.href}
-      onClick={onNavigate}
       className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
         active ? "bg-white text-black" : "text-zinc-300 hover:text-white hover:bg-zinc-900"
       }`}
@@ -104,6 +102,14 @@ export function NavShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
+
+  // Close the menu after VT has snapshotted A — never in the same click as the
+  // navigation start, or A re-renders mid-transition (fade out → fade back in).
+  useEffect(() => {
+    const onNavStart = () => setMenuOpen(false);
+    document.addEventListener(VIEW_NAVIGATION_START_EVENT, onNavStart);
+    return () => document.removeEventListener(VIEW_NAVIGATION_START_EVENT, onNavStart);
+  }, []);
 
   const hideChrome = pathname === "/signin" || pathname === "/pending";
 
@@ -170,12 +176,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
               className="absolute left-4 sm:left-6 top-[calc(100%-0.35rem)] z-50 w-72 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
             >
               {mainItems.map((item) => (
-                <MenuLink
-                  key={item.href}
-                  item={item}
-                  pathname={pathname}
-                  onNavigate={() => setMenuOpen(false)}
-                />
+                <MenuLink key={item.href} item={item} pathname={pathname} />
               ))}
               {adminItems.length > 0 ? (
                 <div data-app-menu-admin className="mt-1.5 border-t border-zinc-800 pt-1.5">
@@ -183,12 +184,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
                     Admin
                   </p>
                   {adminItems.map((item) => (
-                    <MenuLink
-                      key={item.href}
-                      item={item}
-                      pathname={pathname}
-                      onNavigate={() => setMenuOpen(false)}
-                    />
+                    <MenuLink key={item.href} item={item} pathname={pathname} />
                   ))}
                 </div>
               ) : null}

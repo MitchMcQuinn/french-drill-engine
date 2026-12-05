@@ -10,6 +10,7 @@ import {
   VIEW_FADE_IN_MS,
   VIEW_FADE_OUT_MS,
   VIEW_HOLD_MS,
+  VIEW_NAVIGATION_START_EVENT,
   VIEW_TRANSITION_MS,
 } from "../src/lib/view-ux";
 
@@ -51,12 +52,15 @@ describe("view transitions and loading arrows", () => {
     expect(typeof forceAppViewRepaint).toBe("function");
   });
 
-  it("repaints the app view after async content reveal and view transitions", () => {
+  it("repaints the app view after async content reveal without touching VT names", () => {
     const arrows = fs.readFileSync(ARROWS, "utf8");
     const stage = fs.readFileSync(STAGE, "utf8");
+    const loading = fs.readFileSync(path.resolve(ROOT, "src/lib/loading-ux.ts"), "utf8");
     const css = fs.readFileSync(GLOBALS, "utf8");
     expect(arrows).toContain("forceAppViewRepaint");
     expect(stage).toContain("forceAppViewRepaint");
+    expect(loading).toContain("isViewTransitionLocked");
+    expect(loading).not.toContain("setProperty(\"view-transition-name\"");
     expect(css).toContain("overflow: visible");
     expect(css).toContain("height: auto");
   });
@@ -74,12 +78,18 @@ describe("view transitions and loading arrows", () => {
     expect(nav).toContain("useViewTransitionClicks");
     expect(nav).toContain("data-app-chrome");
     expect(nav).toContain("pathname={pathname}");
+    expect(nav).toContain("VIEW_NAVIGATION_START_EVENT");
+    expect(VIEW_NAVIGATION_START_EVENT).toBe("encore:navigation-start");
+    expect(nav).not.toContain("onNavigate={() => setMenuOpen(false)}");
     expect(stage).toContain("data-app-view={pathname}");
     expect(stage).toContain("startViewTransition");
     expect(stage).toContain("useViewTransitionClicks");
     expect(stage).toContain("activeVtRef");
     expect(stage).toContain("useLayoutEffect");
     expect(stage).toContain("sequential");
+    expect(stage).toContain("afterNextPaint");
+    expect(stage).toContain("stopPropagation");
+    expect(stage).toContain("setViewTransitionLocked");
     // Content reveal must not run a second opacity animation after VT.
     expect(arrows).not.toContain("app-content-fade");
     expect(arrows).toContain("data-app-content");

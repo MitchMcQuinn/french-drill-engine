@@ -3,6 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { forceAppViewRepaint } from "@/lib/loading-ux";
+import {
+  afterNextPaint,
+  setViewTransitionLocked,
+  VIEW_NAVIGATION_SAFETY_MS,
+  VIEW_NAVIGATION_START_EVENT,
+} from "@/lib/view-ux";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -12,26 +18,45 @@ function sameAppPath(url: URL, pathname: string): boolean {
   return url.pathname === pathname && url.search === window.location.search;
 }
 
+function pathWithSearch(url: URL): string {
+  return `${url.pathname}${url.search}`;
+}
+
 /**
  * Snapshot the current view, then run a sequential View Transition:
  * A fades out fully → brief empty hold → B fades in (no crossfade).
  * Next.js layout `children` is a live slot, so we cannot keep the previous
  * page by holding that element in state — VT paints it.
  *
- * Resolve the update callback in useLayoutEffect (DOM already committed) so
- * the "new" snapshot is the navigated tree, not a half-painted intermediate.
+ * Resolve the update callback only after the navigated pathname is committed
+ * and painted, so B is never a stale copy of A.
  */
 export function useViewTransitionClicks() {
   const router = useRouter();
   const pathname = usePathname();
-  const pendingRef = useRef<{ path: string; resolve: () => void } | null>(null);
+  const pathnameRef = useRef(pathname);
+  const pendingRef = useRef<{
+    path: string;
+    search: string;
+    generation: number;
+    resolve: () => void;
+  } | null>(null);
   const activeVtRef = useRef(false);
+  const generationRef = useRef(0);
+
+  pathnameRef.current = pathname;
 
   useLayoutEffect(() => {
     const pending = pendingRef.current;
-    if (!pending || pending.path !== pathname) return;
+    if (!pending) return;
+    if (pending.path !== pathname) return;
+    if (pending.search !== window.location.search) return;
+    const generation = pending.generation;
     pendingRef.current = null;
-    pending.resolve();
+    void afterNextPaint().then(() => {
+      if (generationRef.current !== generation) return;
+      pending.resolve();
+    });
   }, [pathname]);
 
   useEffect(() => {
@@ -43,6 +68,7 @@ export function useViewTransitionClicks() {
       // One transition at a time — overlapping VT + React remounts flash.
       if (activeVtRef.current) {
         event.preventDefault();
+        event.stopPropagation();
         return;
       }
 
@@ -61,32 +87,67 @@ export function useViewTransitionClicks() {
         return;
       }
       if (url.origin !== window.location.origin) return;
-      if (sameAppPath(url, pathname)) return;
+      if (sameAppPath(url, pathnameRef.current)) return;
 
+      // Capture phase: own the navigation so Link/menu handlers cannot mutate
+      // the live DOM before A is snapshotted or before B is ready.
       event.preventDefault();
-      const href = `${url.pathname}${url.search}${url.hash}`;
+      event.stopPropagation();
+
+      const href = pathWithSearch(url);
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
       activeVtRef.current = true;
+      setViewTransitionLocked(true);
+
       const transition = document.startViewTransition(async () => {
+        // Old snapshot already captured. Safe to close chrome that would
+        // otherwise re-render A mid-transition (looks like fade-out → fade-in).
+        document.dispatchEvent(new Event(VIEW_NAVIGATION_START_EVENT));
+
         await new Promise<void>((resolve) => {
+          let settled = false;
           const finish = () => {
+            if (settled) return;
+            settled = true;
             window.clearTimeout(safety);
             resolve();
           };
-          const safety = window.setTimeout(finish, 1000);
-          pendingRef.current = { path: url.pathname, resolve: finish };
+          const safety = window.setTimeout(finish, VIEW_NAVIGATION_SAFETY_MS);
+          pendingRef.current = {
+            path: url.pathname,
+            search: url.search,
+            generation,
+            resolve: finish,
+          };
           router.push(href);
+
+          // If the path was already current somehow (stale ref), finish after paint.
+          if (
+            pathnameRef.current === url.pathname &&
+            window.location.search === url.search
+          ) {
+            void afterNextPaint().then(finish);
+          }
         });
+
+        // One more paint after resolve so late client trees are in the snapshot.
+        await afterNextPaint();
       });
+
       void transition.finished.finally(() => {
-        activeVtRef.current = false;
-        // Async admin panels (rerolls/catalog) may mount after the VT snapshot.
-        forceAppViewRepaint();
+        if (generationRef.current === generation) {
+          activeVtRef.current = false;
+          setViewTransitionLocked(false);
+          // Scroll-only paint kick; never toggles view-transition-name.
+          forceAppViewRepaint();
+        }
       });
     };
 
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [pathname, router]);
+  }, [router]);
 }
 
 export function ViewStage({
