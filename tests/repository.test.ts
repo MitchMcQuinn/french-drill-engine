@@ -19,6 +19,7 @@ import {
   getAllNodesForViewer,
   getApprovedSharedDrill,
   listSharedCatalogItems,
+  saveSharedDrillConjugationTable,
   getDrillAttemptForViewer,
   getDrillAttemptReportForViewer,
   getEngineConfig,
@@ -280,6 +281,20 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
       expected_line2_canonical: "On les a descendues.",
     };
     expect(getApprovedSharedDrill(roll)).toBeNull();
+    saveSharedDrillConjugationTable(roll, {
+      infinitive: "descendre",
+      tense_mood_label: "Passé composé",
+      tense_mood_code: "passe_compose",
+      group: "3",
+      group_label: "3rd group",
+      irregular: true,
+      irregular_note: "",
+      notes: "",
+      rows: [{ pronoun: "il", form: "a descendu", highlight: false }],
+    });
+    expect(listSharedCatalogItems().some((item) => item.verb === "descendre")).toBe(false);
+    expect(getApprovedSharedDrill(roll)).toBeNull();
+
     approveSharedDrill({
       roll,
       prompt,
@@ -289,6 +304,7 @@ describe("SQLite + Drizzle Repository & Credit Assignment", () => {
       "On a descendu les poubelles."
     );
     const listed = listSharedCatalogItems();
+    expect(listed.every((item) => item.approved)).toBe(true);
     expect(listed.some((item) => item.verb === "descendre" && item.approved)).toBe(true);
     expect(listed.find((item) => item.verb === "descendre")?.expected_line1).toBe(
       "On a descendu les poubelles."

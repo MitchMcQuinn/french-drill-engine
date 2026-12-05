@@ -235,6 +235,8 @@ function migrateSchema(sqlite: Database.Database) {
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at)`);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_adaptive_roll_rules_active ON adaptive_roll_rules(active, updated_at)`);
+  // Catalog only keeps Natural-French-approved drills; drop old conjugation-table stubs.
+  sqlite.exec(`DELETE FROM shared_drills WHERE approved = 0`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {

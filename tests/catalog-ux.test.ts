@@ -98,14 +98,14 @@ describe("catalog filters", () => {
       sampleItem(),
       sampleItem({
         catalog_key: "key-2",
-        approved: false,
+        approved: true,
         verb: "sortir",
         line1_prompt: "Marie ______ sa valise.",
         expected_line1: "Marie a sorti sa valise.",
       }),
     ];
-    expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, status: "pending" })).toHaveLength(
-      1
+    expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, status: "approved" })).toHaveLength(
+      2
     );
     expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, verb: "descendre" })[0]?.verb).toBe(
       "descendre"
@@ -115,13 +115,14 @@ describe("catalog filters", () => {
     );
     expect(filterCatalogItems(items, { ...EMPTY_CATALOG_FILTERS, q: "nobody" })).toEqual([]);
     expect(catalogFacets(items).verbs).toEqual(["descendre", "sortir"]);
-    expect(parseCatalogStatus("pending")).toBe("pending");
+    expect(parseCatalogStatus("pending")).toBe("all");
+    expect(parseCatalogStatus("approved")).toBe("approved");
     expect(parseCatalogStatus("nope")).toBe("all");
-    expect(catalogPageBlurb()).toMatch(/filter/i);
-    const pending = applyCatalogKeyFallbacks(
+    expect(catalogPageBlurb()).toMatch(/approved/i);
+    const fromKey = applyCatalogKeyFallbacks(
       sampleItem({
         catalog_key: "negative|passe_compose|core_aux_etre|verb_passer|noun_escalier|subj_elle|definite",
-        approved: false,
+        approved: true,
         verb: "",
         complement: "",
         subject: "",
@@ -129,9 +130,9 @@ describe("catalog filters", () => {
       }),
       (id) => ({ verb_passer: "passer", noun_escalier: "escalier", subj_elle: "elle" }[id] ?? "")
     );
-    expect(pending.verb).toBe("passer");
-    expect(pending.complement).toBe("escalier");
-    expect(pending.subject).toBe("elle");
+    expect(fromKey.verb).toBe("passer");
+    expect(fromKey.complement).toBe("escalier");
+    expect(fromKey.subject).toBe("elle");
   });
 
   it("exposes Catalog as an admin-only hamburger item under Admin", () => {

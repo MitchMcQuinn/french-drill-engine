@@ -1097,8 +1097,22 @@ function parseCatalogJson<T>(raw: string | null): T | null {
   }
 }
 
+/** Drop stub rows that were never Natural-French approved. */
+export function purgeUnapprovedSharedDrills(): number {
+  const result = getDb()
+    .delete(sharedDrills)
+    .where(eq(sharedDrills.approved, false))
+    .run();
+  return Number(result.changes ?? 0);
+}
+
 export function listSharedCatalogItems(): CatalogListItem[] {
-  const rows = getDb().select().from(sharedDrills).orderBy(desc(sharedDrills.updatedAt)).all();
+  const rows = getDb()
+    .select()
+    .from(sharedDrills)
+    .where(eq(sharedDrills.approved, true))
+    .orderBy(desc(sharedDrills.updatedAt))
+    .all();
   return rows.map((row) =>
     applyCatalogKeyFallbacks(
       catalogItemFromParts({
@@ -1121,6 +1135,10 @@ export function getApprovedSharedDrill(roll: RollResult): SharedDrillRecord | nu
   return entry;
 }
 
+/**
+ * Cache a conjugation table only on an already-approved catalog entry.
+ * Never create pending/stub catalog rows from grading alone.
+ */
 export function saveSharedDrillConjugationTable(
   roll: RollResult,
   table: VerbConjugationTable
@@ -1129,21 +1147,10 @@ export function saveSharedDrillConjugationTable(
   const catalogKey = sharedDrillCatalogKey(roll);
   const now = new Date().toISOString();
   const existing = db.select().from(sharedDrills).where(eq(sharedDrills.catalogKey, catalogKey)).get();
-  if (existing) {
-    db.update(sharedDrills)
-      .set({ conjugationTableJson: JSON.stringify(table), updatedAt: now })
-      .where(eq(sharedDrills.catalogKey, catalogKey))
-      .run();
-    return;
-  }
-  db.insert(sharedDrills)
-    .values({
-      catalogKey,
-      conjugationTableJson: JSON.stringify(table),
-      approved: false,
-      createdAt: now,
-      updatedAt: now,
-    })
+  if (!existing?.approved) return;
+  db.update(sharedDrills)
+    .set({ conjugationTableJson: JSON.stringify(table), updatedAt: now })
+    .where(eq(sharedDrills.catalogKey, catalogKey))
     .run();
 }
 

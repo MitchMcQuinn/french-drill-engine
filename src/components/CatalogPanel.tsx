@@ -19,7 +19,6 @@ import {
 const STATUS_OPTIONS: { id: CatalogStatusFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "approved", label: "Approved" },
-  { id: "pending", label: "Pending" },
 ];
 
 const SELECT_CLASS =
@@ -243,12 +242,8 @@ function CatalogRow({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="font-medium text-white truncate">{item.verb || "Untitled drill"}</span>
-            <span
-              className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider ${
-                item.approved ? "border-zinc-500 text-zinc-300" : "border-zinc-700 text-zinc-500"
-              }`}
-            >
-              {item.approved ? "Approved" : "Pending"}
+            <span className="shrink-0 rounded-md border border-zinc-500 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-zinc-300">
+              Approved
             </span>
           </span>
           {meta ? <span className="mt-0.5 block text-xs text-zinc-500 truncate">{meta}</span> : null}

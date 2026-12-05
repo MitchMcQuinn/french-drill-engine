@@ -1,6 +1,6 @@
 import type { PromptRenderOutput, RollResult } from "@/lib/types";
 
-export type CatalogStatusFilter = "all" | "approved" | "pending";
+export type CatalogStatusFilter = "all" | "approved";
 
 export type CatalogListItem = {
   catalog_key: string;
@@ -53,7 +53,7 @@ export const EMPTY_CATALOG_FACETS: CatalogFacets = {
 };
 
 export function catalogPageBlurb(): string {
-  return "Browse shared exercises saved to the catalog. Filter by verb, tense, clause form, or frame.";
+  return "Browse shared exercises that were graded correct and Natural-French approved. Filter by verb, tense, clause form, or frame.";
 }
 
 function lemmaOf(node: { lemma?: string } | null | undefined): string {
@@ -104,7 +104,7 @@ export function catalogFacets(items: CatalogListItem[]): CatalogFacets {
 }
 
 export function parseCatalogStatus(value: string | null | undefined): CatalogStatusFilter {
-  if (value === "approved" || value === "pending") return value;
+  if (value === "approved") return value;
   return "all";
 }
 
@@ -114,8 +114,8 @@ export function filterCatalogItems(
 ): CatalogListItem[] {
   const q = filters.q.trim().toLowerCase();
   return items.filter((item) => {
+    // Catalog storage is approved-only; keep the approved filter for API compatibility.
     if (filters.status === "approved" && !item.approved) return false;
-    if (filters.status === "pending" && item.approved) return false;
     if (filters.verb && item.verb !== filters.verb) return false;
     if (filters.tense && item.tense !== filters.tense) return false;
     if (filters.clause && item.clause !== filters.clause) return false;
