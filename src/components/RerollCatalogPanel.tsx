@@ -8,17 +8,24 @@ import { roleAtLeast, type AppRole } from "@/lib/access";
 import type { GateRerollRecord, GenerationOutcomeRecord } from "@/db/repository";
 import type { RerollHealthPoint } from "@/lib/reroll-catalog-ux";
 import {
+  consumeRerollBatchNdjsonStream,
+  rerollBatchProgressLabel,
+  rerollBatchProgressPercent,
+} from "@/lib/reroll-batch-progress";
+import {
   EMPTY_REROLL_FACETS,
   EMPTY_REROLL_FILTERS,
   buildRerollHealthTimeline,
   filterRerollCatalogItems,
   parseRerollHealthRecentLimit,
+  readStoredRerollHealthRecentLimitRaw,
   rerollBanChipLabel,
   rerollCatalogFacets,
   rerollCatalogPageBlurb,
   rerollHealthSummary,
   rerollOutcomeLabel,
   selectRecentGenerationOutcomes,
+  writeStoredRerollHealthRecentLimitRaw,
   type RerollCatalogFacets,
   type RerollCatalogFilters,
 } from "@/lib/reroll-catalog-ux";
@@ -105,12 +112,20 @@ export function RerollCatalogPanel() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    completed: number;
+    requested: number;
+  } | null>(null);
   const [batchNote, setBatchNote] = useState<string | null>(null);
   const [generationOutcomes, setGenerationOutcomes] = useState<GenerationOutcomeRecord[]>([]);
   const [healthRecentRaw, setHealthRecentRaw] = useState("");
   const [adaptiveRules, setAdaptiveRules] = useState<AdaptiveRule[]>([]);
   const [adaptiveBusyRuleKey, setAdaptiveBusyRuleKey] = useState<string | null>(null);
   const [adaptiveBulkBusy, setAdaptiveBulkBusy] = useState(false);
+
+  useEffect(() => {
+    setHealthRecentRaw(readStoredRerollHealthRecentLimitRaw());
+  }, []);
 
   useEffect(() => {
     void fetch("/api/auth/me")
@@ -172,20 +187,38 @@ export function RerollCatalogPanel() {
 
   async function runBatchGenerate(count: number) {
     setBatchRunning(true);
+    setBatchProgress({ completed: 0, requested: count });
     setBatchNote(null);
     setError(null);
     try {
       const res = await fetch("/api/rerolls/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count }),
+        body: JSON.stringify({ count, stream: true }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Batch generate failed.");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof data.error === "string" ? data.error : "Batch generate failed."
+        );
+      }
+      if (!res.body) throw new Error("Batch generate stream was empty.");
+
+      const done = await consumeRerollBatchNdjsonStream(res.body, (event) => {
+        setBatchProgress({
+          completed: event.completed,
+          requested: event.requested,
+        });
+      });
+      if (!done) throw new Error("Batch generate ended without a result.");
+      if (done.errors.length && done.completed === 0) {
+        throw new Error(done.errors[0] || "Batch generate failed.");
+      }
+
       setBatchNote(
-        `Generated ${data.completed}/${data.requested}. Denials logged: ${data.denials_logged}.` +
-          (data.deny_reasons && Object.keys(data.deny_reasons).length
-            ? ` Top reasons: ${Object.entries(data.deny_reasons as Record<string, number>)
+        `Generated ${done.completed}/${done.requested}. Denials logged: ${done.denials_logged}.` +
+          (Object.keys(done.deny_reasons).length
+            ? ` Top reasons: ${Object.entries(done.deny_reasons)
                 .sort((a, b) => b[1] - a[1])
                 .slice(0, 3)
                 .map(([reason, n]) => `${reason} (${n})`)
@@ -197,6 +230,7 @@ export function RerollCatalogPanel() {
       setError(err instanceof Error ? err.message : "Batch generate failed.");
     } finally {
       setBatchRunning(false);
+      setBatchProgress(null);
     }
   }
 
@@ -257,9 +291,46 @@ export function RerollCatalogPanel() {
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-600 bg-zinc-900 px-3 py-2 text-sm text-white hover:border-zinc-400 disabled:opacity-60 cursor-pointer shrink-0"
             >
               {batchRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {batchRunning ? "Generating 100…" : "Generate 100 exercises"}
+              {batchRunning
+                ? batchProgress
+                  ? `Generating ${rerollBatchProgressLabel(batchProgress.completed, batchProgress.requested)}…`
+                  : "Generating…"
+                : "Generate 100 exercises"}
             </button>
           </div>
+
+          {batchRunning && batchProgress ? (
+            <div
+              className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-4 py-3"
+              data-reroll-batch-progress
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={batchProgress.requested}
+              aria-valuenow={batchProgress.completed}
+              aria-label="Batch exercise generation progress"
+            >
+              <div className="mb-2 flex items-center justify-between gap-3 text-sm text-zinc-300">
+                <span>Generating exercises</span>
+                <span className="tabular-nums text-zinc-400">
+                  {rerollBatchProgressLabel(
+                    batchProgress.completed,
+                    batchProgress.requested
+                  )}
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-sky-500 transition-[width] duration-300 ease-out"
+                  style={{
+                    width: `${rerollBatchProgressPercent(
+                      batchProgress.completed,
+                      batchProgress.requested
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
 
           {batchNote ? (
             <div className="rounded-lg border border-zinc-700 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300">
@@ -292,7 +363,11 @@ export function RerollCatalogPanel() {
                       inputMode="numeric"
                       placeholder="All"
                       value={healthRecentRaw}
-                      onChange={(e) => setHealthRecentRaw(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setHealthRecentRaw(next);
+                        writeStoredRerollHealthRecentLimitRaw(next);
+                      }}
                       className={HEALTH_RECENT_INPUT_CLASS}
                       aria-label="Limit generation health to the most recent N rolls"
                     />

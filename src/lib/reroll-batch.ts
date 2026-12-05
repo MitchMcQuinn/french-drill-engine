@@ -1,5 +1,9 @@
 import { generateApprovedDrill } from "@/lib/llm/generate-drill";
 import { listGateRerolls } from "@/db/repository";
+import type {
+  RerollBatchDoneEvent,
+  RerollBatchProgressEvent,
+} from "@/lib/reroll-batch-progress";
 
 export const REROLL_BATCH_MAX = 100;
 
@@ -15,6 +19,7 @@ export type RerollBatchResult = {
 export async function runRerollBatchGenerate(params: {
   count: number;
   viewerId?: string;
+  onProgress?: (event: RerollBatchProgressEvent) => void | Promise<void>;
 }): Promise<RerollBatchResult> {
   const requested = Math.max(1, Math.min(REROLL_BATCH_MAX, Math.floor(params.count)));
   const before = listGateRerolls(500).length;
@@ -40,6 +45,15 @@ export async function runRerollBatchGenerate(params: {
       errors.push(message);
       console.error("[reroll-batch] generate failed", { index: i + 1, message });
     }
+
+    await params.onProgress?.({
+      type: "progress",
+      completed,
+      requested,
+      outcomes: { ...outcomes },
+      deny_reasons: { ...denyReasons },
+      errors: errors.slice(0, 20),
+    });
   }
 
   const after = listGateRerolls(500).length;
@@ -50,6 +64,18 @@ export async function runRerollBatchGenerate(params: {
     deny_reasons: denyReasons,
     denials_logged: Math.max(0, after - before),
     errors: errors.slice(0, 20),
+  };
+}
+
+export function toRerollBatchDoneEvent(result: RerollBatchResult): RerollBatchDoneEvent {
+  return {
+    type: "done",
+    requested: result.requested,
+    completed: result.completed,
+    outcomes: result.outcomes,
+    deny_reasons: result.deny_reasons,
+    denials_logged: result.denials_logged,
+    errors: result.errors,
   };
 }
 

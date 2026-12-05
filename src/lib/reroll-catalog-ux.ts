@@ -94,6 +94,10 @@ export const REROLL_HEALTH_SEQUENCE_BUCKET_SIZE = 10;
 
 export const REROLL_HEALTH_RECENT_LIMIT_MAX = 5000;
 
+/** localStorage key for the Generation health "Latest N" filter. */
+export const REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY =
+  "french-drill-engine:reroll-health-recent-limit" as const;
+
 /**
  * Parse the Generation health "latest N" input.
  * Empty / invalid → null (all-time). Positive integers are clamped to the max.
@@ -104,6 +108,45 @@ export function parseRerollHealthRecentLimit(raw: string): number | null {
   const n = Number(trimmed);
   if (!Number.isFinite(n) || n <= 0) return null;
   return Math.min(Math.floor(n), REROLL_HEALTH_RECENT_LIMIT_MAX);
+}
+
+/** Canonical string to persist for a Latest N value (empty = all-time). */
+export function serializeRerollHealthRecentLimitRaw(raw: string): string {
+  const limit = parseRerollHealthRecentLimit(raw);
+  return limit == null ? "" : String(limit);
+}
+
+/** Read the persisted Latest N filter from localStorage (browser only). */
+export function readStoredRerollHealthRecentLimitRaw(
+  storage: Pick<Storage, "getItem"> | null | undefined = typeof window === "undefined"
+    ? null
+    : window.localStorage
+): string {
+  if (!storage) return "";
+  try {
+    const raw = storage.getItem(REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY) ?? "";
+    return serializeRerollHealthRecentLimitRaw(raw);
+  } catch {
+    return "";
+  }
+}
+
+/** Persist the Latest N filter (or clear it when blank / invalid). */
+export function writeStoredRerollHealthRecentLimitRaw(
+  raw: string,
+  storage: Pick<Storage, "setItem" | "removeItem"> | null | undefined = typeof window ===
+  "undefined"
+    ? null
+    : window.localStorage
+): void {
+  if (!storage) return;
+  const serialized = serializeRerollHealthRecentLimitRaw(raw);
+  try {
+    if (!serialized) storage.removeItem(REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY);
+    else storage.setItem(REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY, serialized);
+  } catch {
+    // Ignore quota / private-mode failures; the in-memory value still works.
+  }
 }
 
 /** Newest-first slice of generation outcomes for the health window. */

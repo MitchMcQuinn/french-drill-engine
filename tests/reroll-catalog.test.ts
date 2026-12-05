@@ -15,11 +15,15 @@ import {
   buildRerollHealthTimeline,
   filterRerollCatalogItems,
   parseRerollHealthRecentLimit,
+  readStoredRerollHealthRecentLimitRaw,
+  REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY,
   rerollBanChipLabel,
   rerollCatalogFacets,
   rerollHealthSummary,
   selectRecentGenerationOutcomes,
+  serializeRerollHealthRecentLimitRaw,
   rerollOutcomeLabel,
+  writeStoredRerollHealthRecentLimitRaw,
 } from "@/lib/reroll-catalog-ux";
 import type { GateRerollRecord } from "@/db/repository";
 import type { NodeRecord, PromptRenderOutput, RollResult } from "@/lib/types";
@@ -435,6 +439,36 @@ describe("reroll catalog", () => {
     expect(selectRecentGenerationOutcomes([older, newer], null)).toHaveLength(2);
   });
 
+  it("persists the Generation health Latest N filter across refreshes", () => {
+    expect(serializeRerollHealthRecentLimitRaw("200")).toBe("200");
+    expect(serializeRerollHealthRecentLimitRaw(" 12 ")).toBe("12");
+    expect(serializeRerollHealthRecentLimitRaw("")).toBe("");
+    expect(serializeRerollHealthRecentLimitRaw("abc")).toBe("");
+    expect(serializeRerollHealthRecentLimitRaw("99999")).toBe("5000");
+
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    };
+
+    writeStoredRerollHealthRecentLimitRaw("200", storage);
+    expect(store.get(REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY)).toBe("200");
+    expect(readStoredRerollHealthRecentLimitRaw(storage)).toBe("200");
+
+    writeStoredRerollHealthRecentLimitRaw("", storage);
+    expect(store.has(REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY)).toBe(false);
+    expect(readStoredRerollHealthRecentLimitRaw(storage)).toBe("");
+
+    store.set(REROLL_HEALTH_RECENT_LIMIT_STORAGE_KEY, "not-a-number");
+    expect(readStoredRerollHealthRecentLimitRaw(storage)).toBe("");
+  });
+
   it("wires the admin menu, page, and API", () => {
     const nav = fs.readFileSync(path.resolve(ROOT, "src/components/NavShell.tsx"), "utf8");
     const access = fs.readFileSync(path.resolve(ROOT, "src/lib/access.ts"), "utf8");
@@ -469,6 +503,8 @@ describe("reroll catalog", () => {
     expect(panel).toContain("Generation health");
     expect(panel).toContain("data-reroll-health-recent");
     expect(panel).toContain("parseRerollHealthRecentLimit");
+    expect(panel).toContain("readStoredRerollHealthRecentLimitRaw");
+    expect(panel).toContain("writeStoredRerollHealthRecentLimitRaw");
     expect(panel).toContain("selectRecentGenerationOutcomes");
     expect(panel).toContain("RerollHealthChart");
     expect(panel).toContain("Reroll-required rate by sequence");

@@ -8,7 +8,11 @@ import {
   requireRole,
   viewerDataKey,
 } from "@/lib/api-guard";
-import { parseRerollBatchCount, runRerollBatchGenerate } from "@/lib/reroll-batch";
+import {
+  parseRerollBatchCount,
+  runRerollBatchGenerate,
+  toRerollBatchDoneEvent,
+} from "@/lib/reroll-batch";
 
 export const dynamic = "force-dynamic";
 /** Long batch of Gemini-gated generates (up to 100). */
@@ -17,6 +21,7 @@ export const maxDuration = 800;
 const BodySchema = z
   .object({
     count: z.union([z.number(), z.string()]).optional(),
+    stream: z.boolean().optional(),
   })
   .optional();
 
@@ -56,7 +61,48 @@ export async function POST(request: Request) {
   if (count <= 0) {
     return jsonPrivate({ error: "count must be between 1 and 100." }, { status: 400 });
   }
+  const stream = Boolean(parsed.success && parsed.data?.stream);
 
-  const result = await runRerollBatchGenerate({ count, viewerId });
-  return jsonPrivate(result);
+  if (!stream) {
+    const result = await runRerollBatchGenerate({ count, viewerId });
+    return jsonPrivate(result);
+  }
+
+  const encoder = new TextEncoder();
+  const readable = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const write = (payload: unknown) => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+      };
+      try {
+        const result = await runRerollBatchGenerate({
+          count,
+          viewerId,
+          onProgress: (event) => write(event),
+        });
+        write(toRerollBatchDoneEvent(result));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Batch generate failed.";
+        write({
+          type: "done",
+          requested: count,
+          completed: 0,
+          outcomes: {},
+          deny_reasons: {},
+          denials_logged: 0,
+          errors: [message],
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(readable, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "private, no-store",
+    },
+  });
 }
