@@ -25,6 +25,7 @@ export const BOTTLENECK_ISSUE_CODES = [
   "participle_accent",
   "conjugation_or_auxiliary",
   "indefinite_cod_en",
+  "locative_clitic_y_en",
   "transformation_clitic",
   "missing_elision",
   "missing_accent_note",
@@ -103,13 +104,21 @@ export function collectFinalBottleneckIssues(params: {
   }
 
   if (!line1Only && !line2Correct) {
-    if (analysis.line2.adverbParticipleOrderMismatch && compound && roll.modifier_adverb) {
+    const locative = analysis.locativeClitic;
+    const locativeFail = Boolean(locative && locative.missingExpected);
+
+    if (locativeFail) {
+      // Prefer an explicit à→y / de→en diagnosis over a false word-order flag
+      // (e.g. futur proche + aller can trip adverb/pp detection).
+      issues.push({ code: "locative_clitic_y_en", line: 2, severity: "fail" });
+    } else if (analysis.line2.adverbParticipleOrderMismatch && compound && roll.modifier_adverb) {
       issues.push({
         code: "adverb_position_between_aux_and_pp",
         line: 2,
         severity: "fail",
       });
-    } else if (analysis.line2.orderMismatch || analysis.line2.adverbParticipleOrderMismatch) {
+    } else if (analysis.line2.orderMismatch && !analysis.line2.adverbParticipleOrderMismatch) {
+      // True bag-equal reorder only — not the false adv/pp bit alone.
       issues.push({ code: "word_order", line: 2, severity: "fail" });
     } else if (analysis.line2.participleAccentMismatch) {
       issues.push({ code: "participle_accent", line: 2, severity: "fail" });
@@ -173,6 +182,21 @@ function renderIssue(
       return "The conjugated answer still needs the expected conjugation, auxiliary, or complement.";
     case "indefinite_cod_en":
       return `The transformation still needs the indefinite mapping (${INDEFINITE_COD_CUE}), not the COD pronoun le/la. Past participles with en stay invariable.`;
+    case "locative_clitic_y_en": {
+      const loc = analysis.locativeClitic;
+      if (!loc) {
+        return "The transformation still needs the expected locative clitic (« y » or « en »).";
+      }
+      const cue = loc.cue ? ` for « ${loc.cue} »` : "";
+      const mapping = `${loc.preposition} → ${loc.expected}`;
+      if (loc.usedWrong) {
+        if (loc.expected === "y") {
+          return `The transformation needs « y »${cue} (${mapping}), not « en ». « en » replaces de/du/des phrases; « y » replaces à/au/aux (and other non-de locations).`;
+        }
+        return `The transformation needs « en »${cue} (${mapping}), not « y ». « y » replaces à/au/aux phrases; « en » replaces de/du/des.`;
+      }
+      return `The transformation still needs « ${loc.expected} »${cue} (${mapping}).`;
+    }
     case "transformation_clitic":
       return "The transformation still needs the expected clitic transformation and agreement.";
     case "missing_elision": {

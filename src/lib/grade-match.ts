@@ -55,6 +55,17 @@ export interface AuxiliaryElisionAnalysis {
   usedWrongAuxiliaryFamily: boolean;
 }
 
+/** Wrong or missing y/en on the transformation (à → y, de → en). */
+export interface LocativeCliticDiagnosis {
+  expected: "y" | "en";
+  /** Learner used the other locative clitic (en for y, or y for en). */
+  usedWrong: "y" | "en" | null;
+  /** True when the expected clitic is absent from the transformation. */
+  missingExpected: boolean;
+  cue: string;
+  preposition: string;
+}
+
 export interface MechanicalAnalysis {
   alias: SubjectAlias;
   line1: LineMatch;
@@ -62,6 +73,7 @@ export interface MechanicalAnalysis {
   line1Correct: boolean;
   line2Correct: boolean;
   elision: AuxiliaryElisionAnalysis;
+  locativeClitic: LocativeCliticDiagnosis | null;
 }
 
 const AVOIR_AUX = [
@@ -1124,6 +1136,82 @@ export function analyzeLineMatch(
   };
 }
 
+/** True when a token is (or ends with) the locative clitic y — y, s'y, m'y, n'y… */
+function tokenHasYClitic(token: string): boolean {
+  const t = foldAccents(normToken(token));
+  if (!t) return false;
+  if (t === "y") return true;
+  return /(?:^|')y$/.test(t);
+}
+
+/** True when a token is (or ends with) the locative/quantity clitic en — en, s'en, n'en… */
+function tokenHasEnClitic(token: string): boolean {
+  const t = foldAccents(normToken(token));
+  if (!t) return false;
+  if (t === "en") return true;
+  return /(?:^|')en$/.test(t);
+}
+
+/**
+ * Diagnose wrong/missing y vs en on the transformation.
+ * Only for locative / reflexive-prep mappings (à → y, de → en) — not quantity en on indefinite CODs.
+ */
+export function diagnoseLocativeClitic(
+  userLine2: string,
+  roll: RollResult
+): LocativeCliticDiagnosis | null {
+  const clitics = roll.target_clitics.map((c) => foldAccents(normToken(c)));
+  const prep = foldAccents(normToken(roll.locked_preposition ?? ""));
+  const frameCode = getFrameCode(roll.syntactic_frame);
+
+  let expected: "y" | "en" | null = null;
+  if (clitics.includes("y")) {
+    expected = "y";
+  } else if (
+    clitics.includes("en") &&
+    (prep === "de" || prep === "d" || frameCode === "reflexive_preposition")
+  ) {
+    // Quantity en on an indefinite COD has no locked de-prep and is not
+    // reflexive_preposition — those stay on indefinite_cod_en instead.
+    expected = "en";
+  } else if (
+    prep === "a" ||
+    prep === "dans" ||
+    prep === "sur" ||
+    prep === "chez" ||
+    prep === "au" ||
+    prep === "aux"
+  ) {
+    expected = "y";
+  } else if (prep === "de" || prep === "d") {
+    expected = "en";
+  }
+
+  if (!expected) return null;
+
+  const tokens = tokenizeFrench(userLine2);
+  const hasY = tokens.some(tokenHasYClitic);
+  const hasEn = tokens.some(tokenHasEnClitic);
+  const hasExpected = expected === "y" ? hasY : hasEn;
+  const hasOther = expected === "y" ? hasEn : hasY;
+
+  if (hasExpected) return null;
+
+  const cue =
+    (roll.complement_phrase && roll.complement_phrase.trim()) ||
+    roll.complement_noun?.lemma ||
+    "";
+  const preposition = expected === "y" ? "à" : "de";
+
+  return {
+    expected,
+    usedWrong: hasOther ? (expected === "y" ? "en" : "y") : null,
+    missingExpected: true,
+    cue,
+    preposition,
+  };
+}
+
 export function analyzeDrillSubmission(params: {
   roll: RollResult;
   canonicalLine1: string;
@@ -1155,6 +1243,9 @@ export function analyzeDrillSubmission(params: {
     userLine1: params.userLine1,
     userLine2: line1Only ? "" : params.userLine2,
   });
+  const locativeClitic = line1Only
+    ? null
+    : diagnoseLocativeClitic(params.userLine2, params.roll);
 
   return {
     alias,
@@ -1165,6 +1256,7 @@ export function analyzeDrillSubmission(params: {
       line1.equivalent && !line1.orderMismatch && !elision.missingRequiredElision,
     line2Correct: line1Only ? true : line2.equivalent && !line2.orderMismatch,
     elision,
+    locativeClitic,
   };
 }
 

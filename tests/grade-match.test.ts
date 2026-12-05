@@ -1100,6 +1100,121 @@ describe("Deterministic Grammar Bottleneck overview", () => {
     );
 
     expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/immédiatement|compound tenses/);
-    expect(guarded.feedback_summary.toLowerCase()).toMatch(/transformation|clitic/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/transformation|clitic|« en »/);
+  });
+
+  it("explains s'en vs s'y for s'intéresser à (au bruit), not bare word order", () => {
+    const roll = sInteresserFuturProcheRoll();
+    const canonicalLine1 = "On va s'intéresser au bruit déjà, et on part.";
+    const canonicalLine2 = "On va s'y intéresser déjà, et on part.";
+    const userLine1 = "va s'intéresser";
+    const userLine2 = "On va s'en intéresser déjà, et on part.";
+
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1,
+      userLine2,
+    });
+    expect(analysis.line2Correct).toBe(false);
+    expect(analysis.locativeClitic?.expected).toBe("y");
+    expect(analysis.locativeClitic?.usedWrong).toBe("en");
+    expect(analysis.locativeClitic?.cue).toMatch(/au bruit/i);
+
+    const guarded = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary:
+          "The transformation word order is not quite right. Check the highlighted differences below.",
+        error_nodes: [roll.verb.node_id],
+        mastered_nodes: [
+          roll.clause_form.node_id,
+          roll.tense_mood.node_id,
+          roll.syntactic_frame.node_id,
+        ],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+      roll
+    );
+
+    expect(guarded.feedback_summary.toLowerCase()).not.toMatch(/word order/);
+    expect(guarded.feedback_summary).toMatch(/« y »/);
+    expect(guarded.feedback_summary).toMatch(/au bruit/i);
+    expect(guarded.feedback_summary).toMatch(/à → y/);
+    expect(guarded.feedback_summary).toMatch(/not « en »/);
+    expect(guarded.feedback_summary.toLowerCase()).toMatch(/de\/du\/des/);
+  });
+
+  it("explains wrong y for a de → en reflexive (se servir)", () => {
+    const roll = seServirFuturProcheRoll();
+    const canonicalLine1 = "Tu vas te servir du dictionnaire.";
+    const canonicalLine2 = "Tu vas t'en servir.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1: canonicalLine1,
+      userLine2: "Tu vas t'y servir.",
+    });
+    expect(analysis.locativeClitic?.expected).toBe("en");
+    expect(analysis.locativeClitic?.usedWrong).toBe("y");
+
+    const summary = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary: "Word order is not quite right.",
+        error_nodes: [roll.verb.node_id],
+        mastered_nodes: [],
+      },
+      analysis,
+      [],
+      roll
+    ).feedback_summary;
+
+    expect(summary.toLowerCase()).not.toMatch(/word order/);
+    expect(summary).toMatch(/« en »/);
+    expect(summary).toMatch(/de → en/);
+    expect(summary).toMatch(/not « y »/);
   });
 });
+
+function sInteresserFuturProcheRoll(): RollResult {
+  return {
+    roll_id: "test-s-interesser-futur-proche",
+    mode_used: "static",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_futur_proche"),
+    syntactic_frame: node("frame_reflexive_preposition"),
+    verb: node("verb_s_interesser"),
+    locked_auxiliary: "être",
+    locked_preposition: "à",
+    complement_noun: node("noun_bruit"),
+    determiner_mode: "definite",
+    determiner_surface: "au",
+    complement_phrase: "au bruit",
+    modifier_adverb: node("adv_deja"),
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["se", "y"],
+    subject: node("subj_on"),
+    active_mechanics: ["reflexive_clustering", "y_replacement"],
+    stage_audits: [],
+  };
+}
