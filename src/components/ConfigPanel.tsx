@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import { PageLoading } from "@/components/LoadingArrows";
 import type { EngineConfigRecord, NodeCategory, NodeRecord } from "@/lib/types";
 import { computeCandidateProbabilities } from "@/lib/engine/weighting";
 import { InfoTooltip } from "@/components/InfoTooltip";
@@ -112,16 +113,9 @@ export function ConfigPanel() {
     return map;
   }, [categoryNodes, config]);
 
-  if (loading || !config) {
-    return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="h-5 w-5 animate-spin text-white" />
-        <span>Loading grammar...</span>
-      </div>
-    );
-  }
-
   return (
+    <PageLoading loading={loading || !config} label="Loading grammar">
+    {config ? (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -242,5 +236,7 @@ export function ConfigPanel() {
         </div>
       </div>
     </div>
+    ) : null}
+    </PageLoading>
   );
 }

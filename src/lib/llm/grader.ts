@@ -14,6 +14,8 @@ import {
   type MechanicalAnalysis,
 } from "@/lib/grade-match";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
+import { polishBottleneckOverviewFeedback } from "./bottleneck-overview-polish";
+import { buildBottleneckOverviewPackage } from "@/lib/bottleneck-overview";
 import {
   alignDrillToClozePolarity,
   remapGradeNodesToClausePolarity,
@@ -55,10 +57,11 @@ const GRADE_RESPONSE_SCHEMA: Schema = {
 const SYSTEM_INSTRUCTION = `You are a precision French syntax & conjugation grader with targeted credit assignment.
 Evaluate the user's Line 1 (conjugated fill-in-the-blank or full sentence) and, when Line 2 is required, Line 2 (clitic / clause transformation) against the rolled constraints.
 When rolled_constraints.line2_required is false (core être / avoir conjugation), this drill has only Line 1. Grade that one sentence. Do not mention Line 2, "both lines", clitics, or a pronoun rewrite. feedback_summary may say "the sentence" (e.g. "Great job! The sentence is correctly written in the present indicative.").
+Learner-facing feedback_summary must discuss only French grammar (tense, mood, auxiliary, clitics, agreement, word order, accents, pronoun choice). Never mention fill-in-the-blank, omitting the subject, partial answers, chips, or that a blank fill is allowed — those are internal grading rules, not tutor copy.
 
 Fuzzy Multi-Answer Validation Rules:
 - ACCEPT all grammatically valid surface forms that satisfy the rolled constraints:
-  * User may write ONLY the blank verb phrase for Line 1 OR the full sentence — accept either if grammatically correct AND word order matches the canonical. A conjugated fill is a complete Line 1 when it matches the blank: one word (sont, est, viennent, ai) or a compound/near-future phrase (a été, est allée, vont descendre). Do NOT fail Line 1 for omitting the rest of the sentence or the locative/object complement (à la gare, les cartons). Never write that a full sentence or "full complement" is required.
+  * User may write ONLY the blank verb phrase for Line 1 OR the full sentence — accept either if grammatically correct AND word order matches the canonical. A conjugated fill is a complete Line 1 when it matches the blank: one word (sont, est, viennent, ai) or a compound/near-future phrase (a été, est allée, vont descendre, ne vais pas être). Do NOT fail Line 1 for omitting the subject pronoun, the rest of the sentence, or the locative/object complement (à la gare, dans l'escalier, les cartons). Never write that a full sentence, "full subject and verb phrase", or "full complement" is required. If the learner's tokens all appear in the canonical (nothing to strike in red) and they covered the blank, PASS the line.
   * Accept both "Est-ce que..." and subject-verb inversion for interrogative clauses.
   * Accept a valid subject pronoun (il / elle / ils / elles / on / nous / vous / tu) that correctly replaces a named NP subject (e.g. "Elles" for "Claire et Sophie", "Ils" for "Les étudiants"). This is NOT an extra/wrong word.
   * After negation (ne … pas / plus / jamais), indefinite and partitive des / du / de la / de l' MUST become de / d' (n'a pas sorti de cartons, NOT des cartons). If the learner used de/d' and the canonical still has des/du/de la, the learner is correct. Do NOT fail the line and do NOT put the complement noun (e.g. noun_cartons) in error_nodes for that.
@@ -79,6 +82,7 @@ Targeted Credit Assignment Rules (CRITICAL):
 - You will be given a strict whitelist of "candidate_node_ids" involved in this drill.
 - ONLY return node IDs from "candidate_node_ids" in error_nodes and mastered_nodes!
 - Put ONLY the specific failing mechanic/grammar node(s) in error_nodes (never blame every node in the sentence when only one rule failed!).
+- If Line 1 is wrong, always include the rolled verb node in error_nodes. A conjugation miss is a verb miss, not only a tense miss. Never put that verb in mastered_nodes when Line 1 failed.
 - Put cleanly executed nodes from candidate_node_ids into mastered_nodes.
 - error_nodes and mastered_nodes must be disjoint.
 - Never put a line in error solely because the learner used the matching subject pronoun instead of the named NP.
@@ -93,12 +97,14 @@ Adjust the grade when needed:
 - Indefinite un/une is a COD. Never call une clé a prepositional object. Line 2 wants en; "Tu en as descendu une" is complete and correct. Using la is a mapping miss — say "indefinite un/une → en".
 - Missing lexical accents (immédiatement, bibliothèque) do not fail a line. PASS the affected line(s) for the same miss and mention "missing accent on X". Past-participle é vs e (monté / monte) still fails.
 - If this drill has only Line 1 (rolled_constraints.line2_required is false, or line2_instruction says conjugation only), do not mention Line 2 or "both lines". Talk about the one sentence.
-- Line 1 may be only the conjugated blank (sont, viennent, a été). That is not incomplete. Do not require the full sentence or the locative complement (à la gare).
+- Line 1 may be only the conjugated blank (sont, viennent, a été, ne vais pas être). That is not incomplete. Do not require the subject pronoun, the full sentence, or the locative complement (à la gare, dans l'escalier). If nothing in the learner's answer is extra/wrong, do not fail them for words they left out of a blank fill.
 - If word order differs from the canonical — especially an adverb after the past participle when the canonical places it between auxiliary and participle — the line is NOT fully correct. Flip a mistaken PASS to false.
 - Politely explain any remaining issues in the feedback_summary (one or two sentences). If you accepted the pronoun but still need to flag word order, lead with the pronoun being fine, then explain the remaining order issue.
+- feedback_summary must discuss only French grammar (tense, mood, auxiliary, clitics, agreement, word order, accents, pronoun choice). Never mention fill-in-the-blank, omitting the subject, partial answers, chips, or that a blank fill is allowed. Those are internal grading rules, not tutor copy.
 - Write French elisions with a plain apostrophe (n'a, l'a, d'escalier). Never backslash-escape apostrophes in feedback_summary or canonical sentences.
 - Elision feedback only for the required auxiliary. If canonical is être (ne sont), do not tell the learner to write n'ont. "ne ont" on an être drill is an auxiliary error, not an elision error. Do not put elision_liaison in error_nodes in that case.
 - Keep error_nodes / mastered_nodes as a disjoint subset of candidate_node_ids.
+- If Line 1 is wrong, include the rolled verb in error_nodes and remove it from mastered_nodes.
 - Preserve canonical_line1 / canonical_line2 from the current grade (do not rewrite the reference answers).
 - canonical_correction MUST be the two canonical French sentences joined by " → ", never feedback prose.`;
 
@@ -173,6 +179,10 @@ function fallbackGrade(params: {
 
     if (isIndicatifPresent(getTenseCode(roll.tense_mood)) && !line1Correct) {
       errorNodes.add(roll.tense_mood.node_id);
+    }
+
+    if (!line1Correct) {
+      errorNodes.add(roll.verb.node_id);
     }
 
     if (!line2Correct && roll.target_clitics.length > 0 && !analysis.line2.orderMismatch) {
@@ -312,7 +322,8 @@ export async function gradeDrillResponse(params: {
   prompt: PromptRenderOutput;
   userLine1: string;
   userLine2: string;
-}): Promise<{ data: GradeOutput; provider: "gemini" | "fallback" }> {
+  mechanicalOnly?: boolean;
+}): Promise<{ data: GradeOutput; provider: "gemini" | "fallback" | "catalog" }> {
   const aligned = alignDrillToClozePolarity(params.roll, params.prompt);
   const roll = aligned.roll;
   const prompt = aligned.prompt;
@@ -333,12 +344,50 @@ export async function gradeDrillResponse(params: {
       )
     );
 
-  if (!isGeminiConfigured()) {
+  /** Rephrase the locked deterministic overview — never re-diagnoses from user input. */
+  const maybePolishOverview = async (grade: GradeOutput): Promise<GradeOutput> => {
+    if (params.mechanicalOnly || !isGeminiConfigured()) return grade;
+    try {
+      const overview = buildBottleneckOverviewPackage({
+        analysis: {
+          ...analysis,
+          line1Correct: grade.line1_correct,
+          line2Correct: grade.line2_correct,
+        },
+        roll,
+        line1Correct: grade.line1_correct,
+        line2Correct: grade.line2_correct,
+      });
+      const polished = await polishBottleneckOverviewFeedback({
+        overview,
+        canonicalLine1: grade.canonical_line1,
+        canonicalLine2: grade.canonical_line2,
+        roll,
+        // Used only to build UI-style highlighted diffs for polish — never sent as raw user lines.
+        userLine1: params.userLine1,
+        userLine2: params.userLine2,
+        line1Correct: grade.line1_correct,
+        line2Correct: grade.line2_correct,
+      });
+      if (!polished) return grade;
+      // French is the primary overview; English is available via UI toggle.
+      return {
+        ...grade,
+        feedback_summary: polished.fr,
+        feedback_summary_en: polished.en,
+      };
+    } catch (err) {
+      console.error("[gradeDrillResponse] overview polish error, keeping deterministic:", err);
+      return grade;
+    }
+  };
+
+  if (params.mechanicalOnly || !isGeminiConfigured()) {
     return {
       data: applyGuards(
         fallbackGrade({ roll, prompt, userLine1: params.userLine1, userLine2: params.userLine2, candidateNodeIds, analysis })
       ),
-      provider: "fallback",
+      provider: params.mechanicalOnly ? "catalog" : "fallback",
     };
   }
 
@@ -404,7 +453,7 @@ export async function gradeDrillResponse(params: {
       }
     }
 
-    return { data: applyGuards(grade), provider: "gemini" };
+    return { data: await maybePolishOverview(applyGuards(grade)), provider: "gemini" };
   } catch (err) {
     console.error("[gradeDrillResponse] Gemini error, using fallback:", err);
     return {

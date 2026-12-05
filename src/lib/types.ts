@@ -53,6 +53,11 @@ export interface VerbMetadata {
   example?: string;
   /** When true, transitive uses never take partitive du/de la as a COD (use un/une or le/la). */
   forbids_partitive_object?: boolean;
+  /**
+   * When true, the verb must not enter Passive voice. Idiomatic transitive
+   * senses (passer des vacances) do not passivize with a par-agent.
+   */
+  forbids_passive?: boolean;
 }
 
 export interface NounMetadata {
@@ -194,6 +199,51 @@ export interface StageAudit {
   effective_probability: number;
 }
 
+export type AdaptiveRollRuleKind = "block_locative_pair" | "block_direct_object_pair";
+
+/** Super-admin manual bans: grammar (clause×tense) or lexicon (verb×noun×frame). */
+/** Grammar×grammar, grammar×lexicon, or lexicon×lexicon(+optional frame). */
+export type CombinationBanKind =
+  | "clause_tense"
+  | "clause_verb"
+  | "verb_noun_frame";
+
+export interface CombinationBanRecord {
+  id: string;
+  kind: CombinationBanKind;
+  clause_code: string | null;
+  tense_code: string | null;
+  frame_code: string | null;
+  verb_node_id: string | null;
+  verb: string;
+  noun_node_id: string | null;
+  noun: string;
+  notes: string;
+  active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdaptiveRollRuleRecord {
+  rule_key: string;
+  kind: AdaptiveRollRuleKind;
+  frame_code: string;
+  verb_node_id: string;
+  verb: string;
+  noun_node_id: string;
+  noun: string;
+  reason_family: string;
+  trigger_reason: string;
+  hit_count: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  activated_at: string | null;
+  last_seen_catalog_key: string;
+  viewer_id: string;
+}
+
 export interface RollResult {
   roll_id: string;
   mode_used: WeightingMode;
@@ -279,7 +329,10 @@ export const GradeOutputSchema = z.object({
   canonical_correction: z.string().min(1),
   canonical_line1: z.string().min(1),
   canonical_line2: z.string().min(1),
+  /** Primary learner-facing overview (French when bilingual polish succeeds). */
   feedback_summary: z.string().min(1),
+  /** English twin of feedback_summary when bilingual polish succeeds. */
+  feedback_summary_en: z.string().min(1).optional(),
   error_nodes: z.array(z.string()).default([]),
   mastered_nodes: z.array(z.string()).default([]),
 });
@@ -310,5 +363,5 @@ export type VerbConjugationTable = z.infer<typeof VerbConjugationTableSchema>;
 export interface GeneratedDrillPayload {
   roll: RollResult;
   prompt: PromptRenderOutput;
-  llm_provider: "gemini" | "fallback" | "replay";
+  llm_provider: "gemini" | "fallback" | "replay" | "catalog" | "null_catalog";
 }

@@ -3,6 +3,12 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
 import { APP_NAME } from "@/lib/brand";
+import {
+  INSTALL_APP_BLURB,
+  INSTALL_APP_LABEL,
+  isIosDevice,
+  isStandaloneDisplay,
+} from "@/lib/pwa-install";
 import { PRACTICE_ACCENT_BAR_VISIBILITY_CLASS } from "@/lib/practice-ux";
 
 const ROOT = path.resolve(process.cwd());
@@ -87,6 +93,34 @@ describe("Chromium PWA installability", () => {
     expect(layout).toContain("ServiceWorkerRegister");
     expect(register).toContain("serviceWorker");
     expect(register).toContain('register("/sw.js")');
+  });
+
+  it("treats standalone and iOS home-screen mode as already installed", () => {
+    expect(isStandaloneDisplay(() => false, false)).toBe(false);
+    expect(isStandaloneDisplay((query) => query === "(display-mode: standalone)", false)).toBe(
+      true
+    );
+    expect(isStandaloneDisplay(() => false, true)).toBe(true);
+    expect(isIosDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(true);
+    expect(isIosDevice("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0")).toBe(false);
+  });
+
+  it("puts an install banner on sign-in that stays off in the installed app", () => {
+    expect(INSTALL_APP_LABEL).toBe("Install the app");
+    expect(INSTALL_APP_BLURB).toMatch(/home screen/i);
+    const signin = fs.readFileSync(path.join(ROOT, "src/app/signin/page.tsx"), "utf8");
+    const banner = fs.readFileSync(path.join(ROOT, "src/components/InstallAppBanner.tsx"), "utf8");
+    expect(signin).toContain("InstallAppBanner");
+    expect(signin).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+    expect(banner).toContain("data-install-app-banner");
+    expect(banner).toContain("data-install-app-button");
+    expect(banner).toContain("INSTALL_APP_LABEL");
+    expect(banner).toContain("isStandaloneDisplay");
+    expect(banner).toContain("beforeinstallprompt");
+    expect(banner).toContain("appinstalled");
+    expect(banner).toContain("promptEvent.prompt");
+    expect(banner).toContain("Add to Home Screen");
+    expect(banner).toContain("if (isStandaloneDisplay()) return");
   });
 
   it("does not show the Practice accent bar on mobile", () => {

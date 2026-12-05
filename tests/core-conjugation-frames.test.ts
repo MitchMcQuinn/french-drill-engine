@@ -302,6 +302,45 @@ describe("Line-1-only grade copy", () => {
     expect(guarded.feedback_summary).toMatch(/The sentence is correctly written/);
   });
 
+  it("credits the verb as an error when Line 1 conjugation is wrong", () => {
+    const roll = coreEtreRoll();
+    const canonical = "Nous sommes à la gare.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1: canonical,
+      canonicalLine2: canonical,
+      userLine1: "étés",
+      userLine2: "étés",
+    });
+    expect(analysis.line1Correct).toBe(false);
+
+    const geminiTenseOnly: GradeOutput = {
+      is_correct: false,
+      line1_correct: false,
+      line2_correct: true,
+      canonical_correction: `${canonical}  →  ${canonical}`,
+      canonical_line1: canonical,
+      canonical_line2: canonical,
+      feedback_summary: "Use the present of être.",
+      error_nodes: [roll.tense_mood.node_id],
+      mastered_nodes: [
+        roll.clause_form.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+      ],
+    };
+
+    const guarded = applyMechanicalGuards(
+      geminiTenseOnly,
+      analysis,
+      [...geminiTenseOnly.error_nodes, ...geminiTenseOnly.mastered_nodes],
+      roll
+    );
+    expect(guarded.error_nodes).toContain(roll.verb.node_id);
+    expect(guarded.mastered_nodes).not.toContain(roll.verb.node_id);
+    expect(guarded.error_nodes).toContain(roll.tense_mood.node_id);
+  });
+
   it("fallback grader talks about the conjugated sentence, not Line 2", async () => {
     const roll = coreEtreRoll();
     const { data } = await withoutGemini(() => renderDrillPrompt(roll));
@@ -324,5 +363,12 @@ describe("Line-1-only grade copy", () => {
     expect(src).toContain("line2_required");
     expect(src).toMatch(/this drill has only Line 1/);
     expect(src).toMatch(/conjugated fill is a complete Line 1/);
+  });
+
+  it("tells Gemini that learner-facing notes must not narrate blank-fill UI rules", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "src/lib/llm/grader.ts"), "utf8");
+    expect(src).toMatch(/feedback_summary must discuss only French grammar/);
+    expect(src).toMatch(/Never mention fill-in-the-blank, omitting the subject/);
+    expect(src).toMatch(/internal grading rules, not tutor copy/);
   });
 });

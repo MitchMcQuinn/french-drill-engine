@@ -3,7 +3,11 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, Flag, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Flag, RotateCcw, X } from "lucide-react";
+import { BottleneckOverviewText } from "@/components/BottleneckOverviewText";
+import { ClozePrompt } from "@/components/ClozePrompt";
+import { PageLoading } from "@/components/LoadingArrows";
+import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
 import { diffFrenchWords, type DiffToken } from "@/lib/diff";
 import {
   PRACTICE_INPUT_INSTRUCTION_CLASS,
@@ -282,13 +286,12 @@ export function PracticeLogPreview({
 
             <div className="px-4 sm:px-6 py-5 space-y-5">
               {loadError ? <p className="text-sm text-rose-400">{loadError}</p> : null}
-              {!preview && !loadError ? (
-                <div className="flex items-center justify-center py-16 text-zinc-400 gap-2">
-                  <Loader2 className="h-5 w-5 animate-spin text-white" />
-                  <span>Loading preview...</span>
-                </div>
-              ) : null}
-
+              <PageLoading
+                loading={!preview && !loadError}
+                label="Loading preview"
+                className="py-16"
+                size="sm"
+              >
               {preview ? (
                 <>
                   <div
@@ -312,7 +315,11 @@ export function PracticeLogPreview({
                         >
                           {preview.is_correct ? "Correct Execution" : "Grammar Bottleneck Detected"}
                         </h2>
-                        <p className="text-sm text-zinc-300">{preview.feedback_summary}</p>
+                        <BottleneckOverviewText
+                          summary={preview.feedback_summary}
+                          summaryEn={preview.feedback_summary_en}
+                          className="text-sm text-zinc-300"
+                        />
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
@@ -345,10 +352,12 @@ export function PracticeLogPreview({
                     <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                       {practiceConjugationCardTitle()}
                     </span>
-                    <p className={PRACTICE_INPUT_INSTRUCTION_CLASS}>{preview.tense_instruction}</p>
-                    <p className="text-xl sm:text-2xl font-medium text-white leading-relaxed">
-                      {preview.line1_prompt}
-                    </p>
+                    <PracticeInputInstruction tenseCode={preview.tense_code} />
+                    <ClozePrompt
+                      text={preview.line1_prompt}
+                      glossTargets={preview.phrase_glosses ?? []}
+                      className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                    />
                     {preview.gender_caption ? (
                       <p className="text-sm text-zinc-400">{preview.gender_caption}</p>
                     ) : null}
@@ -504,6 +513,7 @@ export function PracticeLogPreview({
                   ) : null}
                 </>
               ) : null}
+              </PageLoading>
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createNode, getAllNodes } from "@/db/repository";
+import { createNode, getAllNodesForViewer } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
   API_MAX_ID_CHARS,
@@ -9,6 +9,8 @@ import {
   metadataFitsCap,
   readJsonBody,
   requireApiCaller,
+  requireRole,
+  viewerDataKey,
 } from "@/lib/api-guard";
 import { NODE_CATEGORIES, type NodeCategory } from "@/lib/types";
 
@@ -33,19 +35,22 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const categoryParam = searchParams.get("category");
+  const viewerId = viewerDataKey(caller);
 
   if (categoryParam && NODE_CATEGORIES.includes(categoryParam as NodeCategory)) {
-    const items = getAllNodes(categoryParam as NodeCategory);
+    const items = getAllNodesForViewer(viewerId, categoryParam as NodeCategory);
     return jsonPrivate({ nodes: items });
   }
 
-  const items = getAllNodes();
+  const items = getAllNodesForViewer(viewerId);
   return jsonPrivate({ nodes: items });
 }
 
 export async function POST(request: Request) {
   const caller = await requireApiCaller(request, "nodes-write", API_RATE_LIMITS.nodesWrite);
   if (caller instanceof Response) return caller;
+  const forbidden = requireRole(caller, "super_admin");
+  if (forbidden) return forbidden;
 
   try {
     const body = await readJsonBody(request, API_MAX_BODY_BYTES);

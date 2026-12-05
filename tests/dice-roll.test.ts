@@ -145,6 +145,29 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
     }
   });
 
+  it("never rolls futur proche or infinitif passé under Passive", () => {
+    const rng = makeSeededRng(203);
+    for (let i = 0; i < 40; i++) {
+      const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+        rng,
+        forceClauseNodeId: "clause_passive",
+      });
+      expect(getTenseCode(roll.tense_mood)).not.toBe("futur_proche");
+      expect(getTenseCode(roll.tense_mood)).not.toBe("infinitif_passe");
+      expect(getTenseCode(roll.tense_mood)).not.toBe("imperatif_present");
+    }
+  });
+
+  it("rejects forcing Passive + futur proche", () => {
+    expect(() =>
+      executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
+        rng: makeSeededRng(204),
+        forceClauseNodeId: "clause_passive",
+        forceTenseNodeId: "tense_futur_proche",
+      })
+    ).toThrow(/Forced tense .* was pruned/i);
+  });
+
   it("rolls futur proche when that tense is forced", () => {
     const roll = executeSixStageRoll(SEED_NODES, DEFAULT_CONFIG, {
       rng: makeSeededRng(505),

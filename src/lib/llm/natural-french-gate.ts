@@ -12,7 +12,7 @@ export const NATURAL_FRENCH_GATE_QA_DENY_PAUSE_MS = 600;
 export const NATURAL_FRENCH_GATE_DECISIONS = ["approve", "deny"] as const;
 export type NaturalFrenchGateDecision = (typeof NATURAL_FRENCH_GATE_DECISIONS)[number];
 
-export type NaturalFrenchGateOutcome = "approve" | "retry_cap";
+export type NaturalFrenchGateOutcome = "approve" | "retry_cap" | "catalog_fallback";
 
 export interface NaturalFrenchGateVerdict {
   decision: NaturalFrenchGateDecision;
@@ -56,6 +56,7 @@ APPROVE when:
 DENY when:
 - The French is unidiomatic, calqued, or machine-translated
 - The situation does not make sense (wrong locative, a verb that cannot take that object, Line 1 and Line 2 describe different events)
+- The rolled clause_form is Coordonnée / coordinated and the cloze or canonical Line 1 is a single clause (no et / ou / mais / donc / or / ni / car / puis joining a second finite clause). "Marie va ouvrir cette cave." is DENY. "Marie va ouvrir cette cave, et elle part." is APPROVE. Joining two NPs ("et cette porte") is still DENY.
 
 Keep DENY for real problems, not textbook stiffness. Reason: one short English sentence. Never mention grammar node ids.`;
 
@@ -89,6 +90,7 @@ function gatePrompt(prompt: PromptRenderOutput, roll: RollResult): string {
 
 Verb: ${roll.verb.lemma}
 Frame: ${roll.syntactic_frame.lemma}
+Clause form: ${roll.clause_form.lemma}
 Complement: ${roll.complement_phrase}
 Subject: ${roll.subject.lemma}
 
@@ -150,6 +152,13 @@ export async function runNaturalFrenchGateLoop<T>(params: {
   forceDenies?: number;
   qaDenyPauseMs?: number;
   log?: (entry: NaturalFrenchGateAttemptLog) => void;
+  /** Fired on every deny so admins can catalog why a regenerate was needed. */
+  onDeniedAttempt?: (info: {
+    entry: NaturalFrenchGateAttemptLog;
+    payload: T;
+    willReroll: boolean;
+    maxAttempts: number;
+  }) => void;
 }): Promise<NaturalFrenchGateLoopResult<T>> {
   const maxAttempts = Math.max(1, params.maxAttempts ?? NATURAL_FRENCH_GATE_MAX_ATTEMPTS);
   const forceDenies = Math.max(0, Math.min(params.forceDenies ?? 0, maxAttempts));
@@ -182,7 +191,10 @@ export async function runNaturalFrenchGateLoop<T>(params: {
       return { payload, attempts: attempt, outcome: "approve", logs };
     }
 
-    if (pauseMs > 0 && attempt < maxAttempts) {
+    const willReroll = attempt < maxAttempts;
+    params.onDeniedAttempt?.({ entry, payload, willReroll, maxAttempts });
+
+    if (pauseMs > 0 && willReroll) {
       await new Promise((resolve) => setTimeout(resolve, pauseMs));
     }
   }

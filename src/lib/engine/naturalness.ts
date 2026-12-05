@@ -13,6 +13,22 @@ import {
   isDirectObjectFrame,
   isLocativeIntransitiveFrame,
 } from "./constraints";
+import {
+  INSTITUTION_DEPARTURE_VERBS,
+  INSTITUTION_NOUNS,
+  SOURCE_MOTION_VERBS,
+  STAIRS_LOCATIVE_VERBS,
+  STAIRS_NOUNS,
+  isLocativePairAllowed,
+  nounAllowsChez,
+  nounAllowsLocativePP,
+} from "./locative-pairs";
+
+export {
+  isLocativePairAllowed,
+  nounAllowsChez,
+  nounAllowsLocativePP,
+} from "./locative-pairs";
 
 export type TransitiveDeterminerMode = "definite" | "indefinite" | "indefinite_partitive";
 
@@ -112,26 +128,6 @@ function normalizeFrenchLemma(lemma: string): string {
 }
 
 const DESTINATION_VERBS = new Set(["arriver", "aller", "rester", "retourner"]);
-const SOURCE_MOTION_VERBS = new Set([
-  "descendre",
-  "monter",
-  "sortir",
-  "partir",
-  "venir",
-  "tomber",
-]);
-const INSTITUTION_NOUNS = new Set(["hotel", "gare"]);
-const STAIRS_NOUNS = new Set(["escalier", "marches"]);
-
-/**
- * Stairs like marches are a COD (descendre les marches), not a "dans" locative.
- */
-export function nounAllowsLocativePP(noun: NodeRecord): boolean {
-  const meta = getNounMeta(noun);
-  if (meta.locative_ok === false) return false;
-  if (normalizeFrenchLemma(noun.lemma) === "marches") return false;
-  return true;
-}
 
 /**
  * Verb+noun locative glue. Stage 3 used to pick a random verb prep before the
@@ -144,16 +140,23 @@ export function resolveLocativePreposition(params: {
 }): string {
   const verbLemma = normalizeFrenchLemma(params.verb.lemma);
   const nounLemma = normalizeFrenchLemma(params.noun.lemma);
-  const verbPreps = getVerbMeta(params.verb).prepositions;
+  const verbPreps = getVerbMeta(params.verb).prepositions.filter((p) => {
+    if (p === "chez") return nounAllowsChez(params.noun);
+    return true;
+  });
   const nounMeta = getNounMeta(params.noun);
 
   if (DESTINATION_VERBS.has(verbLemma) && INSTITUTION_NOUNS.has(nounLemma)) {
     return "à";
   }
-  if (SOURCE_MOTION_VERBS.has(verbLemma) && STAIRS_NOUNS.has(nounLemma)) {
+  if (STAIRS_LOCATIVE_VERBS.has(verbLemma) && STAIRS_NOUNS.has(nounLemma)) {
     return "de";
   }
-  if (SOURCE_MOTION_VERBS.has(verbLemma) && INSTITUTION_NOUNS.has(nounLemma) && verbPreps.includes("de")) {
+  if (
+    INSTITUTION_DEPARTURE_VERBS.has(verbLemma) &&
+    INSTITUTION_NOUNS.has(nounLemma) &&
+    verbPreps.includes("de")
+  ) {
     return "de";
   }
   if (verbLemma === "entrer") {
@@ -162,8 +165,15 @@ export function resolveLocativePreposition(params: {
 
   const pool = verbPreps.length > 0 ? verbPreps : ["à"];
   const allowed = nounMeta.locative_prepositions;
-  const filtered = allowed && allowed.length > 0 ? pool.filter((p) => allowed.includes(p)) : pool;
-  const usable = filtered.length > 0 ? filtered : pool;
+  const filtered =
+    allowed && allowed.length > 0 ? pool.filter((p) => allowed.includes(p)) : pool;
+  // Never fall back to verb preps the noun forbids (that reintroduced chez+cave).
+  const usable =
+    filtered.length > 0
+      ? filtered
+      : allowed && allowed.length > 0
+        ? allowed
+        : pool;
   const preferred = nounMeta.preferred_locative_prep;
   if (preferred && usable.includes(preferred)) return preferred;
   if (usable.length === 1) return usable[0] ?? "à";
@@ -180,8 +190,24 @@ function locativePhraseLooksUnnatural(params: {
   if (/\bdans les marches\b/.test(phrase)) return true;
   const verbLemma = normalizeFrenchLemma(params.verb.lemma);
   if (DESTINATION_VERBS.has(verbLemma) && /\bdans l'hôtel\b/.test(phrase)) return true;
+  if (/\bchez (la |le |l[''])?(cave|bibliotheque|bibliothèque|gare|hotel|hôtel)\b/.test(phrase)) {
+    return true;
+  }
+  if (/\bmonter dans (le |un )?vélo\b/.test(phrase) || /\bmonter dans (le |un )?velo\b/.test(phrase)) {
+    return true;
+  }
   if (params.noun && STAIRS_NOUNS.has(normalizeFrenchLemma(params.noun.lemma))) {
     if (/\bdans l'escalier\b/.test(phrase) || /\bdans les marches\b/.test(phrase)) return true;
+    if (verbLemma === "monter" && /\bde l'escalier\b/.test(phrase)) return true;
+  }
+  if (
+    params.noun &&
+    INSTITUTION_NOUNS.has(normalizeFrenchLemma(params.noun.lemma)) &&
+    SOURCE_MOTION_VERBS.has(verbLemma) &&
+    !INSTITUTION_DEPARTURE_VERBS.has(verbLemma) &&
+    /\bde (la gare|l'hôtel|l'hotel)\b/.test(phrase)
+  ) {
+    return true;
   }
   return false;
 }
@@ -321,6 +347,16 @@ export function evaluateRollNaturalness(roll: RollResult): NaturalnessIssue[] {
     });
   }
   if (
+    isLocativeIntransitiveFrame(frameCode) &&
+    noun &&
+    !isLocativePairAllowed(roll.verb, noun)
+  ) {
+    issues.push({
+      code: "unnatural_locative_pair",
+      detail: `${roll.verb.lemma} + ${noun.lemma}`,
+    });
+  }
+  if (
     roll.complement_phrase &&
     locativePhraseLooksUnnatural({
       verb: roll.verb,
@@ -331,6 +367,16 @@ export function evaluateRollNaturalness(roll: RollResult): NaturalnessIssue[] {
     issues.push({
       code: "unnatural_locative",
       detail: roll.complement_phrase,
+    });
+  }
+  if (
+    roll.locked_preposition === "chez" &&
+    noun &&
+    !nounAllowsChez(noun)
+  ) {
+    issues.push({
+      code: "chez_non_person",
+      detail: `chez + ${noun.lemma}`,
     });
   }
   return issues;

@@ -342,7 +342,8 @@ describe("Practice render wiring", () => {
   it("does not show the Line 2 solution caption and keeps the accent bar hidden on mobile", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).not.toContain("practicePromptIndefiniteCaption");
-    expect(src).toContain("ensureIndefiniteCodCue");
+    const generateHelper = fs.readFileSync(path.resolve(process.cwd(), "src/lib/practice-generate.ts"), "utf8");
+    expect(generateHelper).toContain("ensureIndefiniteCodCue");
     expect(src).toContain("formatGradeFeedback");
     expect(src).toContain("hidden md:block");
     expect(src).toContain("[@media(hover:none)_and_(pointer:coarse)]:hidden!");

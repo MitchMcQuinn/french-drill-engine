@@ -7,7 +7,6 @@ import {
   PRACTICE_EXERCISE_CARD_CLASS,
   PRACTICE_INPUT_INSTRUCTION_CLASS,
   PRACTICE_EXERCISE_FADE_CLASS,
-  PRACTICE_EXERCISE_SKELETON_PULSE_CLASS,
   PRACTICE_INPUT_AUTOCAPITALIZE,
   PRACTICE_INPUT_AUTOCOMPLETE,
   PRACTICE_INPUT_AUTOCORRECT,
@@ -22,6 +21,7 @@ import {
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
   practiceInputInstruction,
+  practiceInputInstructionParts,
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
@@ -39,6 +39,13 @@ import {
   emptyPracticeSession,
   parsePracticeSession,
   practiceSessionSnapshot,
+  clozePromptHasNegation,
+  clozePromptParts,
+  longestCorrectStreakFromAttempts,
+  PRACTICE_CLOZE_ACCENT_CLASS,
+  PRACTICE_CLOZE_BLANK_CLASS,
+  practiceAttemptCountsForStreak,
+  practiceStreakAfterAttempt,
   practiceStreakAfterGradedAttempt,
   practiceStreakAfterSkippedOrRegenerated,
   practiceSubmitEnabled,
@@ -51,10 +58,21 @@ import {
   serializePracticeSession,
   shouldRestorePracticeDrill,
   shouldShowPracticeAccentBar,
+  PRACTICE_NEW_EXERCISE_COOLDOWN_MS,
+  PRACTICE_NEW_EXERCISE_ICON_CLASS,
+  PRACTICE_STREAK_COUNT_CLASS,
+  PRACTICE_STREAK_PILL_CLASS,
+  PRACTICE_VERB_LEMMA_CHIP_CLASS,
+  practiceNewExerciseControlsLocked,
+  practiceVerbGloss,
   shouldShowPracticeExerciseChrome,
   shouldShowPracticeLine2,
+  shouldShowPracticeNewExercise,
   shouldShowPracticeWeightChips,
   shouldShowStickyGradeFooter,
+  adaptiveLikelihoodIncreasePercent,
+  practiceErrorLikelihoodChips,
+  practiceErrorLikelihoodChipText,
 } from "@/lib/practice-ux";
 import type { GeneratedDrillPayload } from "@/lib/types";
 
@@ -87,6 +105,92 @@ describe("Practice UX chrome", () => {
     expect(practiceStreakAfterGradedAttempt(2, true)).toBe(3);
     expect(practiceStreakAfterGradedAttempt(2, false)).toBe(0);
     expect(practiceStreakAfterSkippedOrRegenerated(2)).toBe(2);
+    expect(practiceAttemptCountsForStreak("replay")).toBe(false);
+    expect(practiceAttemptCountsForStreak("catalog")).toBe(true);
+    expect(practiceStreakAfterAttempt(2, true, false)).toBe(2);
+    expect(practiceStreakAfterAttempt(2, false, false)).toBe(2);
+    expect(practiceStreakAfterAttempt(2, true, true)).toBe(3);
+  });
+
+  it("puts a black streak chip with a white border and yellow count in the app header", () => {
+    expect(shouldShowPracticeNewExercise("user")).toBe(false);
+    expect(shouldShowPracticeNewExercise(null)).toBe(false);
+    expect(shouldShowPracticeNewExercise("admin")).toBe(true);
+    expect(shouldShowPracticeNewExercise("super_admin")).toBe(true);
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("bg-black");
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("border-white");
+    expect(PRACTICE_STREAK_PILL_CLASS).toContain("text-white");
+    expect(PRACTICE_STREAK_PILL_CLASS).not.toContain("purple");
+    expect(PRACTICE_STREAK_COUNT_CLASS).toContain("text-yellow-400");
+    expect(PRACTICE_STREAK_PILL_CLASS).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+    expect(PRACTICE_VERB_LEMMA_CHIP_CLASS).toContain("text-yellow-400");
+    expect(PRACTICE_NEW_EXERCISE_ICON_CLASS).toContain("h-6 w-6");
+    expect(practiceVerbGloss({ metadata: { gloss: "to open" } })).toBe("to open");
+    expect(practiceVerbGloss({ metadata: { gloss: "  " } })).toBeNull();
+    expect(practiceVerbGloss({ metadata: {} })).toBeNull();
+    const src = fs.readFileSync(WORKSPACE, "utf8");
+    const chipSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/VerbLemmaChip.tsx"),
+      "utf8"
+    );
+    expect(src).toContain("[data-app-header-end]");
+    expect(src).toContain("createPortal");
+    expect(src).toContain("PRACTICE_STREAK_PILL_CLASS");
+    expect(src).toContain("PRACTICE_STREAK_COUNT_CLASS");
+    expect(src).toContain("VerbLemmaChip");
+    expect(src).toContain("practiceVerbGloss");
+    expect(src).toContain("PRACTICE_NEW_EXERCISE_ICON_CLASS");
+    expect(src).toContain("shouldShowPracticeNewExercise");
+    expect(src).toContain('aria-label="New Exercise"');
+    expect(src).toContain("PRACTICE_NEW_EXERCISE_COOLDOWN_MS");
+    expect(src).toContain("practiceNewExerciseControlsLocked");
+    expect(src).toContain("armNewExerciseCooldown");
+    expect(src).toContain("newExerciseLocked");
+    expect(src).toContain('inline-flex items-center gap-1.5 shrink-0');
+    expect(src.lastIndexOf("className={PRACTICE_NEW_EXERCISE_ICON_CLASS}")).toBeLessThan(
+      src.lastIndexOf("<VerbLemmaChip")
+    );
+    expect(chipSrc).toContain("PRACTICE_VERB_LEMMA_CHIP_CLASS");
+    expect(chipSrc).toContain('data-practice-chrome="verb-lemma-gloss"');
+    expect(chipSrc).toContain("role=\"tooltip\"");
+    expect(src).not.toContain(">New Exercise<");
+    expect(src).not.toContain("text-emerald-300 font-mono text-xs");
+  });
+
+  it("freezes New Exercise taps during load and for 2s after the drill lands", () => {
+    expect(PRACTICE_NEW_EXERCISE_COOLDOWN_MS).toBe(2000);
+    expect(practiceNewExerciseControlsLocked(true, false)).toBe(true);
+    expect(practiceNewExerciseControlsLocked(false, true)).toBe(true);
+    expect(practiceNewExerciseControlsLocked(false, false)).toBe(false);
+  });
+
+  it("records the longest consecutive correct streak in chronological order", () => {
+    expect(longestCorrectStreakFromAttempts([])).toBe(0);
+    expect(
+      longestCorrectStreakFromAttempts([
+        { is_correct: true, created_at: "2026-12-02T10:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T11:00:00.000Z" },
+        { is_correct: false, created_at: "2026-12-02T12:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T13:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T14:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T15:00:00.000Z" },
+      ])
+    ).toBe(3);
+    expect(
+      longestCorrectStreakFromAttempts([
+        { is_correct: true, created_at: "2026-12-02T10:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T11:00:00.000Z", counts_for_streak: false },
+        { is_correct: true, created_at: "2026-12-02T12:00:00.000Z", counts_for_streak: false },
+        { is_correct: true, created_at: "2026-12-02T13:00:00.000Z" },
+      ])
+    ).toBe(2);
+    expect(
+      longestCorrectStreakFromAttempts([
+        { is_correct: true, created_at: "2026-12-02T16:00:00.000Z" },
+        { is_correct: true, created_at: "2026-12-02T10:00:00.000Z" },
+        { is_correct: false, created_at: "2026-12-02T12:00:00.000Z" },
+      ])
+    ).toBe(1);
   });
 
   it("restores a saved drill and streak instead of generating on refresh", () => {
@@ -168,6 +272,7 @@ describe("Practice UX chrome", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeExerciseChrome");
     expect(src).toContain("showExerciseChrome");
+    expect(src).toContain("showNewExercise");
     expect(src).toContain('data-practice-chrome="practice-header"');
     expect(src).toContain('data-practice-chrome="grade-result"');
     expect(src).toContain('data-practice-chrome="grade-next"');
@@ -261,10 +366,12 @@ describe("Practice both lines at once", () => {
   it("omits Line 1 / Line 2 from card titles, fields, diffs, and grade chips", () => {
     expect(practiceConjugationCardTitle()).toBe("Conjugation & Auxiliary");
     expect(practiceResponseFieldLabel()).toBe("Response");
-    expect(practiceLine1DiffTitle()).toBe("Diff");
+    expect(practiceLine1DiffTitle()).toBe("Review");
     expect(practiceTransformationCardTitle()).toBe("Pronoun / Clause Transformation");
     expect(practiceTransformationFieldLabel()).toBe("Transformation");
-    expect(practiceTransformationDiffTitle()).toBe("Transformation Diff");
+    expect(practiceTransformationDiffTitle()).toBe("Transformation Review");
+    expect(practiceLine1DiffTitle()).not.toMatch(/diff/i);
+    expect(practiceTransformationDiffTitle()).not.toMatch(/diff/i);
     expect(practiceConjugationGradeChip()).toBe("CONJ");
     expect(practiceTransformationGradeChip()).toBe("TRANS");
     expect(practiceConjugationCardTitle()).not.toMatch(/line\s*1/i);
@@ -302,6 +409,50 @@ describe("Practice both lines at once", () => {
     );
     expect(practiceInputInstruction("futur_proche")).toBe("Écrivez la réponse au futur proche.");
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
+    expect(practiceInputInstructionParts("imperatif_present")).toEqual({
+      lead: "Écrivez la réponse à l'",
+      tense: "impératif présent",
+    });
+    expect(practiceInputInstructionParts("futur_proche")).toEqual({
+      lead: "Écrivez la réponse au ",
+      tense: "futur proche",
+    });
+    const instruction = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/PracticeInputInstruction.tsx"),
+      "utf8"
+    );
+    expect(instruction).toContain("data-practice-tense-mood");
+    expect(instruction).toContain("PRACTICE_CLOZE_ACCENT_CLASS");
+    expect(instruction).toContain('data-practice-chrome": "input-instruction"');
+  });
+
+  it("paints cloze blanks and ne/pas in the logo yellow", () => {
+    expect(PRACTICE_CLOZE_ACCENT_CLASS).toBe("text-yellow-400");
+    expect(PRACTICE_CLOZE_BLANK_CLASS).toContain("border-yellow-400");
+    expect(clozePromptHasNegation("Les étudiants ne ______ pas ______ le dictionnaire.")).toBe(
+      true
+    );
+    expect(clozePromptHasNegation("Marie ______ à l'hôtel.")).toBe(false);
+    expect(clozePromptParts("Les étudiants ne ______ pas ______ le dictionnaire.")).toEqual([
+      { kind: "text", text: "Les étudiants " },
+      { kind: "negation", text: "ne" },
+      { kind: "text", text: " " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " " },
+      { kind: "negation", text: "pas" },
+      { kind: "text", text: " " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " le dictionnaire." },
+    ]);
+    expect(
+      clozePromptParts("Marie ______ à l'hôtel.").some((part) => part.kind === "negation")
+    ).toBe(false);
+    expect(clozePromptParts("Julien n'______ pas sorti.").some((part) => part.kind === "negation")).toBe(
+      true
+    );
+    const workspace = fs.readFileSync(WORKSPACE, "utf8");
+    expect(workspace).toContain("ClozePrompt");
+    expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 
   it("uses static French placeholders instead of this drill’s cloze", () => {
@@ -317,18 +468,66 @@ describe("Practice both lines at once", () => {
     expect(shouldShowPracticeWeightChips()).toBe(false);
   });
 
+  it("builds learner-facing error likelihood chips from weight bumps", () => {
+    expect(adaptiveLikelihoodIncreasePercent(50, 60)).toBe(20);
+    expect(adaptiveLikelihoodIncreasePercent(80, 92)).toBe(15);
+    expect(adaptiveLikelihoodIncreasePercent(50, 50)).toBe(0);
+    expect(adaptiveLikelihoodIncreasePercent(0, 10)).toBe(0);
+
+    const chips = practiceErrorLikelihoodChips([
+      {
+        node_id: "verb_s_interesser",
+        lemma: "s'intéresser",
+        before: 50,
+        after: 65,
+        outcome: "error",
+      },
+      {
+        node_id: "aux_eviction",
+        lemma: "Auxiliary eviction",
+        before: 70,
+        after: 60,
+        outcome: "mastered",
+      },
+      {
+        node_id: "clitic_order",
+        lemma: "Clitic order",
+        before: 40,
+        after: 52,
+        outcome: "error",
+      },
+    ]);
+
+    expect(chips).toEqual([
+      { node_id: "verb_s_interesser", label: "s'intéresser", increase_pct: 30 },
+      { node_id: "clitic_order", label: "Clitic order", increase_pct: 30 },
+    ]);
+    expect(practiceErrorLikelihoodChipText(chips[0]!)).toBe("s'intéresser +30%");
+  });
+
   it("wires both lines, the French instruction, static placeholders, and hidden weight chips", () => {
     const src = fs.readFileSync(WORKSPACE, "utf8");
     expect(src).toContain("shouldShowPracticeLine2");
-    expect(src).toContain("practiceInputInstruction");
+    expect(src).toContain("PracticeInputInstruction");
+    expect(src).toContain("line1TenseCode");
     expect(src).toContain("practiceLine1Placeholder");
     expect(src).toContain("practiceLine2Placeholder");
     expect(src).toContain("shouldShowPracticeWeightChips");
+    expect(src).toContain("practiceErrorLikelihoodChips");
+    expect(src).toContain('data-practice-chrome="error-likelihood-chips"');
     expect(src).toContain('data-practice-chrome="line2-task"');
+    const likelihoodChips = src.indexOf('data-practice-chrome="error-likelihood-chips"');
+    const verbReference = src.indexOf('data-practice-chrome="verb-reference"');
+    const line1Diff = src.indexOf("practiceLine1DiffTitle");
+    expect(likelihoodChips).toBeGreaterThan(line1Diff);
+    expect(verbReference).toBeGreaterThan(likelihoodChips);
     expect(src).toContain('data-practice-chrome="line2-input"');
-    expect(src).toContain('data-practice-chrome="input-instruction"');
     expect(src).toContain("PRACTICE_INPUT_INSTRUCTION_CLASS");
     expect(src).toContain('data-practice-chrome="line2-instruction"');
+    expect(src).toContain('data-practice-chrome="hint-link"');
+    expect(src).toContain("underline underline-offset-2");
+    expect(src).not.toContain("Hide Hint");
+    expect(src).not.toContain("EyeOff");
     expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("text-base");
     expect(PRACTICE_INPUT_INSTRUCTION_CLASS).toContain("font-normal");
     expect(PRACTICE_INPUT_INSTRUCTION_CLASS).not.toMatch(/font-medium|text-lg|text-sm/);
@@ -349,13 +548,15 @@ describe("Practice both lines at once", () => {
     expect(src).not.toContain("Line 1 Response");
     expect(src).not.toContain("Line 2 Transformation");
     expect(src).not.toContain("Line 2 Diff");
+    expect(src).not.toContain('"Diff"');
+    expect(src).not.toContain("Transformation Diff");
     expect(src).not.toContain("L1:");
     expect(src).not.toContain("L2:");
     expect(src).not.toMatch(/\? "L1" : "L2"/);
     expect(src).toContain('data-practice-chrome="line1-card"');
     expect(src).toContain('data-practice-chrome="line1-input"');
     const line1Card = src.indexOf('data-practice-chrome="line1-card"');
-    const inputInstruction = src.indexOf('data-practice-chrome="input-instruction"');
+    const inputInstruction = src.indexOf("<PracticeInputInstruction");
     const cloze = src.indexOf("data-practice-cloze");
     const line1Input = src.indexOf('data-practice-chrome="line1-input"');
     const line2Task = src.indexOf('data-practice-chrome="line2-task"');
@@ -470,9 +671,8 @@ describe("Next Exercise transition", () => {
     expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bborder\b/);
     expect(PRACTICE_EXERCISE_CARD_CLASS).not.toMatch(/\bp-\d/);
     expect(PRACTICE_EXERCISE_FADE_CLASS).toBe("practice-exercise-fade");
-    expect(PRACTICE_EXERCISE_SKELETON_PULSE_CLASS).toContain("animate-pulse");
     const css = fs.readFileSync(GLOBALS, "utf8");
-    expect(css).toContain("@keyframes practiceFadeIn");
+    expect(css).toContain("@keyframes appViewIn");
     expect(css).toContain(".practice-exercise-fade");
     expect(css).toContain("prefers-reduced-motion");
   });
@@ -484,12 +684,16 @@ describe("Next Exercise transition", () => {
     expect(src).toContain('data-practice-exercise-surface="skeleton"');
     expect(src).toContain('data-practice-exercise-surface="drill"');
     expect(src).toContain("PRACTICE_EXERCISE_FADE_CLASS");
-    expect(src).toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
+    expect(src).toContain("RollTreeWaitAnimation");
+    expect(src).not.toContain("PRACTICE_EXERCISE_SKELETON_PULSE_CLASS");
+    expect(src).toContain('data-practice-exercise-surface="skeleton"');
     const skeletonBlock = src.slice(
       src.indexOf('data-practice-exercise-surface="skeleton"'),
       src.indexOf('data-practice-exercise-surface="drill"')
     );
-    expect(skeletonBlock).not.toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(skeletonBlock).toContain("PRACTICE_EXERCISE_FADE_CLASS");
+    expect(skeletonBlock).toContain("RollTreeWaitAnimation");
+    expect(skeletonBlock).not.toContain("animate-pulse");
     expect(src).toContain("setFocusedField(null)");
     expect(src).not.toContain("loadingExercise && !drill");
     expect(src).toContain("PRACTICE_ACCENT_BAR_VISIBILITY_CLASS");
@@ -502,9 +706,20 @@ describe("Next Exercise transition", () => {
     expect(replayAttemptIdFromSearch("?replay=att_abc")).toBe("att_abc");
     expect(replayAttemptIdFromSearch("")).toBeNull();
     const src = fs.readFileSync(WORKSPACE, "utf8");
-    expect(src).toContain("replayAttemptIdFromSearch");
-    expect(src).toContain("/api/drill/replay?attemptId=");
+    const generateHelper = fs.readFileSync(
+      path.resolve(process.cwd(), "src/lib/practice-generate.ts"),
+      "utf8"
+    );
+    expect(generateHelper).toContain("replayAttemptIdFromSearch");
+    expect(generateHelper).toContain("/api/drill/replay?attemptId=");
+    expect(src).toContain("readPracticeGenerateContext");
     expect(src).toContain('url.searchParams.delete("replay")');
+    expect(src).toContain("practiceAttemptCountsForStreak(drill.llm_provider)");
+    expect(src).toContain("fromReplay: !practiceAttemptCountsForStreak(drill.llm_provider)");
+    expect(src).toContain("practiceStreakAfterAttempt(");
+    expect(src).not.toContain(
+      "practiceStreakAfterGradedAttempt(prev, graded.grade.is_correct)"
+    );
   });
 
   it("compresses a logbook response into a one-line teaser", () => {

@@ -57,14 +57,17 @@ function createTables(sqlite: Database.Database) {
       is_correct INTEGER NOT NULL,
       canonical_correction TEXT NOT NULL,
       feedback_summary TEXT NOT NULL,
+      feedback_summary_en TEXT NOT NULL DEFAULT '',
       error_nodes_json TEXT NOT NULL,
       mastered_nodes_json TEXT NOT NULL,
       mode_used TEXT NOT NULL,
+      counts_for_streak INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS node_weight_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      viewer_id TEXT NOT NULL DEFAULT '',
       node_id TEXT NOT NULL,
       dynamic_weight REAL NOT NULL,
       error_rate REAL NOT NULL,
@@ -73,6 +76,148 @@ function createTables(sqlite: Database.Database) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_weight_history_node ON node_weight_history(node_id);
+
+    CREATE TABLE IF NOT EXISTS app_users (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'user',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS access_requests (
+      email TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      reviewed_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS shared_drills (
+      catalog_key TEXT PRIMARY KEY,
+      roll_json TEXT,
+      prompt_json TEXT,
+      conjugation_table_json TEXT,
+      approved INTEGER NOT NULL DEFAULT 0,
+      approved_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS viewer_node_stats (
+      viewer_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      dynamic_weight REAL NOT NULL DEFAULT 50,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      errors INTEGER NOT NULL DEFAULT 0,
+      last_seen TEXT,
+      enabled INTEGER,
+      static_weight REAL,
+      PRIMARY KEY (viewer_id, node_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS viewer_engine_config (
+      viewer_id TEXT PRIMARY KEY,
+      dynamic_floor_pct REAL NOT NULL,
+      dynamic_ceiling_pct REAL NOT NULL,
+      decay_alpha REAL NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS usage_daily (
+      viewer_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      uncached_generates INTEGER NOT NULL DEFAULT 0,
+      grades INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (viewer_id, day)
+    );
+
+    CREATE TABLE IF NOT EXISTS gate_rerolls (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      catalog_key TEXT NOT NULL DEFAULT '',
+      attempt INTEGER NOT NULL,
+      max_attempts INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      will_reroll INTEGER NOT NULL,
+      verb TEXT NOT NULL DEFAULT '',
+      tense TEXT NOT NULL DEFAULT '',
+      clause_form TEXT NOT NULL DEFAULT '',
+      frame TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL DEFAULT '',
+      complement TEXT NOT NULL DEFAULT '',
+      line1_prompt TEXT NOT NULL DEFAULT '',
+      expected_line1 TEXT NOT NULL DEFAULT '',
+      expected_line2 TEXT NOT NULL DEFAULT '',
+      llm_provider TEXT NOT NULL DEFAULT '',
+      roll_json TEXT NOT NULL,
+      prompt_json TEXT NOT NULL,
+      viewer_id TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_gate_rerolls_created ON gate_rerolls(created_at);
+
+    CREATE TABLE IF NOT EXISTS generation_outcomes (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      viewer_id TEXT NOT NULL DEFAULT '',
+      outcome TEXT NOT NULL DEFAULT 'approve',
+      attempts INTEGER NOT NULL DEFAULT 1,
+      reroll_count INTEGER NOT NULL DEFAULT 0,
+      llm_provider TEXT NOT NULL DEFAULT '',
+      verb TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at);
+
+    CREATE TABLE IF NOT EXISTS combination_bans (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      clause_code TEXT,
+      tense_code TEXT,
+      frame_code TEXT,
+      verb_node_id TEXT,
+      verb TEXT NOT NULL DEFAULT '',
+      noun_node_id TEXT,
+      noun TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_combination_bans_active ON combination_bans(active, kind);
+
+    CREATE TABLE IF NOT EXISTS adaptive_roll_rules (
+      rule_key TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      frame_code TEXT NOT NULL,
+      verb_node_id TEXT NOT NULL,
+      verb TEXT NOT NULL DEFAULT '',
+      noun_node_id TEXT NOT NULL,
+      noun TEXT NOT NULL DEFAULT '',
+      reason_family TEXT NOT NULL,
+      trigger_reason TEXT NOT NULL,
+      hit_count INTEGER NOT NULL DEFAULT 1,
+      active INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      activated_at TEXT,
+      last_seen_catalog_key TEXT NOT NULL DEFAULT '',
+      viewer_id TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_adaptive_roll_rules_active ON adaptive_roll_rules(active, updated_at);
+
+    CREATE TABLE IF NOT EXISTS null_exercises (
+      catalog_key TEXT PRIMARY KEY,
+      reason TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      hit_count INTEGER NOT NULL DEFAULT 1,
+      line1_prompt TEXT NOT NULL DEFAULT '',
+      verb TEXT NOT NULL DEFAULT '',
+      subject TEXT NOT NULL DEFAULT ''
+    );
   `);
 }
 
@@ -81,8 +226,60 @@ function migrateSchema(sqlite: Database.Database) {
   if (Array.isArray(cols) && !cols.some((c) => c.name === "viewer_id")) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
   }
+  if (Array.isArray(cols) && !cols.some((c) => c.name === "counts_for_streak")) {
+    sqlite.exec(
+      `ALTER TABLE drill_attempts ADD COLUMN counts_for_streak INTEGER NOT NULL DEFAULT 1`
+    );
+  }
+  if (Array.isArray(cols) && !cols.some((c) => c.name === "feedback_summary_en")) {
+    sqlite.exec(
+      `ALTER TABLE drill_attempts ADD COLUMN feedback_summary_en TEXT NOT NULL DEFAULT ''`
+    );
+  }
+  const historyCols = sqlite.pragma("table_info(node_weight_history)") as Array<{ name: string }>;
+  if (Array.isArray(historyCols) && !historyCols.some((c) => c.name === "viewer_id")) {
+    sqlite.exec(`ALTER TABLE node_weight_history ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);
+  }
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_attempts_viewer ON drill_attempts(viewer_id)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_weight_history_viewer ON node_weight_history(viewer_id)`);
   sqlite.exec(`UPDATE engine_config SET mode = 'dynamic' WHERE mode != 'dynamic'`);
+  const viewerStatCols = sqlite.pragma("table_info(viewer_node_stats)") as Array<{ name: string }>;
+  if (Array.isArray(viewerStatCols) && !viewerStatCols.some((c) => c.name === "enabled")) {
+    sqlite.exec(`ALTER TABLE viewer_node_stats ADD COLUMN enabled INTEGER`);
+  }
+  if (Array.isArray(viewerStatCols) && !viewerStatCols.some((c) => c.name === "static_weight")) {
+    sqlite.exec(`ALTER TABLE viewer_node_stats ADD COLUMN static_weight REAL`);
+  }
+  const gateRerollCols = sqlite.pragma("table_info(gate_rerolls)") as Array<{ name: string }>;
+  if (Array.isArray(gateRerollCols) && gateRerollCols.length > 0) {
+    if (!gateRerollCols.some((c) => c.name === "catalog_key")) {
+      sqlite.exec(`ALTER TABLE gate_rerolls ADD COLUMN catalog_key TEXT NOT NULL DEFAULT ''`);
+    }
+  }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_gate_rerolls_catalog_key ON gate_rerolls(catalog_key)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_generation_outcomes_created ON generation_outcomes(created_at)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_adaptive_roll_rules_active ON adaptive_roll_rules(active, updated_at)`);
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS combination_bans (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      clause_code TEXT,
+      tense_code TEXT,
+      frame_code TEXT,
+      verb_node_id TEXT,
+      verb TEXT NOT NULL DEFAULT '',
+      noun_node_id TEXT,
+      noun TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_combination_bans_active ON combination_bans(active, kind)`);
+  // Catalog only keeps Natural-French-approved drills; drop old conjugation-table stubs.
+  sqlite.exec(`DELETE FROM shared_drills WHERE approved = 0`);
 }
 
 export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>>) {
@@ -168,9 +365,11 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
       for (const field of [
         "example",
         "description",
+        "gloss",
         "countability",
         "partitive_ok",
         "forbids_partitive_object",
+        "forbids_passive",
         "position",
         "locative_ok",
         "locative_prepositions",
@@ -217,6 +416,30 @@ export function seedDatabaseIfEmpty(db: ReturnType<typeof drizzle<typeof schema>
       ) {
         parsed.required_location_tags = seed.metadata.required_location_tags;
         changed = true;
+      }
+
+      // Keep collocation tags / valency in sync with seed so production picks up
+      // tighter labile COD allowlists without a destructive reseed.
+      for (const field of [
+        "required_object_tags",
+        "required_location_tags",
+        "semantic_tags",
+        "valency",
+        "aux_transitive",
+        "forbids_partitive_object",
+        "forbids_passive",
+      ] as const) {
+        if (seed.metadata[field] === undefined) {
+          if (parsed[field] !== undefined) {
+            delete parsed[field];
+            changed = true;
+          }
+          continue;
+        }
+        if (JSON.stringify(parsed[field]) !== JSON.stringify(seed.metadata[field])) {
+          parsed[field] = seed.metadata[field];
+          changed = true;
+        }
       }
 
       if (changed) {

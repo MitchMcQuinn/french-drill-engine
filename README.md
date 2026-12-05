@@ -9,3 +9,9 @@ A Next.js app that rolls constrained French grammar drills from weighted seed no
 ![Six-stage dice-roll dependency tree](docs/dice-roll-tree.svg)
 
 *Lookahead drops a clause form unless at least one tense, one frame with a compatible verb+noun, and one subject would survive. Verb locks auxiliary (être/avoir) and, for reflexives, the preposition; locative prepositions wait for the noun in roll 4.*
+
+## Constraint & exclusion reference
+
+Grammar/Lexicon **enable** toggles are soft filters. Hard exclusions (clause↔tense, clause↔frame, frame↔verb valency, noun semantic tags, Line 2 clitics) live in `src/lib/engine/constraints.ts` and related engine modules. Full tables—including frame↔clitic mapping and what the UI does/doesn’t show—are in:
+
+**[docs/constraint-dependencies.md](docs/constraint-dependencies.md)**

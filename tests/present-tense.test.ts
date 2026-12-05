@@ -79,7 +79,7 @@ describe("Présent de l'indicatif UI surfaces", () => {
       path.resolve(process.cwd(), "src/lib/config-ux.ts"),
       "utf8"
     );
-    expect(workspace).toContain("practiceInputInstruction");
+    expect(workspace).toContain("PracticeInputInstruction");
     expect(workspace).toContain("getTenseCode(drill.roll.tense_mood)");
     expect(workspace).not.toContain("Target Structure");
     expect(workspace).toContain("hidden md:block");

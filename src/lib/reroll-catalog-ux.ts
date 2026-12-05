@@ -1,0 +1,132 @@
+import type { GateRerollRecord, GenerationOutcomeRecord } from "@/db/repository";
+
+export function rerollCatalogPageBlurb(): string {
+  return "Natural-French gate denials that triggered a regenerate. Use these reasons to spot recurring prompt or roll problems.";
+}
+
+export type RerollCatalogFilters = {
+  q: string;
+  verb: string;
+  reason: string;
+};
+
+export const EMPTY_REROLL_FILTERS: RerollCatalogFilters = {
+  q: "",
+  verb: "",
+  reason: "",
+};
+
+export type RerollCatalogFacets = {
+  verbs: string[];
+  reasons: string[];
+};
+
+export const EMPTY_REROLL_FACETS: RerollCatalogFacets = {
+  verbs: [],
+  reasons: [],
+};
+
+export function rerollCatalogFacets(items: GateRerollRecord[]): RerollCatalogFacets {
+  const verbs = new Set<string>();
+  const reasons = new Set<string>();
+  for (const item of items) {
+    if (item.verb.trim()) verbs.add(item.verb.trim());
+    if (item.reason.trim()) reasons.add(item.reason.trim());
+  }
+  return {
+    verbs: [...verbs].sort((a, b) => a.localeCompare(b, "fr")),
+    reasons: [...reasons].sort((a, b) => a.localeCompare(b, "en")),
+  };
+}
+
+export function filterRerollCatalogItems(
+  items: GateRerollRecord[],
+  filters: RerollCatalogFilters
+): GateRerollRecord[] {
+  const q = filters.q.trim().toLowerCase();
+  const verb = filters.verb.trim().toLowerCase();
+  const reason = filters.reason.trim().toLowerCase();
+  return items.filter((item) => {
+    if (verb && item.verb.toLowerCase() !== verb) return false;
+    if (reason && item.reason.toLowerCase() !== reason) return false;
+    if (!q) return true;
+    const haystack = [
+      item.reason,
+      item.verb,
+      item.tense,
+      item.clause_form,
+      item.frame,
+      item.subject,
+      item.complement,
+      item.line1_prompt,
+      item.expected_line1,
+      item.expected_line2,
+    ]
+      .join("\n")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export function rerollOutcomeLabel(item: GateRerollRecord): string {
+  return item.will_reroll ? "Rerolled" : "Retry cap";
+}
+
+
+export type RerollHealthPoint = {
+  bucket_start: string;
+  total: number;
+  reroll_required: number;
+  first_pass: number;
+  fallback_or_cap: number;
+  error_rate_pct: number;
+};
+
+export const REROLL_HEALTH_SEQUENCE_BUCKET_SIZE = 10;
+
+export function rerollHealthSummary(rows: GenerationOutcomeRecord[]): {
+  total: number;
+  first_pass: number;
+  reroll_required: number;
+  fallback_or_cap: number;
+  error_rate_pct: number;
+} {
+  const total = rows.length;
+  const rerollRequired = rows.filter((r) => r.reroll_count > 0 || r.outcome !== "approve").length;
+  const firstPass = rows.filter((r) => r.reroll_count === 0 && r.outcome === "approve").length;
+  const fallbackOrCap = rows.filter((r) => r.outcome !== "approve").length;
+  return {
+    total,
+    first_pass: firstPass,
+    reroll_required: rerollRequired,
+    fallback_or_cap: fallbackOrCap,
+    error_rate_pct: total > 0 ? Math.round((rerollRequired / total) * 1000) / 10 : 0,
+  };
+}
+
+export function buildRerollHealthTimeline(rows: GenerationOutcomeRecord[]): RerollHealthPoint[] {
+  const ordered = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const points: RerollHealthPoint[] = [];
+  for (let i = 0; i < ordered.length; i += REROLL_HEALTH_SEQUENCE_BUCKET_SIZE) {
+    const bucketRows = ordered.slice(i, i + REROLL_HEALTH_SEQUENCE_BUCKET_SIZE);
+    if (bucketRows.length === 0) continue;
+    const current: RerollHealthPoint = {
+      bucket_start: bucketRows[0]?.created_at ?? new Date().toISOString(),
+      total: 0,
+      reroll_required: 0,
+      first_pass: 0,
+      fallback_or_cap: 0,
+      error_rate_pct: 0,
+    };
+    for (const row of bucketRows) {
+      current.total += 1;
+      const rerolled = row.reroll_count > 0 || row.outcome !== "approve";
+      if (rerolled) current.reroll_required += 1;
+      else current.first_pass += 1;
+      if (row.outcome !== "approve") current.fallback_or_cap += 1;
+    }
+    current.error_rate_pct = Math.round((current.reroll_required / current.total) * 1000) / 10;
+    points.push(current);
+  }
+  return points;
+}

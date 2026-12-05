@@ -8,6 +8,7 @@ primary_region = "iad"
   GEMINI_MODEL = "gemini-3.5-flash-lite"
   NODE_ENV = "production"
   PORT = "3000"
+  APP_URL = "https://french-drill-engine.fly.dev"
 
 [[mounts]]
   source = "french_drill_data"
