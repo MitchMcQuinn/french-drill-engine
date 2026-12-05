@@ -321,6 +321,10 @@ describe("reroll catalog", () => {
         roll: null,
         prompt: null,
         viewer_id: "",
+        ban_applied: true,
+        ban_kind: "verb_noun_frame",
+        ban_id: "ban_ouvrir_porte",
+        ban_label: "ouvrir × porte · COD",
       },
       {
         id: "b",
@@ -343,8 +347,14 @@ describe("reroll catalog", () => {
         roll: null,
         prompt: null,
         viewer_id: "",
+        ban_applied: false,
+        ban_kind: null,
+        ban_id: null,
+        ban_label: "",
       },
     ];
+    expect(rerollBanChipLabel(items[0]!)).toBe("Ban · ouvrir × porte · COD");
+    expect(rerollBanChipLabel(items[1]!)).toBeNull();
     expect(rerollOutcomeLabel(items[0]!)).toBe("Rerolled");
     expect(rerollOutcomeLabel(items[1]!)).toBe("Retry cap");
     expect(filterRerollCatalogItems(items, { q: "", verb: "être", reason: "" })).toHaveLength(1);
