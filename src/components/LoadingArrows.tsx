@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { LOADING_FADE_MS, LOADING_REVEAL_DELAY_MS } from "@/lib/loading-ux";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  forceAppViewRepaint,
+  LOADING_FADE_MS,
+  LOADING_REVEAL_DELAY_MS,
+} from "@/lib/loading-ux";
 
 function useDelayedSpinner(loading: boolean): { mounted: boolean; visible: boolean } {
   const [mounted, setMounted] = useState(false);
@@ -88,6 +92,13 @@ export function PageLoading({
   size?: "sm" | "lg";
 }) {
   const { mounted, visible } = useDelayedSpinner(loading);
+
+  useLayoutEffect(() => {
+    if (loading) return;
+    // Content often mounts after the route View Transition snapshot. Without a
+    // paint kick, Chromium can leave the page blank until the user scrolls.
+    forceAppViewRepaint();
+  }, [loading]);
 
   return (
     <div className="relative" aria-busy={loading || undefined}>

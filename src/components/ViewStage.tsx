@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { forceAppViewRepaint } from "@/lib/loading-ux";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -78,6 +79,8 @@ export function useViewTransitionClicks() {
       });
       void transition.finished.finally(() => {
         activeVtRef.current = false;
+        // Async admin panels (rerolls/catalog) may mount after the VT snapshot.
+        forceAppViewRepaint();
       });
     };
 

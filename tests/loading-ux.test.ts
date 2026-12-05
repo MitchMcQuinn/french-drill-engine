@@ -1,7 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { LOADING_FADE_MS, LOADING_REVEAL_DELAY_MS } from "../src/lib/loading-ux";
+import {
+  forceAppViewRepaint,
+  LOADING_FADE_MS,
+  LOADING_REVEAL_DELAY_MS,
+} from "../src/lib/loading-ux";
 import {
   VIEW_FADE_IN_MS,
   VIEW_FADE_OUT_MS,
@@ -36,6 +40,7 @@ describe("view transitions and loading arrows", () => {
     const css = fs.readFileSync(GLOBALS, "utf8");
     expect(src).toContain("LOADING_REVEAL_DELAY_MS");
     expect(src).toContain("LOADING_FADE_MS");
+    expect(src).toContain("forceAppViewRepaint");
     expect(src).toContain("data-app-loading-wait");
     expect(src).toContain("data-app-loading-visible");
     expect(src).toContain("encore-loading-fade");
@@ -43,6 +48,17 @@ describe("view transitions and loading arrows", () => {
     expect(css).toContain(".encore-loading-fade");
     expect(css).toContain(".encore-loading-fade-in");
     expect(css).toContain("ease-in-out");
+    expect(typeof forceAppViewRepaint).toBe("function");
+  });
+
+  it("repaints the app view after async content reveal and view transitions", () => {
+    const arrows = fs.readFileSync(ARROWS, "utf8");
+    const stage = fs.readFileSync(STAGE, "utf8");
+    const css = fs.readFileSync(GLOBALS, "utf8");
+    expect(arrows).toContain("forceAppViewRepaint");
+    expect(stage).toContain("forceAppViewRepaint");
+    expect(css).toContain("overflow: visible");
+    expect(css).toContain("height: auto");
   });
 
   it("fades A out fully, holds empty, then fades B in with no overlap", () => {

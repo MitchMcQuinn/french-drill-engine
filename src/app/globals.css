@@ -140,6 +140,9 @@ input[type="range"]::-moz-range-thumb {
 ::view-transition-group(encore-view) {
   animation-duration: 720ms;
   background-color: #000000;
+  /* Avoid clipping late-mounted content taller than the transition snapshot. */
+  overflow: visible;
+  height: auto;
 }
 
 ::view-transition-image-pair(encore-view) {
