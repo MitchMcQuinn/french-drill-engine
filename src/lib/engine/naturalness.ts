@@ -38,6 +38,7 @@ const COUNTABLE_TAGS = new Set([
   "#pet",
   "#vehicle",
   "#human",
+  "#person",
   "#event",
   "#location",
   "#stairs_path",

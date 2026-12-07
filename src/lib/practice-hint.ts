@@ -5,6 +5,7 @@ import {
   isCoreConjugationFrame,
   isFuturProche,
   isIndicatifPresent,
+  isIndirectObjectFrame,
   isPronounRewriteDirectObjectFrame,
 } from "@/lib/engine/constraints";
 import { getMechanicInfo, type MechanicInfo } from "@/lib/mechanics";
@@ -56,6 +57,10 @@ export function breakdownMechanicLabel(
     return "definite COD → preceding object pronoun";
   }
 
+  if (isIndirectObjectFrame(frameCode)) {
+    return "à + person → lui/leur";
+  }
+
   if (roll.locked_preposition === "de") return "de + place → en";
   if (roll.locked_preposition) return "à/dans/sur + place → y";
   return "pronoun transformation";
@@ -84,6 +89,10 @@ export function hintMechanicLabel(
     if (roll.determiner_mode === "indefinite_partitive") return "partitive → quantity pronoun";
     if (roll.determiner_mode === "indefinite") return "indefinite un/une → quantity pronoun";
     return "definite COD → preceding object pronoun";
+  }
+
+  if (isIndirectObjectFrame(frameCode)) {
+    return "à + person → indirect object pronoun";
   }
 
   if (roll.locked_preposition === "de") return "de + place → source locative pronoun";
@@ -119,6 +128,8 @@ export function hintAuxiliaryLabel(
     case "labile_transitive":
     case "standard_transitive":
       return "transitive — participle agrees only with a preceding direct object";
+    case "standard_indirect":
+      return "indirect object — participle stays invariable with the person pronoun";
     case "reflexive_preposition":
       return "pronominal — agree with the subject unless the participle is invariable";
     default:

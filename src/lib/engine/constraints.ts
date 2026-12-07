@@ -92,6 +92,13 @@ export function isPronounRewriteDirectObjectFrame(
   return code === "labile_transitive" || code === "standard_transitive";
 }
 
+/** Verb + à + person, rewritten with lui / leur (not le/la/y). */
+export function isIndirectObjectFrame(
+  code: SyntacticFrameMetadata["code"] | string
+): boolean {
+  return code === "standard_indirect";
+}
+
 export function getVerbMeta(node: NodeRecord): VerbMetadata {
   const m = node.metadata as Partial<VerbMetadata>;
   return {
@@ -127,6 +134,7 @@ export function getNounMeta(node: NodeRecord): NounMetadata {
       : undefined,
     preferred_locative_prep:
       typeof m.preferred_locative_prep === "string" ? m.preferred_locative_prep : undefined,
+    takes_article: m.takes_article !== false,
   };
 }
 
@@ -223,6 +231,7 @@ export function isVerbCompatibleWithFrame(
   const meta = getVerbMeta(verb);
   const hasIntransMotion = meta.valency.includes("intransitive_motion");
   const hasTransDirect = meta.valency.includes("transitive_direct");
+  const hasTransIndirect = meta.valency.includes("transitive_indirect");
   const hasReflexive = meta.valency.includes("reflexive");
   const hasImpersonal = meta.valency.includes("impersonal");
 
@@ -268,6 +277,8 @@ export function isVerbCompatibleWithFrame(
       return hasTransDirect && verb.lemma !== "avoir";
     case "standard_intransitive":
       return hasIntransMotion && meta.aux_intransitive === "être";
+    case "standard_indirect":
+      return hasTransIndirect && meta.prepositions.includes("à");
     default:
       return false;
   }
@@ -596,6 +607,13 @@ export function computeTargetClitics(params: {
       if (m.number === "pl") clitics.push("les");
       else if (m.gender === "F") clitics.push("la");
       else clitics.push("le");
+    }
+    return clitics;
+  }
+
+  if (isIndirectObjectFrame(frameCode)) {
+    if (noun) {
+      clitics.push(getNounMeta(noun).number === "pl" ? "leur" : "lui");
     }
     return clitics;
   }

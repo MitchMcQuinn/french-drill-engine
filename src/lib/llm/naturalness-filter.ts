@@ -51,7 +51,7 @@ Hard rules:
 - Keep the rolled complement_phrase VERBATIM as the direct object NP. Never rewrite "un dictionnaire" / "le dictionnaire" as partitive "du dictionnaire".
 - Countable direct objects take un/une or le/la/l'/les, never partitive du/de la/de l'. "descendre du dictionnaire" is unnatural (it reads as "come down from the dictionary"). Attested: "descendre un dictionnaire" / "descendre le dictionnaire".
 - After ne … pas, indefinite/partitive objects use de/d' ("de cartons", "de fromage", "d'architecture"). Never keep des/du/de la under pas. Do not rewrite locative PPs such as "de l'escalier".
-- Line 2 clitics MUST match target_clitics (le/la/l'/les for definite objects; en for un/une/du/des). Do not force "en" onto a definite object.
+- Line 2 clitics MUST match target_clitics (le/la/l'/les for definite objects; en for un/une/du/des; lui/leur for à + person). Do not force "en" onto a definite object. Do not use le/la/y for an indirect person complement.
 - You MAY keep a locative PP (de la bibliothèque, dans la cave) AFTER the object NP. Never invent "dans les marches". Prefer "à l'hôtel" over "dans l'hôtel". Countable CODs that are not mass/food stay definite ("les poubelles"), not partitive des.
 - Do not invent a new object noun. Do not blank the object.
 - Keep any subject gender tag on line1_prompt (e.g. "Vous [F/pl]"). Never copy it into the canonical sentences.

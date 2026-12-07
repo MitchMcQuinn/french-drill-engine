@@ -99,6 +99,19 @@ describe("6-Stage Weighted Dependency Engine (Constraint Pruning)", () => {
         expect(clauseCode).not.toBe("imperative");
       }
 
+      if (frameCode === "standard_indirect") {
+        expect(roll.locked_preposition).toBe("à");
+        expect(roll.locked_auxiliary).toBe("avoir");
+        expect(roll.target_clitics).toHaveLength(1);
+        expect(["lui", "leur"]).toContain(roll.target_clitics[0]);
+        expect(roll.target_clitics).not.toContain("le");
+        expect(roll.target_clitics).not.toContain("la");
+        expect(roll.target_clitics).not.toContain("y");
+        expect(getNounMeta(roll.complement_noun!).semantic_tags).toContain("#person");
+        expect(roll.active_mechanics).toContain("prep_pronoun_mismatch");
+        expect(roll.active_mechanics).not.toContain("direct_object_agreement");
+      }
+
       // Invariant 5: countable labile-transitive CODs never take partitive du/de la
       if (
         isDirectObjectFrame(frameCode) &&
