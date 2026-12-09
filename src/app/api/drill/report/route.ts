@@ -11,7 +11,7 @@ import {
   requireApiCaller,
   viewerDataKey,
 } from "@/lib/api-guard";
-import { publishDrillReportToGitHub } from "@/lib/drill-report";
+import { submitLearnerDrillReport } from "@/lib/repo/drill-reports";
 
 export const dynamic = "force-dynamic";
 
@@ -32,17 +32,19 @@ export async function POST(request: Request) {
       return jsonPrivate({ error: "Write a short note about what went wrong." }, { status: 400 });
     }
 
-    const report = getDrillAttemptReportForViewer(viewerDataKey(caller), parsed.data.attemptId);
+    const viewerId = viewerDataKey(caller);
+    const report = getDrillAttemptReportForViewer(viewerId, parsed.data.attemptId);
     if (!report) {
       return jsonPrivate({ error: "Exercise not found" }, { status: 404 });
     }
 
-    const published = await publishDrillReportToGitHub({
+    const filed = await submitLearnerDrillReport({
       report,
       message: parsed.data.message,
       reporterEmail: callerEmail(caller),
+      viewerId,
     });
-    return jsonPrivate(published);
+    return jsonPrivate(filed);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to file report.";
     return jsonPrivate({ error: message }, { status: 500 });

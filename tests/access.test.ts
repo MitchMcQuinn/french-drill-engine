@@ -55,6 +55,7 @@ describe("access roles", () => {
         "/lexicon",
         "/vocabulary",
         "/levels",
+        "/reports",
         "/bans",
       ])
     );

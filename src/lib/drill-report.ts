@@ -86,39 +86,47 @@ export function drillReportNewIssueUrl(
   return `https://github.com/${drillReportGithubRepo()}/issues/new?${params.toString()}`;
 }
 
+/**
+ * Mirror a report to GitHub when DRILL_REPORT_GITHUB_TOKEN / GITHUB_TOKEN is set.
+ * Returns null when no token or the API write fails — callers should still keep
+ * the in-app inbox copy so classmates never need a GitHub login.
+ */
 export async function publishDrillReportToGitHub(params: {
   report: DrillAttemptReportRecord;
   message: string;
   reporterEmail?: string;
   fetchImpl?: typeof fetch;
-}): Promise<{ issueUrl: string; issueNumber: number } | { githubUrl: string }> {
-  const githubUrl = drillReportNewIssueUrl(params.report, params.message, params.reporterEmail);
+}): Promise<{ issueUrl: string; issueNumber: number } | null> {
   const token = drillReportGithubToken();
-  if (!token) return { githubUrl };
+  if (!token) return null;
 
   const fetchImpl = params.fetchImpl ?? fetch;
   const repo = drillReportGithubRepo();
-  const response = await fetchImpl(`https://api.github.com/repos/${repo}/issues`, {
-    method: "POST",
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "encore-drill-report",
-    },
-    body: JSON.stringify({
-      title: drillReportTitle(params.report),
-      body: drillReportBody(params.report, params.message, {
-        reporterEmail: params.reporterEmail,
+  try {
+    const response = await fetchImpl(`https://api.github.com/repos/${repo}/issues`, {
+      method: "POST",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "encore-drill-report",
+      },
+      body: JSON.stringify({
+        title: drillReportTitle(params.report),
+        body: drillReportBody(params.report, params.message, {
+          reporterEmail: params.reporterEmail,
+        }),
       }),
-    }),
-  });
+    });
 
-  if (!response.ok) return { githubUrl };
-  const payload = (await response.json()) as { html_url?: string; number?: number };
-  if (typeof payload.html_url !== "string" || typeof payload.number !== "number") {
-    return { githubUrl };
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { html_url?: string; number?: number };
+    if (typeof payload.html_url !== "string" || typeof payload.number !== "number") {
+      return null;
+    }
+    return { issueUrl: payload.html_url, issueNumber: payload.number };
+  } catch {
+    return null;
   }
-  return { issueUrl: payload.html_url, issueNumber: payload.number };
 }
