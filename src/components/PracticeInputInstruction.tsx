@@ -10,7 +10,7 @@ export function PracticeInputInstruction({
   chrome = false,
 }: {
   tenseCode: string;
-  /** When true, insert yellow « négatif » after « réponse ». */
+  /** When true, cue « à la forme négative » (yellow) before the tense. */
   negative?: boolean;
   chrome?: boolean;
 }) {

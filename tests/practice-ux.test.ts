@@ -411,10 +411,16 @@ describe("Practice both lines at once", () => {
     expect(practiceInputInstruction("futur_proche")).toBe("Écrivez la réponse au futur proche.");
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
     expect(practiceInputInstruction("passe_compose", true)).toBe(
-      "Écrivez la réponse négatif dans le passé composé."
+      "Écrivez la réponse à la forme négative au passé composé."
+    );
+    expect(practiceInputInstruction("plus_que_parfait", true)).toBe(
+      "Écrivez la réponse à la forme négative au plus-que-parfait."
     );
     expect(practiceInputInstruction("imparfait", true)).toBe(
-      "Écrivez la réponse négatif à l'imparfait."
+      "Écrivez la réponse à la forme négative à l'imparfait."
+    );
+    expect(practiceInputInstruction("futur_proche", true)).toBe(
+      "Écrivez la réponse à la forme négative au futur proche."
     );
     expect(practiceInputInstructionParts("imperatif_present")).toEqual({
       before: "Écrivez la réponse ",
@@ -431,11 +437,11 @@ describe("Practice both lines at once", () => {
       lead: "Écrivez la réponse au ",
     });
     expect(practiceInputInstructionParts("passe_compose", true)).toEqual({
-      before: "Écrivez la réponse ",
-      polarity: "négatif",
-      bridge: "dans le ",
+      before: "Écrivez la réponse à la ",
+      polarity: "forme négative",
+      bridge: "au ",
       tense: "passé composé",
-      lead: "Écrivez la réponse négatif dans le ",
+      lead: "Écrivez la réponse à la forme négative au ",
     });
     const instruction = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/PracticeInputInstruction.tsx"),

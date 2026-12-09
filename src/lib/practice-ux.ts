@@ -235,17 +235,23 @@ const TENSE_RESPONSE_PARTS: Record<string, { bridge: string; tense: string }> = 
   futur_proche: { bridge: "au ", tense: "futur proche" },
 };
 
-/** Polarity cue inserted after « réponse » on negative drills (logo yellow in the UI). */
-export const PRACTICE_NEGATIVE_POLARITY_CUE = "négatif" as const;
+/** After « à la forme négative », use « au » instead of affirmative « dans le ». */
+const NEGATIVE_TENSE_BRIDGES: Record<string, string> = {
+  passe_compose: "au ",
+  plus_que_parfait: "au ",
+};
+
+/** Yellow polarity cue on negative drills (« à la forme négative … »). */
+export const PRACTICE_NEGATIVE_POLARITY_CUE = "forme négative" as const;
 
 /** Shared Line 1 tense cue and Line 2 rewrite copy: body paragraph, not a heading. */
 export const PRACTICE_INPUT_INSTRUCTION_CLASS =
   "text-base font-normal leading-relaxed text-zinc-300" as const;
 
 export type PracticeInputInstructionParts = {
-  /** Always « Écrivez la réponse ». */
+  /** Affirmative: « Écrivez la réponse ». Negative: « Écrivez la réponse à la ». */
   before: string;
-  /** Yellow « négatif » when the roll is negative; otherwise omitted. */
+  /** Yellow « forme négative » when the roll is negative; otherwise omitted. */
   polarity: typeof PRACTICE_NEGATIVE_POLARITY_CUE | null;
   /** Preposition before the tense name (« dans le », « à l'», « au »). */
   bridge: string;
@@ -261,11 +267,23 @@ export function practiceInputInstructionParts(
   tenseCode: string,
   negative = false
 ): PracticeInputInstructionParts {
-  const { bridge, tense } = TENSE_RESPONSE_PARTS[tenseCode] ?? TENSE_RESPONSE_PARTS.passe_compose;
-  const before = "Écrivez la réponse ";
-  const polarity = negative ? PRACTICE_NEGATIVE_POLARITY_CUE : null;
-  const lead = polarity ? `${before}${polarity} ${bridge}` : `${before}${bridge}`;
-  return { before, polarity, bridge, tense, lead };
+  const parts = TENSE_RESPONSE_PARTS[tenseCode] ?? TENSE_RESPONSE_PARTS.passe_compose;
+  const tense = parts.tense;
+  if (!negative) {
+    const before = "Écrivez la réponse ";
+    const bridge = parts.bridge;
+    return { before, polarity: null, bridge, tense, lead: `${before}${bridge}` };
+  }
+  const before = "Écrivez la réponse à la ";
+  const polarity = PRACTICE_NEGATIVE_POLARITY_CUE;
+  const bridge = NEGATIVE_TENSE_BRIDGES[tenseCode] ?? parts.bridge;
+  return {
+    before,
+    polarity,
+    bridge,
+    tense,
+    lead: `${before}${polarity} ${bridge}`,
+  };
 }
 
 /** Brief French cue above the Line 1 cloze. */
