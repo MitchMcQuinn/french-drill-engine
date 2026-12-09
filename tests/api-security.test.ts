@@ -114,6 +114,7 @@ describe("API route wiring", () => {
 
   it("keeps custom vocabulary on super admins while personal toggles stay open", () => {
     expect(routeSrc("config/route.ts")).not.toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("config/export/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("nodes/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("lexicon/autotag/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("updateViewerNodePrefs");

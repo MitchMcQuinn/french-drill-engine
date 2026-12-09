@@ -59,6 +59,16 @@ export function listCombinationBans(
   return rows.map(mapRow);
 }
 
+/** Full combination_bans dump for super-admin config export (no UI list cap). */
+export function listCombinationBansForExport(): CombinationBanRecord[] {
+  return getDb()
+    .select()
+    .from(combinationBans)
+    .orderBy(desc(combinationBans.updatedAt))
+    .all()
+    .map(mapRow);
+}
+
 export type CreateCombinationBanInput = {
   kind: CombinationBanKind;
   clause_code?: string | null;
