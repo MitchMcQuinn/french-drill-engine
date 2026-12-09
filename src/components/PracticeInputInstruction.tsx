@@ -6,18 +6,29 @@ import {
 
 export function PracticeInputInstruction({
   tenseCode,
+  negative = false,
   chrome = false,
 }: {
   tenseCode: string;
+  /** When true, insert yellow « négatif » after « réponse ». */
+  negative?: boolean;
   chrome?: boolean;
 }) {
-  const { lead, tense } = practiceInputInstructionParts(tenseCode);
+  const { before, polarity, bridge, tense } = practiceInputInstructionParts(tenseCode, negative);
   return (
     <p
       {...(chrome ? { "data-practice-chrome": "input-instruction" } : {})}
       className={PRACTICE_INPUT_INSTRUCTION_CLASS}
     >
-      {lead}
+      {before}
+      {polarity ? (
+        <>
+          <span data-practice-polarity className={PRACTICE_CLOZE_ACCENT_CLASS}>
+            {polarity}
+          </span>{" "}
+        </>
+      ) : null}
+      {bridge}
       <span data-practice-tense-mood className={PRACTICE_CLOZE_ACCENT_CLASS}>
         {tense}
       </span>

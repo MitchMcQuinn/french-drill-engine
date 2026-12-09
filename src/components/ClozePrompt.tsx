@@ -2,11 +2,7 @@
 
 import React from "react";
 import { PhraseGlossSpan } from "@/components/PhraseGlossSpan";
-import {
-  PRACTICE_CLOZE_ACCENT_CLASS,
-  PRACTICE_CLOZE_BLANK_CLASS,
-  clozePromptParts,
-} from "@/lib/practice-ux";
+import { PRACTICE_CLOZE_BLANK_CLASS, clozePromptParts } from "@/lib/practice-ux";
 import {
   annotatePhraseGlosses,
   type PhraseGlossTarget,
@@ -34,13 +30,6 @@ export function ClozePrompt({
               aria-label="blank"
             >
               &nbsp;
-            </span>
-          );
-        }
-        if (part.kind === "negation") {
-          return (
-            <span key={index} data-cloze-negation className={PRACTICE_CLOZE_ACCENT_CLASS}>
-              {part.text}
             </span>
           );
         }

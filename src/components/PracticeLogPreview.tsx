@@ -352,7 +352,10 @@ export function PracticeLogPreview({
                     <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                       {practiceConjugationCardTitle()}
                     </span>
-                    <PracticeInputInstruction tenseCode={preview.tense_code} />
+                    <PracticeInputInstruction
+                      tenseCode={preview.tense_code}
+                      negative={preview.clause_negative}
+                    />
                     <ClozePrompt
                       text={preview.line1_prompt}
                       glossTargets={preview.phrase_glosses ?? []}

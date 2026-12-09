@@ -1,7 +1,13 @@
 import type { DrillAttemptReportRecord } from "@/db/repository";
 import { getNodeById } from "@/db/repository";
 import { renderBottleneckOverview } from "@/lib/bottleneck-overview";
-import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
+import {
+  getClauseCode,
+  getFrameCode,
+  getSubjectMeta,
+  getTenseCode,
+  getVerbMeta,
+} from "@/lib/engine/constraints";
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { practiceErrorLabel } from "@/lib/error-labels";
 import { analyzeDrillSubmission } from "@/lib/grade-match";
@@ -73,7 +79,11 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
     tense: roll.tense_mood?.lemma ?? "—",
     frame: roll.syntactic_frame?.lemma ?? "—",
     clause_form: roll.clause_form?.lemma ?? "—",
-    tense_instruction: practiceInputInstruction(getTenseCode(roll.tense_mood)),
+    clause_negative: getClauseCode(roll.clause_form) === "negative",
+    tense_instruction: practiceInputInstruction(
+      getTenseCode(roll.tense_mood),
+      getClauseCode(roll.clause_form) === "negative"
+    ),
     tense_code: getTenseCode(roll.tense_mood),
     line1_prompt: prompt.line1_prompt,
     line2_instruction: prompt.line2_instruction,

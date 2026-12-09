@@ -41,6 +41,7 @@ import {
   practiceSessionSnapshot,
   clozePromptHasNegation,
   clozePromptParts,
+  stripVisibleClozeNegation,
   longestCorrectStreakFromAttempts,
   PRACTICE_CLOZE_ACCENT_CLASS,
   PRACTICE_CLOZE_BLANK_CLASS,
@@ -409,47 +410,74 @@ describe("Practice both lines at once", () => {
     );
     expect(practiceInputInstruction("futur_proche")).toBe("Écrivez la réponse au futur proche.");
     expect(practiceInputInstruction("unknown")).toBe("Écrivez la réponse dans le passé composé.");
+    expect(practiceInputInstruction("passe_compose", true)).toBe(
+      "Écrivez la réponse négatif dans le passé composé."
+    );
+    expect(practiceInputInstruction("imparfait", true)).toBe(
+      "Écrivez la réponse négatif à l'imparfait."
+    );
     expect(practiceInputInstructionParts("imperatif_present")).toEqual({
-      lead: "Écrivez la réponse à l'",
+      before: "Écrivez la réponse ",
+      polarity: null,
+      bridge: "à l'",
       tense: "impératif présent",
+      lead: "Écrivez la réponse à l'",
     });
     expect(practiceInputInstructionParts("futur_proche")).toEqual({
-      lead: "Écrivez la réponse au ",
+      before: "Écrivez la réponse ",
+      polarity: null,
+      bridge: "au ",
       tense: "futur proche",
+      lead: "Écrivez la réponse au ",
+    });
+    expect(practiceInputInstructionParts("passe_compose", true)).toEqual({
+      before: "Écrivez la réponse ",
+      polarity: "négatif",
+      bridge: "dans le ",
+      tense: "passé composé",
+      lead: "Écrivez la réponse négatif dans le ",
     });
     const instruction = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/PracticeInputInstruction.tsx"),
       "utf8"
     );
     expect(instruction).toContain("data-practice-tense-mood");
+    expect(instruction).toContain("data-practice-polarity");
     expect(instruction).toContain("PRACTICE_CLOZE_ACCENT_CLASS");
     expect(instruction).toContain('data-practice-chrome": "input-instruction"');
+    expect(instruction).toContain("negative");
+    const workspace = fs.readFileSync(WORKSPACE, "utf8");
+    expect(workspace).toContain("negative={line1Negative}");
   });
 
-  it("paints cloze blanks and ne/pas in the logo yellow", () => {
+  it("paints cloze blanks in the logo yellow and strips visible ne/pas", () => {
     expect(PRACTICE_CLOZE_ACCENT_CLASS).toBe("text-yellow-400");
     expect(PRACTICE_CLOZE_BLANK_CLASS).toContain("border-yellow-400");
     expect(clozePromptHasNegation("Les étudiants ne ______ pas ______ le dictionnaire.")).toBe(
       true
     );
     expect(clozePromptHasNegation("Marie ______ à l'hôtel.")).toBe(false);
+    expect(stripVisibleClozeNegation("Vous [F/pl] ne ______ pas ______ de la cave.")).toBe(
+      "Vous [F/pl] ______ ______ de la cave."
+    );
+    expect(stripVisibleClozeNegation("Julien n'______ pas sorti.")).toBe("Julien ______ sorti.");
     expect(clozePromptParts("Les étudiants ne ______ pas ______ le dictionnaire.")).toEqual([
       { kind: "text", text: "Les étudiants " },
-      { kind: "negation", text: "ne" },
-      { kind: "text", text: " " },
       { kind: "blank", width: 6 },
-      { kind: "text", text: " " },
-      { kind: "negation", text: "pas" },
       { kind: "text", text: " " },
       { kind: "blank", width: 6 },
       { kind: "text", text: " le dictionnaire." },
     ]);
-    expect(
-      clozePromptParts("Marie ______ à l'hôtel.").some((part) => part.kind === "negation")
-    ).toBe(false);
-    expect(clozePromptParts("Julien n'______ pas sorti.").some((part) => part.kind === "negation")).toBe(
-      true
-    );
+    expect(clozePromptParts("Marie ______ à l'hôtel.")).toEqual([
+      { kind: "text", text: "Marie " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " à l'hôtel." },
+    ]);
+    expect(clozePromptParts("Julien n'______ pas sorti.")).toEqual([
+      { kind: "text", text: "Julien " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " sorti." },
+    ]);
     const workspace = fs.readFileSync(WORKSPACE, "utf8");
     expect(workspace).toContain("ClozePrompt");
     expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
