@@ -30,7 +30,6 @@ import { PracticeInputInstruction } from "@/components/PracticeInputInstruction"
 import { RollTreeWaitAnimation } from "@/components/RollTreeWaitAnimation";
 import { buildPracticeHint, grammarBreakdownFacts } from "@/lib/practice-hint";
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
-import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import { formatGradeFeedback } from "@/lib/grade-match";
 import { BottleneckOverviewText } from "@/components/BottleneckOverviewText";
 import { buildPhraseGlossTargets } from "@/lib/practice-phrase-gloss";
@@ -581,11 +580,6 @@ export function DrillWorkspace() {
                         }
                       : {})}
                   />
-                  {practicePromptGenderCaption(drill.prompt, drill.roll) && (
-                    <p className="text-sm text-zinc-400">
-                      {practicePromptGenderCaption(drill.prompt, drill.roll)}
-                    </p>
-                  )}
                   <div data-practice-chrome="line1-input" className="pt-1">
                     <label
                       htmlFor="line1-input"

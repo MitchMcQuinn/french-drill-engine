@@ -60,16 +60,6 @@ export function subjectPromptSurface(roll: RollResult): string {
   return cue ? `${surface} ${cue}` : surface;
 }
 
-export function subjectGenderCaption(roll: RollResult): string | null {
-  const cue = subjectGenderCue(roll);
-  if (!cue) return null;
-  const meta = getSubjectMeta(roll.subject);
-  const gender = meta.gender === "F" ? "feminine" : "masculine";
-  const number = meta.number === "pl" ? "plural" : "singular";
-  const pronoun = meta.pronoun.charAt(0).toUpperCase() + meta.pronoun.slice(1);
-  return `${pronoun} is ${gender} ${number} — agree the past participle.`;
-}
-
 function clozeUsesAmbiguousPronoun(text: string, roll: RollResult): boolean {
   const meta = getSubjectMeta(roll.subject);
   return (
@@ -78,13 +68,15 @@ function clozeUsesAmbiguousPronoun(text: string, roll: RollResult): boolean {
   );
 }
 
-/** Chip / caption on the Practice Line 1 card — only if the cloze still uses the pronoun. */
+/**
+ * Formerly a prose line under the cloze ("Vous is feminine plural — agree…").
+ * The cloze already shows [F/pl]; that caption was redundant coaching — always null.
+ */
 export function practicePromptGenderCaption(
-  prompt: PromptRenderOutput,
-  roll: RollResult
+  _prompt: PromptRenderOutput,
+  _roll: RollResult
 ): string | null {
-  if (!clozeUsesAmbiguousPronoun(prompt.line1_prompt, roll)) return null;
-  return subjectGenderCaption(roll);
+  return null;
 }
 
 export function practicePromptGenderChip(
