@@ -11,6 +11,8 @@ interface AccessUser {
   email: string;
   name: string;
   role: AppRole;
+  levelId: string | null;
+  levelName: string | null;
   createdAt: string;
 }
 
@@ -21,12 +23,20 @@ interface AccessRequest {
   createdAt: string;
 }
 
+interface LevelOption {
+  id: string;
+  name: string;
+}
+
 export function AdminAccessPanel() {
   const [users, setUsers] = useState<AccessUser[]>([]);
   const [requests, setRequests] = useState<AccessRequest[]>([]);
+  const [levels, setLevels] = useState<LevelOption[]>([]);
   const [role, setRole] = useState<AppRole>("user");
   const [email, setEmail] = useState("");
   const [nextRole, setNextRole] = useState<AppRole>("user");
+  const [nextLevelId, setNextLevelId] = useState<string>("");
+  const [approveLevelId, setApproveLevelId] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -42,6 +52,7 @@ export function AdminAccessPanel() {
     }
     setUsers(data.users ?? []);
     setRequests(data.requests ?? []);
+    setLevels(data.levels ?? []);
     setLoading(false);
   }, []);
 
@@ -60,7 +71,11 @@ export function AdminAccessPanel() {
     const res = await fetch("/api/access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, role: nextRole }),
+      body: JSON.stringify({
+        email,
+        role: nextRole,
+        levelId: nextLevelId || null,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -76,11 +91,36 @@ export function AdminAccessPanel() {
     const res = await fetch("/api/access", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: target.email, role: next, name: target.name }),
+      body: JSON.stringify({
+        email: target.email,
+        role: next,
+        name: target.name,
+        levelId: target.levelId,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
       setError(data.error || "Could not update that account.");
+      return;
+    }
+    await load();
+  };
+
+  const changeLevel = async (target: AccessUser, levelId: string) => {
+    setError(null);
+    const res = await fetch("/api/access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: target.email,
+        role: target.role,
+        name: target.name,
+        levelId: levelId || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Could not update that level.");
       return;
     }
     await load();
@@ -106,7 +146,11 @@ export function AdminAccessPanel() {
     const res = await fetch("/api/access/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: target.email, action }),
+      body: JSON.stringify({
+        email: target.email,
+        action,
+        levelId: action === "approve" ? approveLevelId || null : undefined,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -156,8 +200,8 @@ export function AdminAccessPanel() {
       <div>
         <h1 className="text-xl sm:text-2xl font-semibold text-white">Access</h1>
         <p className="text-sm text-zinc-400 mt-0.5">
-          Only emails on this list can practice. Admins can add classmates; super admins can also
-          grant super admin.
+          Only emails on this list can practice. Assign a Level to preset Grammar/Lexicon and hide
+          those menus; leave Level empty so they can customize.
         </p>
       </div>
 
@@ -205,6 +249,18 @@ export function AdminAccessPanel() {
             </option>
           ))}
         </select>
+        <select
+          value={nextLevelId}
+          onChange={(event) => setNextLevelId(event.target.value)}
+          className="rounded-lg border border-zinc-700 bg-black px-3 py-2 text-sm text-white"
+        >
+          <option value="">No level (customizable)</option>
+          {levels.map((level) => (
+            <option key={level.id} value={level.id}>
+              {level.name}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           className="rounded-md bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200"
@@ -216,41 +272,60 @@ export function AdminAccessPanel() {
       {error ? <p className="text-sm text-rose-300">{error}</p> : null}
 
       <div className="rounded-xl border border-zinc-800 overflow-hidden">
-        <div className="px-4 py-3 border-b border-zinc-800">
-          <h2 className="text-sm font-semibold text-white">Requests</h2>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            People who signed in with Google and asked to be added.
-          </p>
+        <div className="px-4 py-3 border-b border-zinc-800 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Requests</h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              People who signed in with Google and asked to be added.
+            </p>
+          </div>
+          {openRequests.length > 0 ? (
+            <label className="text-xs text-zinc-400 flex items-center gap-2">
+              Approve with level
+              <select
+                value={approveLevelId}
+                onChange={(event) => setApproveLevelId(event.target.value)}
+                className="rounded-md border border-zinc-700 bg-black px-2 py-1 text-xs text-white"
+              >
+                <option value="">None</option>
+                {levels.map((level) => (
+                  <option key={level.id} value={level.id}>
+                    {level.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
         <PageLoading loading={loading} label="Loading requests" className="py-8" size="sm">
-        {openRequests.length === 0 ? (
-          <p className="p-4 text-sm text-zinc-500">No pending requests.</p>
-        ) : (
-          <ul className="divide-y divide-zinc-800">
-            {openRequests.map((item) => (
-              <li key={item.email} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
-                <div className="min-w-0 flex-1">
-                  <div className="text-white truncate">{item.name}</div>
-                  <div className="text-[11px] text-zinc-500 truncate">{item.email}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void reviewRequest(item, "approve")}
-                  className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-zinc-200"
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void reviewRequest(item, "deny")}
-                  className="text-xs text-zinc-400 hover:text-white"
-                >
-                  Deny
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+          {openRequests.length === 0 ? (
+            <p className="p-4 text-sm text-zinc-500">No pending requests.</p>
+          ) : (
+            <ul className="divide-y divide-zinc-800">
+              {openRequests.map((item) => (
+                <li key={item.email} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-white truncate">{item.name}</div>
+                    <div className="text-[11px] text-zinc-500 truncate">{item.email}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void reviewRequest(item, "approve")}
+                    className="rounded-md bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-zinc-200"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void reviewRequest(item, "deny")}
+                    className="text-xs text-zinc-400 hover:text-white"
+                  >
+                    Deny
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </PageLoading>
       </div>
 
@@ -269,6 +344,7 @@ export function AdminAccessPanel() {
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500">
                       {user.role.replace("_", " ")}
                       {locked ? " · bootstrap" : ""}
+                      {user.levelName ? ` · ${user.levelName}` : " · customizable"}
                     </div>
                   </div>
                   <select
@@ -280,6 +356,19 @@ export function AdminAccessPanel() {
                     {roleOptions.map((option) => (
                       <option key={option} value={option}>
                         {option.replace("_", " ")}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={user.levelId ?? ""}
+                    disabled={locked}
+                    onChange={(event) => void changeLevel(user, event.target.value)}
+                    className="rounded-md border border-zinc-700 bg-black px-2 py-1 text-xs text-white disabled:opacity-40 max-w-[10rem]"
+                  >
+                    <option value="">No level</option>
+                    {levels.map((level) => (
+                      <option key={level.id} value={level.id}>
+                        {level.name}
                       </option>
                     ))}
                   </select>

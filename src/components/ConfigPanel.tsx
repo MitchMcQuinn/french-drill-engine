@@ -37,6 +37,12 @@ export function ConfigPanel() {
   }, []);
 
   useEffect(() => {
+    void fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((me: { levelLocked?: boolean }) => {
+        if (me.levelLocked) window.location.replace("/");
+      })
+      .catch(() => undefined);
     loadAll();
   }, [loadAll]);
 

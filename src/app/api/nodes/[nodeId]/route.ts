@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { deleteNode, updateNode, updateViewerNodePrefs } from "@/db/repository";
+import {
+  deleteNode,
+  getAppUserLevelId,
+  updateNode,
+  updateViewerNodePrefs,
+} from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
   API_MAX_ID_CHARS,
@@ -12,6 +17,7 @@ import {
   requireRole,
   viewerDataKey,
 } from "@/lib/api-guard";
+import { levelLocksConfigMenus } from "@/lib/levels-ux";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +65,14 @@ export async function PATCH(
       if (!updated) {
         return jsonPrivate({ error: "Node not found" }, { status: 404 });
       }
+    }
+
+    const levelId = caller.email ? getAppUserLevelId(caller.email) : null;
+    if (levelLocksConfigMenus(levelId) && parsed.data.enabled !== undefined) {
+      return jsonPrivate(
+        { error: "Your level locks Grammar and Lexicon. Ask a super admin to change it." },
+        { status: 403 }
+      );
     }
 
     const updated = updateViewerNodePrefs(viewerDataKey(caller), nodeId, {

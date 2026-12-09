@@ -8,6 +8,7 @@ import {
   BookOpen,
   Ban,
   BookPlus,
+  GraduationCap,
   Layers,
   Library,
   LogIn,
@@ -38,6 +39,7 @@ const MENU_ITEMS = [
   { href: "/rerolls", label: "Rerolls", hint: "Gate denials", icon: RefreshCw, minRole: "admin", group: "admin" },
   { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin", group: "admin" },
   { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin", group: "super_admin" },
+  { href: "/levels", label: "Levels", hint: "Preset configs", icon: GraduationCap, minRole: "super_admin", group: "super_admin" },
   { href: "/bans", label: "Combination bans", hint: "Grammar & lexicon", icon: Ban, minRole: "super_admin", group: "super_admin" },
 ] as const;
 
@@ -72,6 +74,8 @@ interface AuthMe {
   googleConfigured: boolean;
   email?: string;
   role?: AppRole | null;
+  levelId?: string | null;
+  levelLocked?: boolean;
   menu?: string[];
 }
 
@@ -136,6 +140,9 @@ export function NavShell({ children }: { children: React.ReactNode }) {
 
   const visibleMenu = MENU_ITEMS.filter((item) => {
     if (!auth?.allowed || !auth.role) return item.minRole === "user";
+    if (auth.levelLocked && (item.href === "/config" || item.href === "/lexicon")) {
+      return false;
+    }
     return roleAtLeast(auth.role, item.minRole);
   });
   const mainItems = visibleMenu.filter((item) => item.group === "main");

@@ -7,6 +7,7 @@ import {
   appUsers,
   drillAttempts,
   engineConfig,
+  levels,
   nodes,
   nodeWeightHistory,
   gateRerolls,
@@ -17,6 +18,7 @@ import {
   viewerEngineConfig,
   viewerNodeStats,
 } from "./schema";
+import { applyLevelToNodes, getLevelById } from "@/lib/repo/levels";
 import {
   BOOTSTRAP_SUPER_ADMIN_EMAIL,
   canAssignRole,
@@ -133,11 +135,29 @@ function loadViewerStatsMap(viewerId: string): Map<
 }
 
 /** Global catalog with this viewer's enabled flags and adaptive weights. */
-export function getAllNodesForViewer(viewerId: string, category?: NodeCategory): NodeRecord[] {
+export function getAllNodesForViewer(
+  viewerId: string,
+  category?: NodeCategory,
+  options?: { levelId?: string | null }
+): NodeRecord[] {
   const base = getAllNodes(category);
-  if (!viewerId) return base;
-  const stats = loadViewerStatsMap(viewerId);
-  return base.map((node) => overlayViewerNode(node, stats.get(node.node_id)));
+  const overlaid = !viewerId
+    ? base
+    : (() => {
+        const stats = loadViewerStatsMap(viewerId);
+        return base.map((node) => overlayViewerNode(node, stats.get(node.node_id)));
+      })();
+  return applyLevelToNodes(overlaid, options?.levelId ?? null);
+}
+
+/** Resolve the allow-list Level for an email and apply it on top of viewer prefs. */
+export function getAllNodesForViewerEmail(
+  viewerId: string,
+  email: string | null | undefined,
+  category?: NodeCategory
+): NodeRecord[] {
+  const levelId = email ? getAppUserLevelId(email) : null;
+  return getAllNodesForViewer(viewerId, category, { levelId });
 }
 
 function overlayViewerNode(
@@ -861,7 +881,38 @@ export function resolveAppRole(email: string): AppRole | null {
   return row.role;
 }
 
-export function listAppUsers(): Array<{ email: string; name: string; role: AppRole; createdAt: string }> {
+export type AppUserRecord = {
+  email: string;
+  name: string;
+  role: AppRole;
+  levelId: string | null;
+  levelName: string | null;
+  createdAt: string;
+};
+
+function resolveLevelName(levelId: string | null | undefined): string | null {
+  if (!levelId) return null;
+  const row = getDb().select().from(levels).where(eq(levels.id, levelId)).get();
+  return row?.name ?? null;
+}
+
+function normalizeAssignedLevelId(levelId: string | null): string | null {
+  if (levelId === null) return null;
+  const trimmed = levelId.trim();
+  if (!trimmed) return null;
+  if (!getLevelById(trimmed)) throw new Error("That level does not exist.");
+  return trimmed;
+}
+
+export function getAppUserLevelId(email: string): string | null {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  if (isBootstrapSuperAdmin(normalized)) return null;
+  const row = getDb().select().from(appUsers).where(eq(appUsers.email, normalized)).get();
+  return row?.levelId ?? null;
+}
+
+export function listAppUsers(): AppUserRecord[] {
   ensureBootstrapSuperAdmin();
   return getDb()
     .select()
@@ -871,6 +922,8 @@ export function listAppUsers(): Array<{ email: string; name: string; role: AppRo
       email: row.email,
       name: row.name,
       role: isAppRole(row.role) ? row.role : "user",
+      levelId: row.levelId ?? null,
+      levelName: resolveLevelName(row.levelId),
       createdAt: row.createdAt,
     }))
     .sort((a, b) => a.email.localeCompare(b.email));
@@ -881,7 +934,9 @@ export function upsertAppUser(params: {
   email: string;
   name?: string;
   role: AppRole;
-}): { email: string; name: string; role: AppRole } {
+  /** Pass null to clear; omit to leave unchanged on update. */
+  levelId?: string | null;
+}): AppUserRecord {
   ensureBootstrapSuperAdmin();
   const email = normalizeEmail(params.email);
   if (!email || !email.includes("@")) {
@@ -900,10 +955,17 @@ export function upsertAppUser(params: {
   }
   const now = new Date().toISOString();
   const name = params.name?.trim() || existing?.name || email;
+  const nextLevelId =
+    params.levelId === undefined
+      ? (existing?.levelId ?? null)
+      : normalizeAssignedLevelId(params.levelId);
+  // Bootstrap SA stays customizable (no level lock).
+  const levelId = isBootstrapSuperAdmin(email) ? null : nextLevelId;
+
   if (existing) {
     getDb()
       .update(appUsers)
-      .set({ role: params.role, name, updatedAt: now })
+      .set({ role: params.role, name, levelId, updatedAt: now })
       .where(eq(appUsers.email, email))
       .run();
   } else {
@@ -913,12 +975,20 @@ export function upsertAppUser(params: {
         email,
         name,
         role: params.role,
+        levelId,
         createdAt: now,
         updatedAt: now,
       })
       .run();
   }
-  return { email, name, role: params.role };
+  return {
+    email,
+    name,
+    role: params.role,
+    levelId,
+    levelName: resolveLevelName(levelId),
+    createdAt: existing?.createdAt ?? now,
+  };
 }
 
 export function removeAppUser(params: { actorRole: AppRole; email: string }): boolean {
@@ -1025,6 +1095,7 @@ export function reviewAccessRequest(params: {
   actorEmail: string;
   email: string;
   action: "approve" | "deny";
+  levelId?: string | null;
 }): AccessRequestRecord {
   const email = normalizeEmail(params.email);
   const existing = getAccessRequest(email);
@@ -1036,6 +1107,7 @@ export function reviewAccessRequest(params: {
       email,
       name: existing.name,
       role: "user",
+      levelId: params.levelId === undefined ? null : params.levelId,
     });
     getDb()
       .update(accessRequests)

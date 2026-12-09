@@ -54,9 +54,18 @@ describe("access roles", () => {
         "/guardrails",
         "/lexicon",
         "/vocabulary",
+        "/levels",
         "/bans",
       ])
     );
+  });
+
+  it("hides Grammar and Lexicon when a Level locks the account", () => {
+    expect(menuHrefsForRole("user", { levelLocked: true })).not.toContain("/config");
+    expect(menuHrefsForRole("user", { levelLocked: true })).not.toContain("/lexicon");
+    expect(menuHrefsForRole("user", { levelLocked: true })).toContain("/guardrails");
+    expect(menuHrefsForRole("admin", { levelLocked: true })).toContain("/admin");
+    expect(menuHrefsForRole("admin", { levelLocked: true })).not.toContain("/config");
   });
 });
 

@@ -81,8 +81,24 @@ function createTables(sqlite: Database.Database) {
       email TEXT PRIMARY KEY,
       name TEXT NOT NULL DEFAULT '',
       role TEXT NOT NULL DEFAULT 'user',
+      level_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS levels (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS level_nodes (
+      level_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (level_id, node_id)
     );
 
     CREATE TABLE IF NOT EXISTS access_requests (
@@ -350,6 +366,28 @@ function migrateSchema(sqlite: Database.Database) {
     );
   `);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_combination_bans_active ON combination_bans(active, kind)`);
+  const appUserCols = sqlite.pragma("table_info(app_users)") as Array<{ name: string }>;
+  if (Array.isArray(appUserCols) && !appUserCols.some((c) => c.name === "level_id")) {
+    sqlite.exec(`ALTER TABLE app_users ADD COLUMN level_id TEXT`);
+  }
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS levels (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS level_nodes (
+      level_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (level_id, node_id)
+    );
+  `);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_level_nodes_level ON level_nodes(level_id)`);
   // Catalog only keeps Natural-French-approved drills; drop old conjugation-table stubs.
   sqlite.exec(`DELETE FROM shared_drills WHERE approved = 0`);
 }

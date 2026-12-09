@@ -60,7 +60,11 @@ export function LexiconManager() {
   useEffect(() => {
     void fetch("/api/auth/me")
       .then((res) => res.json())
-      .then((me: { role?: string }) => {
+      .then((me: { role?: string; levelLocked?: boolean }) => {
+        if (me.levelLocked) {
+          window.location.replace("/");
+          return;
+        }
         setCanDeleteVocabulary(me.role === "super_admin");
       })
       .catch(() => setCanDeleteVocabulary(false));

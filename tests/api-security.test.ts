@@ -120,6 +120,8 @@ describe("API route wiring", () => {
     expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("updateViewerNodePrefs");
     expect(routeSrc("access/route.ts")).toContain('requireRole(caller, "admin")');
     expect(routeSrc("catalog/route.ts")).toContain('requireRole(caller, "admin")');
+    expect(routeSrc("levels/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("levelLocksConfigMenus");
   });
 
   it("caps Line 1 and Line 2 length on grade", () => {
