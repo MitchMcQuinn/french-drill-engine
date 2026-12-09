@@ -16,7 +16,13 @@ import {
 } from "lucide-react";
 import type { GeneratedDrillPayload, GradeOutput, VerbConjugationTable } from "@/lib/types";
 import { diffFrenchWords } from "@/lib/diff";
-import { getFrameCode, getSubjectMeta, getTenseCode, getVerbMeta } from "@/lib/engine/constraints";
+import {
+  getClauseCode,
+  getFrameCode,
+  getSubjectMeta,
+  getTenseCode,
+  getVerbMeta,
+} from "@/lib/engine/constraints";
 import { ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { VerbLemmaChip } from "@/components/VerbLemmaChip";
@@ -454,6 +460,7 @@ export function DrillWorkspace() {
   const line1Placeholder = practiceLine1Placeholder();
   const line2Placeholder = practiceLine2Placeholder();
   const line1TenseCode = drill ? getTenseCode(drill.roll.tense_mood) : "";
+  const line1Negative = drill ? getClauseCode(drill.roll.clause_form) === "negative" : false;
   const exerciseSurface = practiceExerciseSurface(
     loadingExercise || !sessionReady || forceWaitAnim,
     forceWaitAnim ? false : Boolean(drill)
@@ -557,7 +564,11 @@ export function DrillWorkspace() {
                       />
                     </span>
                   </div>
-                  <PracticeInputInstruction tenseCode={line1TenseCode} chrome />
+                  <PracticeInputInstruction
+                    tenseCode={line1TenseCode}
+                    negative={line1Negative}
+                    chrome
+                  />
                   <ClozePrompt
                     text={drill.prompt.line1_prompt}
                     glossTargets={buildPhraseGlossTargets(drill.roll)}

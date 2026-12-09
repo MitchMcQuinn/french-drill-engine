@@ -50,6 +50,8 @@ export interface PracticeLogPreviewDto {
   tense: string;
   frame: string;
   clause_form: string;
+  /** True when the attempt’s clause form is negative (drives yellow « négatif » cue). */
+  clause_negative: boolean;
   tense_instruction: string;
   tense_code: string;
   line1_prompt: string;
@@ -223,27 +225,70 @@ export function practiceSubmitEnabled(
   return line2.trim().length > 0;
 }
 
-const TENSE_RESPONSE_PARTS: Record<string, { lead: string; tense: string }> = {
-  passe_compose: { lead: "Écrivez la réponse dans le ", tense: "passé composé" },
-  plus_que_parfait: { lead: "Écrivez la réponse dans le ", tense: "plus-que-parfait" },
-  infinitif_passe: { lead: "Écrivez la réponse à l'", tense: "infinitif passé" },
-  indicatif_present: { lead: "Écrivez la réponse à l'", tense: "indicatif présent" },
-  imparfait: { lead: "Écrivez la réponse à l'", tense: "imparfait" },
-  imperatif_present: { lead: "Écrivez la réponse à l'", tense: "impératif présent" },
-  futur_proche: { lead: "Écrivez la réponse au ", tense: "futur proche" },
+const TENSE_RESPONSE_PARTS: Record<string, { bridge: string; tense: string }> = {
+  passe_compose: { bridge: "dans le ", tense: "passé composé" },
+  plus_que_parfait: { bridge: "dans le ", tense: "plus-que-parfait" },
+  infinitif_passe: { bridge: "à l'", tense: "infinitif passé" },
+  indicatif_present: { bridge: "à l'", tense: "indicatif présent" },
+  imparfait: { bridge: "à l'", tense: "imparfait" },
+  imperatif_present: { bridge: "à l'", tense: "impératif présent" },
+  futur_proche: { bridge: "au ", tense: "futur proche" },
 };
+
+/** After « à la forme négative », use « au » instead of affirmative « dans le ». */
+const NEGATIVE_TENSE_BRIDGES: Record<string, string> = {
+  passe_compose: "au ",
+  plus_que_parfait: "au ",
+};
+
+/** Yellow polarity cue on negative drills (« à la forme négative … »). */
+export const PRACTICE_NEGATIVE_POLARITY_CUE = "forme négative" as const;
 
 /** Shared Line 1 tense cue and Line 2 rewrite copy: body paragraph, not a heading. */
 export const PRACTICE_INPUT_INSTRUCTION_CLASS =
   "text-base font-normal leading-relaxed text-zinc-300" as const;
 
-export function practiceInputInstructionParts(tenseCode: string): { lead: string; tense: string } {
-  return TENSE_RESPONSE_PARTS[tenseCode] ?? TENSE_RESPONSE_PARTS.passe_compose;
+export type PracticeInputInstructionParts = {
+  /** Affirmative: « Écrivez la réponse ». Negative: « Écrivez la réponse à la ». */
+  before: string;
+  /** Yellow « forme négative » when the roll is negative; otherwise omitted. */
+  polarity: typeof PRACTICE_NEGATIVE_POLARITY_CUE | null;
+  /** Preposition before the tense name (« dans le », « à l'», « au »). */
+  bridge: string;
+  tense: string;
+  /**
+   * Convenience concat of before + optional polarity + bridge for callers that
+   * still expect a single lead string before the tense span.
+   */
+  lead: string;
+};
+
+export function practiceInputInstructionParts(
+  tenseCode: string,
+  negative = false
+): PracticeInputInstructionParts {
+  const parts = TENSE_RESPONSE_PARTS[tenseCode] ?? TENSE_RESPONSE_PARTS.passe_compose;
+  const tense = parts.tense;
+  if (!negative) {
+    const before = "Écrivez la réponse ";
+    const bridge = parts.bridge;
+    return { before, polarity: null, bridge, tense, lead: `${before}${bridge}` };
+  }
+  const before = "Écrivez la réponse à la ";
+  const polarity = PRACTICE_NEGATIVE_POLARITY_CUE;
+  const bridge = NEGATIVE_TENSE_BRIDGES[tenseCode] ?? parts.bridge;
+  return {
+    before,
+    polarity,
+    bridge,
+    tense,
+    lead: `${before}${polarity} ${bridge}`,
+  };
 }
 
 /** Brief French cue above the Line 1 cloze. */
-export function practiceInputInstruction(tenseCode: string): string {
-  const { lead, tense } = practiceInputInstructionParts(tenseCode);
+export function practiceInputInstruction(tenseCode: string, negative = false): string {
+  const { lead, tense } = practiceInputInstructionParts(tenseCode, negative);
   return `${lead}${tense}.`;
 }
 
@@ -260,8 +305,7 @@ export const PRACTICE_CLOZE_BLANK_CLASS =
 
 export type ClozePromptPart =
   | { kind: "text"; text: string }
-  | { kind: "blank"; width: number }
-  | { kind: "negation"; text: string };
+  | { kind: "blank"; width: number };
 
 export function clozePromptHasNegation(prompt: string): boolean {
   const lower = prompt.toLowerCase();
@@ -270,33 +314,82 @@ export function clozePromptHasNegation(prompt: string): boolean {
   return hasNe && hasPas;
 }
 
-/** Split a cloze so blanks (and ne / pas on negative drills) can share the logo yellow. */
+/**
+ * Drop pre-filled ne / n' / pas from the visible cloze so learners write the
+ * full negative (including elision) instead of copying a misleading particle.
+ * Adjacent blanks left only by removing pas (e.g. "______ ______") collapse into
+ * one continuous underline; an adverb between blanks stays visible.
+ * Stored prompts may still contain ne…pas for polarity alignment / grading.
+ */
+export function stripVisibleClozeNegation(prompt: string): string {
+  if (!clozePromptHasNegation(prompt)) return prompt;
+  return prompt
+    .replace(/\bn['’](?=_{3,})/gi, "")
+    .replace(/\bne\b/gi, "")
+    .replace(/\bpas\b/gi, "")
+    .replace(/[^\S\n]{2,}/g, " ")
+    // "ne ______ pas ______" → one blank, matching affirmative compound clozes
+    .replace(/_{3,}(?:\s+_{3,})+/g, (run) => {
+      const total = (run.match(/_/g) ?? []).length;
+      return "_".repeat(Math.max(7, total));
+    })
+    .replace(/\s+([.,!?])/g, "$1")
+    .replace(/^\s+/, "")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")");
+}
+
+/** Merge blank parts separated only by whitespace into one continuous blank. */
+function coalesceWhitespaceSeparatedBlanks(parts: ClozePromptPart[]): ClozePromptPart[] {
+  const out: ClozePromptPart[] = [];
+  for (const part of parts) {
+    if (part.kind === "blank" && out.length >= 2) {
+      const mid = out[out.length - 1]!;
+      const prev = out[out.length - 2]!;
+      if (prev.kind === "blank" && mid.kind === "text" && /^\s*$/.test(mid.text)) {
+        out.pop();
+        out[out.length - 1] = {
+          kind: "blank",
+          width: Math.max(7, prev.width + part.width),
+        };
+        continue;
+      }
+    }
+    if (part.kind === "blank" && out.length >= 1 && out[out.length - 1]!.kind === "blank") {
+      const prev = out[out.length - 1] as { kind: "blank"; width: number };
+      out[out.length - 1] = {
+        kind: "blank",
+        width: Math.max(7, prev.width + part.width),
+      };
+      continue;
+    }
+    out.push(part);
+  }
+  return out;
+}
+
+/** Split a cloze so blanks share the logo yellow; strip visible ne…pas first. */
 export function clozePromptParts(prompt: string): ClozePromptPart[] {
-  const pattern = clozePromptHasNegation(prompt)
-    ? /_{3,}|\bne\b|\bpas\b|n['’]/gi
-    : /_{3,}/g;
+  const surface = stripVisibleClozeNegation(prompt);
+  const pattern = /_{3,}/g;
   const parts: ClozePromptPart[] = [];
   let last = 0;
-  for (const match of prompt.matchAll(pattern)) {
+  for (const match of surface.matchAll(pattern)) {
     const index = match.index ?? 0;
     if (index > last) {
-      parts.push({ kind: "text", text: prompt.slice(last, index) });
+      parts.push({ kind: "text", text: surface.slice(last, index) });
     }
     const token = match[0];
-    if (/^_{3,}$/.test(token)) {
-      parts.push({ kind: "blank", width: token.length });
-    } else {
-      parts.push({ kind: "negation", text: token });
-    }
+    parts.push({ kind: "blank", width: token.length });
     last = index + token.length;
   }
-  if (last < prompt.length) {
-    parts.push({ kind: "text", text: prompt.slice(last) });
+  if (last < surface.length) {
+    parts.push({ kind: "text", text: surface.slice(last) });
   }
   if (parts.length === 0) {
-    return [{ kind: "text", text: prompt }];
+    return [{ kind: "text", text: surface }];
   }
-  return parts;
+  return coalesceWhitespaceSeparatedBlanks(parts);
 }
 
 export function practiceLine1Placeholder(): string {
