@@ -458,14 +458,15 @@ describe("Practice both lines at once", () => {
     );
     expect(clozePromptHasNegation("Marie ______ à l'hôtel.")).toBe(false);
     expect(stripVisibleClozeNegation("Vous [F/pl] ne ______ pas ______ de la cave.")).toBe(
-      "Vous [F/pl] ______ ______ de la cave."
+      "Vous [F/pl] ____________ de la cave."
     );
     expect(stripVisibleClozeNegation("Julien n'______ pas sorti.")).toBe("Julien ______ sorti.");
+    expect(
+      stripVisibleClozeNegation("Julien ne ______ pas immédiatement ______ de cartons.")
+    ).toBe("Julien ______ immédiatement ______ de cartons.");
     expect(clozePromptParts("Les étudiants ne ______ pas ______ le dictionnaire.")).toEqual([
       { kind: "text", text: "Les étudiants " },
-      { kind: "blank", width: 6 },
-      { kind: "text", text: " " },
-      { kind: "blank", width: 6 },
+      { kind: "blank", width: 12 },
       { kind: "text", text: " le dictionnaire." },
     ]);
     expect(clozePromptParts("Marie ______ à l'hôtel.")).toEqual([
@@ -477,6 +478,15 @@ describe("Practice both lines at once", () => {
       { kind: "text", text: "Julien " },
       { kind: "blank", width: 6 },
       { kind: "text", text: " sorti." },
+    ]);
+    expect(
+      clozePromptParts("Julien ne ______ pas immédiatement ______ de cartons.")
+    ).toEqual([
+      { kind: "text", text: "Julien " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " immédiatement " },
+      { kind: "blank", width: 6 },
+      { kind: "text", text: " de cartons." },
     ]);
     const workspace = fs.readFileSync(WORKSPACE, "utf8");
     expect(workspace).toContain("ClozePrompt");

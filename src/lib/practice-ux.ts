@@ -299,6 +299,8 @@ export function clozePromptHasNegation(prompt: string): boolean {
 /**
  * Drop pre-filled ne / n' / pas from the visible cloze so learners write the
  * full negative (including elision) instead of copying a misleading particle.
+ * Adjacent blanks left only by removing pas (e.g. "______ ______") collapse into
+ * one continuous underline; an adverb between blanks stays visible.
  * Stored prompts may still contain ne…pas for polarity alignment / grading.
  */
 export function stripVisibleClozeNegation(prompt: string): string {
@@ -308,10 +310,44 @@ export function stripVisibleClozeNegation(prompt: string): string {
     .replace(/\bne\b/gi, "")
     .replace(/\bpas\b/gi, "")
     .replace(/[^\S\n]{2,}/g, " ")
+    // "ne ______ pas ______" → one blank, matching affirmative compound clozes
+    .replace(/_{3,}(?:\s+_{3,})+/g, (run) => {
+      const total = (run.match(/_/g) ?? []).length;
+      return "_".repeat(Math.max(7, total));
+    })
     .replace(/\s+([.,!?])/g, "$1")
     .replace(/^\s+/, "")
     .replace(/\(\s+/g, "(")
     .replace(/\s+\)/g, ")");
+}
+
+/** Merge blank parts separated only by whitespace into one continuous blank. */
+function coalesceWhitespaceSeparatedBlanks(parts: ClozePromptPart[]): ClozePromptPart[] {
+  const out: ClozePromptPart[] = [];
+  for (const part of parts) {
+    if (part.kind === "blank" && out.length >= 2) {
+      const mid = out[out.length - 1]!;
+      const prev = out[out.length - 2]!;
+      if (prev.kind === "blank" && mid.kind === "text" && /^\s*$/.test(mid.text)) {
+        out.pop();
+        out[out.length - 1] = {
+          kind: "blank",
+          width: Math.max(7, prev.width + part.width),
+        };
+        continue;
+      }
+    }
+    if (part.kind === "blank" && out.length >= 1 && out[out.length - 1]!.kind === "blank") {
+      const prev = out[out.length - 1] as { kind: "blank"; width: number };
+      out[out.length - 1] = {
+        kind: "blank",
+        width: Math.max(7, prev.width + part.width),
+      };
+      continue;
+    }
+    out.push(part);
+  }
+  return out;
 }
 
 /** Split a cloze so blanks share the logo yellow; strip visible ne…pas first. */
@@ -335,7 +371,7 @@ export function clozePromptParts(prompt: string): ClozePromptPart[] {
   if (parts.length === 0) {
     return [{ kind: "text", text: surface }];
   }
-  return parts;
+  return coalesceWhitespaceSeparatedBlanks(parts);
 }
 
 export function practiceLine1Placeholder(): string {
