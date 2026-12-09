@@ -80,6 +80,11 @@ export interface NounMetadata {
   locative_prepositions?: string[];
   /** Preferred locative prep when the verb allows it (arriver à l'hôtel). */
   preferred_locative_prep?: string;
+  /**
+   * When false, skip articles (proper names: à Marie, not à la Marie).
+   * Defaults to true.
+   */
+  takes_article?: boolean;
 }
 
 export interface SubjectMetadata {
@@ -129,6 +134,7 @@ export interface SyntacticFrameMetadata {
     | "reflexive_preposition"
     | "standard_transitive"
     | "standard_intransitive"
+    | "standard_indirect"
     | "core_etre"
     | "core_avoir"
     | "core_aux_etre"

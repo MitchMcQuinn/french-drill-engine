@@ -173,6 +173,24 @@ describe("hintMechanicLabel", () => {
     expect(label).not.toMatch(/\b(le|la|les)\b/i);
   });
 
+  it("names à + person as an indirect object, not a location", () => {
+    const roll = screenshotRoll({
+      syntactic_frame: node("frame_standard_indirect"),
+      verb: node("verb_telephoner"),
+      locked_auxiliary: "avoir",
+      locked_preposition: "à",
+      complement_noun: node("noun_julien"),
+      determiner_mode: "none",
+      determiner_surface: null,
+      complement_phrase: "à Julien",
+      target_clitics: ["lui"],
+      active_mechanics: ["prep_pronoun_mismatch"],
+    });
+    expect(hintMechanicLabel(roll)).toBe("à + person → indirect object pronoun");
+    expect(hintMechanicLabel(roll)).not.toMatch(/\b(lui|leur|y)\b/i);
+    expect(breakdownMechanicLabel(roll)).toBe("à + person → lui/leur");
+  });
+
   it("names locative à/dans/sur without printing y", () => {
     const label = hintMechanicLabel(
       screenshotRoll({

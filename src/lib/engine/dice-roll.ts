@@ -21,6 +21,7 @@ import {
   isCompoundTense,
   isCoreConjugationFrame,
   isDirectObjectFrame,
+  isIndirectObjectFrame,
   isLocativeIntransitiveFrame,
   pruneFramesForClause,
   pruneSubjectsForClause,
@@ -260,7 +261,7 @@ export function executeSixStageRoll(
     lockedAuxiliary = isCompoundTense(tenseCode) ? "avoir" : "être";
   } else if (frameCode === "core_aux_etre") {
     lockedAuxiliary = "être";
-  } else if (isDirectObjectFrame(frameCode)) {
+  } else if (isDirectObjectFrame(frameCode) || isIndirectObjectFrame(frameCode)) {
     lockedAuxiliary = verbMeta.aux_transitive ?? "avoir";
   } else if (frameCode === "reflexive_preposition") {
     lockedAuxiliary = "être";
@@ -273,6 +274,8 @@ export function executeSixStageRoll(
   let lockedPreposition: string | null = null;
   if (isDirectObjectFrame(frameCode)) {
     lockedPreposition = null;
+  } else if (isIndirectObjectFrame(frameCode)) {
+    lockedPreposition = "à";
   } else if (frameCode === "reflexive_preposition" && verbMeta.prepositions.length > 0) {
     const prepIdx = Math.floor(rng() * verbMeta.prepositions.length);
     lockedPreposition = verbMeta.prepositions[prepIdx] ?? verbMeta.prepositions[0];
@@ -346,7 +349,11 @@ export function executeSixStageRoll(
   const definiteDets = enabledDeterminers.filter((d) => Boolean(d.metadata.triggers_agreement));
   const partitiveDets = enabledDeterminers.filter((d) => Boolean(d.metadata.triggers_en));
 
-  if (isDirectObjectFrame(frameCode)) {
+  if (isIndirectObjectFrame(frameCode)) {
+    const takesArticle = getNounMeta(complementNoun).takes_article !== false;
+    determinerMode = takesArticle ? "definite" : "none";
+    chosenDeterminerNode = takesArticle ? (definiteDets[0] ?? null) : null;
+  } else if (isDirectObjectFrame(frameCode)) {
     const defWeight = definiteDets.reduce((s, d) => s + d.config.dynamic_weight, 0);
     const partWeight = partitiveDets.reduce((s, d) => s + d.config.dynamic_weight, 0);
     const total = defWeight + partWeight;
@@ -418,6 +425,7 @@ export function executeSixStageRoll(
   // Optional semantically compatible adjective (~30% chance)
   const nounTags = getNounMeta(complementNoun).semantic_tags;
   const matchingAdjs = enabledAdjectives.filter((adj) => {
+    if (nounTags.includes("#person")) return false;
     const tags = (adj.metadata.tags as string[] | undefined) ?? [];
     return tags.length === 0 || tags.some((t) => nounTags.includes(t));
   });
@@ -485,6 +493,12 @@ export function executeSixStageRoll(
     throw new Error(`No compatible subjects enabled for clause form '${clauseForm.lemma}'.`);
   }
 
+  const complementLemma = complementNoun.lemma.trim().toLowerCase();
+  const distinctSubjects = subjectPrune.survivors.filter(
+    (s) => s.lemma.trim().toLowerCase() !== complementLemma
+  );
+  const subjectPool = distinctSubjects.length > 0 ? distinctSubjects : subjectPrune.survivors;
+
   let subject: NodeRecord;
   let subjectProb = 1;
   if (options?.forceSubjectNodeId) {
@@ -496,8 +510,8 @@ export function executeSixStageRoll(
     }
     subject = forced;
   } else {
-    const subjectProbs = computeCandidateProbabilities(subjectPrune.survivors, guardrails);
-    const sampledSubject = weightedSample(subjectPrune.survivors, subjectProbs, rng);
+    const subjectProbs = computeCandidateProbabilities(subjectPool, guardrails);
+    const sampledSubject = weightedSample(subjectPool, subjectProbs, rng);
     subject = sampledSubject.item;
     subjectProb = sampledSubject.probability;
   }
@@ -609,7 +623,12 @@ function deriveActiveMechanics(params: {
       mechanics.add("prep_pronoun_mismatch");
       mechanics.add("clitic_order");
       if (isCompound) mechanics.add("reflexive_agreement");
-    } else if (params.targetClitics.includes("y") || params.targetClitics.includes("en")) {
+    } else if (
+      params.targetClitics.includes("y") ||
+      params.targetClitics.includes("en") ||
+      params.targetClitics.includes("lui") ||
+      params.targetClitics.includes("leur")
+    ) {
       mechanics.add("prep_pronoun_mismatch");
     }
 

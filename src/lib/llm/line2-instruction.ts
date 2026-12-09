@@ -41,6 +41,8 @@ const LOCATIVE_FRAMES = new Set([
   "core_aux_etre",
 ]);
 
+const INDIRECT_FRAMES = new Set(["standard_indirect"]);
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -88,7 +90,9 @@ export function canonicalLine2PronominalizesSubject(
 }
 
 function isLocativeComplement(roll: RollResult): boolean {
-  if (LOCATIVE_FRAMES.has(getFrameCode(roll.syntactic_frame))) return true;
+  const frame = getFrameCode(roll.syntactic_frame);
+  if (INDIRECT_FRAMES.has(frame)) return true;
+  if (LOCATIVE_FRAMES.has(frame)) return true;
   return Boolean(roll.locked_preposition);
 }
 

@@ -16,6 +16,7 @@ import {
   isIndicatifPresent,
   frameRequiresLine2,
   isPronounRewriteDirectObjectFrame,
+  isIndirectObjectFrame,
 } from "@/lib/engine/constraints";
 import { conjugateSimpleTense } from "./french-conjugation";
 import { generateStructuredJson, isGeminiConfigured } from "./client";
@@ -84,6 +85,7 @@ Double-check French grammar meticulously:
 - Imperative: use tu/nous/vous without writing that pronoun as a subject in the canonical. Hyphenated post-verbal clitics in affirmative ("Descends-les !", "Souviens-t'en !"). When line1_cloze_blanks.pattern is conjugated_verb, blank the conjugated command in line1_prompt. NEVER print Restez / Reste / Restons / Descends / Rentrons in the cloze. The cloze MUST begin with the rolled person in parentheses so the learner knows which command form to write: "(tu) ______ … !", "(nous) ______ l'ordinateur à la maison !", or "(vous) ______ prudemment dans la bibliothèque !". Never copy (tu)/(nous)/(vous) into expected_line1_canonical or expected_line2_canonical — those stay "Rentrons l'ordinateur à la maison !" / "Restez prudemment dans la bibliothèque !".
 - Passive: promote the complement noun to subject with passive être + participle agreement.
 - Short adverbs with position between_aux_and_pp (déjà, toujours, immédiatement) MUST sit between the auxiliary and the past participle in compound tenses. When both are blanked, put the adverb BETWEEN the cloze blanks: "Les étudiants ______ immédiatement ______ les cartons." / "Julien ne ______ pas immédiatement ______ de cartons." When aux_only, put it before the visible participle: "Julien ne ______ pas immédiatement sorti de cartons." Canonicals: "ont immédiatement monté", "n'a pas immédiatement sorti". "… les cartons immédiatement" is FORBIDDEN when that is the graded placement. Sentence-edge adverbs (hier soir) stay at the edge. after_verb adverbs (vite, prudemment) stay after the verb phrase.
+- Standard Indirect (téléphoner / parler / écrire / répondre / ressembler + à + person): Line 1 keeps the rolled complement_phrase verbatim (à Marie, au professeur, aux étudiants). Line 2 replaces that PP with lui (singular) or leur (plural) — NEVER le/la/les (those are COD) and NEVER y (that is à + place). The COI does not trigger past participle agreement: "Elle lui a téléphoné", not "téléphonée". Clitic sits before the conjugated verb (présent), the auxiliary (passé composé), or the infinitive (futur proche). Imperative: "Téléphone-lui !"
 - Core conjugation frames (core_etre, core_avoir, core_aux_etre, core_aux_avoir) are Line-1-only drills. Keep the complement in the sentence. Do NOT pronominalize. expected_line2_canonical MUST equal expected_line1_canonical. line2_instruction may be empty. Examples: "Marie est à la gare.", "Marie a une clé.", "Les voyageuses sont descendues de l'escalier.", "Marie a acheté une clé." Passé composé of être itself uses avoir: "Marie a été à la gare."`;
 
 // =========================================================================
@@ -273,7 +275,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     const cliticPrefix =
       (clitic === "le" || clitic === "la") && startsWithVowel(aux) ? "l'" : `${clitic} `;
     const ppLine2 =
-      aux === "avoir" && roll.determiner_mode === "definite" && nounMeta
+      aux === "avoir" &&
+      roll.determiner_mode === "definite" &&
+      nounMeta &&
+      isPronounRewriteDirectObjectFrame(frameCode)
         ? agreeParticiple(basePp, nounMeta.gender, nounMeta.number, false)
         : ppLine1;
 
@@ -341,7 +346,10 @@ function buildFallbackPrompt(roll: RollResult): PromptRenderOutput {
     // Line 2 with clitics
     const mainClitic = roll.target_clitics[roll.target_clitics.length - 1] ?? "y";
     const ppLine2 =
-      aux === "avoir" && roll.determiner_mode === "definite" && nounMeta
+      aux === "avoir" &&
+      roll.determiner_mode === "definite" &&
+      nounMeta &&
+      isPronounRewriteDirectObjectFrame(frameCode)
         ? agreeParticiple(basePp, nounMeta.gender, nounMeta.number, false)
         : ppLine1;
 
@@ -526,6 +534,13 @@ export async function renderDrillPrompt(
               note: "This is an indefinite COD, not a prepositional object. Do not print 'indefinite un/une → en' or 'use en' on Line 2. Canonical may keep un/une after en.",
             }
           : null,
+      indirect_object_cue: isIndirectObjectFrame(getFrameCode(roll.syntactic_frame))
+        ? {
+            mapping: "à + person → lui (sg) / leur (pl)",
+            complement_phrase: roll.complement_phrase,
+            note: "This is an INDIRECT object (COI), not a direct object and not a location. Never use le/la/les or y. Past participle does NOT agree with lui/leur. Do not print lui/leur in line2_instruction.",
+          }
+        : null,
       complement_phrase: roll.complement_phrase,
       collocation: {
         keep_complement_phrase_verbatim: true,
