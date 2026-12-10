@@ -20,6 +20,7 @@ import {
   PRACTICE_LINE2_PLACEHOLDER,
   PRACTICE_LINE1_FIELD_TOOLTIP,
   PRACTICE_LINE2_FIELD_TOOLTIP,
+  clozeInputMaxPx,
   clozeInputWidthCh,
   composeAffixedAnswer,
   composeClozeAnswer,
@@ -641,6 +642,40 @@ describe("Inline cloze answers", () => {
     expect(clozeInputWidthCh("")).toBe(6);
     expect(clozeInputWidthCh("n'est pas descendue")).toBe("n'est pas descendue".length + 1);
     expect(clozeInputWidthCh("x".repeat(80))).toBe(32);
+  });
+
+  it("caps the blank at the space left after the words in front of it", () => {
+    expect(
+      clozeInputMaxPx({
+        containerClientWidth: 320,
+        paddingLeft: 0,
+        paddingRight: 0,
+        borderLeft: 0,
+        containerLeft: 0,
+        inputLeft: 48,
+      })
+    ).toBe(272);
+    expect(
+      clozeInputMaxPx({
+        containerClientWidth: 300,
+        paddingLeft: 16,
+        paddingRight: 16,
+        borderLeft: 0,
+        containerLeft: 0,
+        inputLeft: 16 + 80,
+        inputPaddingX: 4,
+      })
+    ).toBe(184);
+    expect(
+      clozeInputMaxPx({
+        containerClientWidth: 100,
+        paddingLeft: 0,
+        paddingRight: 0,
+        borderLeft: 0,
+        containerLeft: 0,
+        inputLeft: 140,
+      })
+    ).toBe(0);
   });
 
   it("grades printed cloze words as part of a blank fill", () => {

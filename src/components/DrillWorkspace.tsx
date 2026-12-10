@@ -570,18 +570,18 @@ export function DrillWorkspace() {
           key={drill.roll.roll_id}
           ref={promptAnchorRef}
           data-practice-exercise-surface="drill"
-          className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS}`}
+          className={`${PRACTICE_EXERCISE_CARD_CLASS} ${PRACTICE_EXERCISE_FADE_CLASS} w-full min-w-0 max-w-full`}
         >
           <form
             onSubmit={submitAnswer}
             autoComplete={PRACTICE_INPUT_AUTOCOMPLETE}
-            className="space-y-6"
+            className="space-y-6 min-w-0"
           >
-              <div className="grid gap-4">
+              <div className="grid min-w-0 gap-4">
                 {/* Conjugation prompt + response */}
                 <div
                   data-practice-chrome="line1-card"
-                  className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5"
+                  className="min-w-0 max-w-full rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
@@ -622,7 +622,7 @@ export function DrillWorkspace() {
                   <ClozePrompt
                     text={drill.prompt.line1_prompt}
                     glossTargets={buildPhraseGlossTargets(drill.roll)}
-                    className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                    className="block w-full min-w-0 max-w-full text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     data-practice-cloze
                     {...(qaCanonicals
                       ? {
@@ -654,7 +654,7 @@ export function DrillWorkspace() {
                 {showLine2 && (
                 <div
                   data-practice-chrome="line2-task"
-                  className="rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5 scroll-mt-20"
+                  className="min-w-0 max-w-full rounded-lg bg-black border border-zinc-800 p-5 space-y-2.5 scroll-mt-20"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -686,7 +686,7 @@ export function DrillWorkspace() {
                   </div>
                   <p
                     data-practice-chrome="line2-input"
-                    className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                    className="block w-full min-w-0 max-w-full text-xl sm:text-2xl font-medium text-white leading-relaxed"
                   >
                     {line2Affixes.prefix}
                     <ClozeBlankInput

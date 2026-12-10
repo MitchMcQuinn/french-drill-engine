@@ -417,6 +417,28 @@ export function clozeInputWidthCh(value: string, maxCh = CLOZE_INPUT_MAX_CH): nu
   return Math.min(maxCh, Math.max(CLOZE_INPUT_MIN_CH, len));
 }
 
+/**
+ * Pixel cap for an inline blank: the line's content box minus the words
+ * already sitting to the left of the field. Those words vary by drill.
+ */
+export function clozeInputMaxPx(params: {
+  containerClientWidth: number;
+  paddingLeft: number;
+  paddingRight: number;
+  borderLeft: number;
+  containerLeft: number;
+  inputLeft: number;
+  inputPaddingX?: number;
+}): number {
+  const contentWidth =
+    params.containerClientWidth - params.paddingLeft - params.paddingRight;
+  const contentLeft =
+    params.inputLeft - params.containerLeft - params.borderLeft - params.paddingLeft;
+  const available = contentWidth - Math.max(0, contentLeft) - (params.inputPaddingX ?? 0);
+  if (!Number.isFinite(available)) return 0;
+  return Math.max(0, Math.floor(available));
+}
+
 const SUBJECT_PRONOUNS = new Set([
   "je",
   "tu",
