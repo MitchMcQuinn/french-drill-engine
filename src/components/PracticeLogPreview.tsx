@@ -348,9 +348,6 @@ export function PracticeLogPreview({
                       glossTargets={preview.phrase_glosses ?? []}
                       className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
                     />
-                    {preview.gender_caption ? (
-                      <p className="text-sm text-zinc-400">{preview.gender_caption}</p>
-                    ) : null}
                     <div>
                       <p className="text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
                         {practiceResponseFieldLabel()}

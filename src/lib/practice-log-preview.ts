@@ -11,7 +11,6 @@ import {
 import { shouldApplyArticleOfNegation } from "@/lib/engine/naturalness";
 import { practiceErrorLabel } from "@/lib/error-labels";
 import { analyzeDrillSubmission } from "@/lib/grade-match";
-import { practicePromptGenderCaption } from "@/lib/llm/visible-subject-gender";
 import {
   pinLocalFacts,
   buildFallbackVerbReferenceTable,
@@ -87,7 +86,8 @@ export function buildPracticeLogPreview(report: DrillAttemptReportRecord): Pract
     tense_code: getTenseCode(roll.tense_mood),
     line1_prompt: prompt.line1_prompt,
     line2_instruction: prompt.line2_instruction,
-    gender_caption: practicePromptGenderCaption(prompt, roll),
+    // Gender/number lives in the cloze tag ([M/pl]); no extra caption under it.
+    gender_caption: null,
     line2_required: line2Required,
     user_line1: report.userLine1,
     user_line2: report.userLine2,

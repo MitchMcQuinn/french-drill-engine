@@ -97,7 +97,8 @@ describe("Hidden gender on Vous (novice-test drill 3)", () => {
     expect(repaired.expected_line2_canonical).toBe("Vous n'y êtes pas arrivées.");
     expect(lineContainsSubjectGenderCue(repaired.line1_prompt, roll)).toBe(true);
     expect(practicePromptGenderChip(repaired, roll)).toBe("Vous [F/pl]");
-    expect(practicePromptGenderCaption(repaired, roll)).toMatch(/feminine plural/i);
+    // Prose caption under the cloze is intentionally omitted — [F/pl] is enough.
+    expect(practicePromptGenderCaption(repaired, roll)).toBeNull();
   });
 
   it("does not double-tag an already annotated cloze", () => {
@@ -221,15 +222,18 @@ describe("Copying the gender cue is not a grading error", () => {
 });
 
 describe("Practice UI gender cue placement", () => {
-  it("keeps the cue in the cloze/caption and omits the duplicate header chip", () => {
+  it("keeps the cue in the cloze only — no prose caption or header chip", () => {
     const workspace = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/DrillWorkspace.tsx"),
       "utf8"
     );
-    expect(workspace).toContain("practicePromptGenderCaption");
-    const generateHelper = fs.readFileSync(path.resolve(process.cwd(), "src/lib/practice-generate.ts"), "utf8");
+    const generateHelper = fs.readFileSync(
+      path.resolve(process.cwd(), "src/lib/practice-generate.ts"),
+      "utf8"
+    );
     expect(generateHelper).toContain("ensureSubjectGenderVisible");
-    expect(workspace).toContain("practicePromptGenderCaption");
+    expect(workspace).not.toContain("practicePromptGenderCaption");
     expect(workspace).not.toContain("practicePromptGenderChip");
+    expect(workspace).not.toMatch(/agree the past participle/i);
   });
 });
