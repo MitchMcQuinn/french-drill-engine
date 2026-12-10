@@ -94,6 +94,26 @@ export const accessRequests = sqliteTable("access_requests", {
   reviewedBy: text("reviewed_by"),
 });
 
+/** Learner drill issue reports captured without requiring a GitHub login. */
+export const drillReports = sqliteTable("drill_reports", {
+  id: text("id").primaryKey(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  attemptId: text("attempt_id").notNull(),
+  viewerId: text("viewer_id").notNull().default(""),
+  reporterEmail: text("reporter_email").notNull().default(""),
+  message: text("message").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull().default("open"),
+  githubIssueUrl: text("github_issue_url"),
+  githubIssueNumber: integer("github_issue_number"),
+  verb: text("verb").notNull().default(""),
+  tense: text("tense").notNull().default(""),
+  frame: text("frame").notNull().default(""),
+  clauseForm: text("clause_form").notNull().default(""),
+});
+
 export const sharedDrills = sqliteTable("shared_drills", {
   catalogKey: text("catalog_key").primaryKey(),
   rollJson: text("roll_json"),

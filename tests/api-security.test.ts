@@ -121,6 +121,7 @@ describe("API route wiring", () => {
     expect(routeSrc("access/route.ts")).toContain('requireRole(caller, "admin")');
     expect(routeSrc("catalog/route.ts")).toContain('requireRole(caller, "admin")');
     expect(routeSrc("levels/route.ts")).toContain('requireRole(caller, "super_admin")');
+    expect(routeSrc("reports/route.ts")).toContain('requireRole(caller, "super_admin")');
     expect(routeSrc("nodes/[nodeId]/route.ts")).toContain("levelLocksConfigMenus");
   });
 
@@ -155,7 +156,9 @@ describe("API route wiring", () => {
 
   it("scopes drill reports to the signed-in viewer's attempt and caps the note", () => {
     const src = routeSrc("drill/report/route.ts");
-    expect(src).toContain("getDrillAttemptReportForViewer(viewerDataKey(caller)");
+    expect(src).toContain("viewerDataKey(caller)");
+    expect(src).toContain("getDrillAttemptReportForViewer(viewerId");
+    expect(src).toContain("submitLearnerDrillReport");
     expect(src).toContain("API_MAX_REPORT_MESSAGE_CHARS");
     expect(src).toContain("API_RATE_LIMITS.drillReport");
     expect(src).toContain("callerEmail(caller)");

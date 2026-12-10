@@ -79,7 +79,7 @@ describe("drill report GitHub payload", () => {
     expect(body).toContain("ada@example.com");
   });
 
-  it("builds a prefilled GitHub new-issue URL when no write token is set", async () => {
+  it("keeps a helper URL for admins but does not require classmates to open GitHub", async () => {
     delete process.env.GITHUB_TOKEN;
     delete process.env.DRILL_REPORT_GITHUB_TOKEN;
     delete process.env.DRILL_REPORT_GITHUB_REPO;
@@ -87,11 +87,6 @@ describe("drill report GitHub payload", () => {
     expect(url.startsWith(`https://github.com/${DEFAULT_DRILL_REPORT_GITHUB_REPO}/issues/new?`)).toBe(
       true
     );
-    const parsed = new URL(url);
-    expect(parsed.searchParams.get("title")).toBe(
-      `${DRILL_REPORT_TITLE_PREFIX} rentrer · Impératif présent`
-    );
-    expect(parsed.searchParams.get("body")).toContain("Expected answer looks wrong.");
 
     const published = await publishDrillReportToGitHub({
       report: sampleReport(),
@@ -100,7 +95,7 @@ describe("drill report GitHub payload", () => {
         throw new Error("GitHub API should not be called without a token");
       },
     });
-    expect(published).toEqual({ githubUrl: url });
+    expect(published).toBeNull();
   });
 
   it("creates a GitHub issue when a write token is present", async () => {
@@ -137,16 +132,13 @@ describe("drill report GitHub payload", () => {
     expect(JSON.stringify(captured.body)).not.toContain("test-token");
   });
 
-  it("falls back to the new-issue URL if GitHub rejects the API write", async () => {
+  it("returns null if GitHub rejects the API write", async () => {
     process.env.GITHUB_TOKEN = "bad-token";
     const published = await publishDrillReportToGitHub({
       report: sampleReport(),
       message: "Still wrong.",
       fetchImpl: async () => new Response("nope", { status: 403 }),
     });
-    expect("githubUrl" in published).toBe(true);
-    if ("githubUrl" in published) {
-      expect(published.githubUrl).toContain("/issues/new?");
-    }
+    expect(published).toBeNull();
   });
 });

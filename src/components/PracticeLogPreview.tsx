@@ -125,9 +125,7 @@ export function PracticeLogPreview({
   const [loadError, setLoadError] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [reportMessage, setReportMessage] = useState("");
-  const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "filed" | "github" | "error">(
-    "idle"
-  );
+  const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "filed" | "error">("idle");
   const [reportError, setReportError] = useState("");
   const [reportHref, setReportHref] = useState<string | null>(null);
 
@@ -182,29 +180,18 @@ export function PracticeLogPreview({
       });
       const payload = (await res.json()) as {
         error?: string;
+        filed?: boolean;
         issueUrl?: string;
-        githubUrl?: string;
       };
-      if (!res.ok) {
+      if (!res.ok || !payload.filed) {
         setReportStatus("error");
         setReportError(typeof payload.error === "string" ? payload.error : "Could not file the report.");
         return;
       }
-      if (typeof payload.issueUrl === "string") {
-        setReportHref(payload.issueUrl);
-        setReportStatus("filed");
-        setReportOpen(false);
-        return;
-      }
-      if (typeof payload.githubUrl === "string") {
-        setReportHref(payload.githubUrl);
-        setReportStatus("github");
-        setReportOpen(false);
-        window.open(payload.githubUrl, "_blank", "noopener,noreferrer");
-        return;
-      }
-      setReportStatus("error");
-      setReportError("Could not file the report.");
+      setReportHref(typeof payload.issueUrl === "string" ? payload.issueUrl : null);
+      setReportStatus("filed");
+      setReportOpen(false);
+      setReportMessage("");
     } catch {
       setReportStatus("error");
       setReportError("Could not file the report.");
@@ -486,31 +473,24 @@ export function PracticeLogPreview({
                     </form>
                   ) : null}
 
-                  {reportStatus === "github" && reportHref ? (
-                    <p className="text-[11px] text-zinc-400">
-                      Finish sending this report on{" "}
-                      <a
-                        href={reportHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-white underline underline-offset-2"
-                      >
-                        GitHub
-                      </a>
-                      .
-                    </p>
-                  ) : null}
-                  {reportStatus === "filed" && reportHref ? (
+                  {reportStatus === "filed" ? (
                     <p className="text-[11px] text-emerald-400">
-                      Report filed as{" "}
-                      <a
-                        href={reportHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline underline-offset-2"
-                      >
-                        a GitHub issue
-                      </a>
+                      Report sent
+                      {reportHref ? (
+                        <>
+                          {" "}
+                          (
+                          <a
+                            href={reportHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2"
+                          >
+                            GitHub issue
+                          </a>
+                          )
+                        </>
+                      ) : null}
                       .
                     </p>
                   ) : null}

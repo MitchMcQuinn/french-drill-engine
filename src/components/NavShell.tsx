@@ -8,6 +8,7 @@ import {
   BookOpen,
   Ban,
   BookPlus,
+  Flag,
   GraduationCap,
   Layers,
   Library,
@@ -40,6 +41,7 @@ const MENU_ITEMS = [
   { href: "/admin", label: "Access", hint: "Allow list", icon: Shield, minRole: "admin", group: "admin" },
   { href: "/vocabulary", label: "Add Vocabulary", hint: "Custom words", icon: BookPlus, minRole: "super_admin", group: "super_admin" },
   { href: "/levels", label: "Levels", hint: "Preset configs", icon: GraduationCap, minRole: "super_admin", group: "super_admin" },
+  { href: "/reports", label: "Reports", hint: "Drill issues", icon: Flag, minRole: "super_admin", group: "super_admin" },
   { href: "/bans", label: "Combination bans", hint: "Grammar & lexicon", icon: Ban, minRole: "super_admin", group: "super_admin" },
 ] as const;
 

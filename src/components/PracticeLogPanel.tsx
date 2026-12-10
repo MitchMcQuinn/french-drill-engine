@@ -90,7 +90,7 @@ export function PracticeLogPanel() {
   );
 }
 
-type ReportStatus = "idle" | "open" | "sending" | "filed" | "github" | "error";
+type ReportStatus = "idle" | "open" | "sending" | "filed" | "error";
 
 function PracticeLogAttemptRow({
   attempt: att,
@@ -119,27 +119,17 @@ function PracticeLogAttemptRow({
       });
       const payload = (await res.json()) as {
         error?: string;
+        filed?: boolean;
         issueUrl?: string;
-        githubUrl?: string;
       };
-      if (!res.ok) {
+      if (!res.ok || !payload.filed) {
         setReportStatus("error");
         setError(typeof payload.error === "string" ? payload.error : "Could not file the report.");
         return;
       }
-      if (typeof payload.issueUrl === "string") {
-        setHref(payload.issueUrl);
-        setReportStatus("filed");
-        return;
-      }
-      if (typeof payload.githubUrl === "string") {
-        setHref(payload.githubUrl);
-        setReportStatus("github");
-        window.open(payload.githubUrl, "_blank", "noopener,noreferrer");
-        return;
-      }
-      setReportStatus("error");
-      setError("Could not file the report.");
+      setHref(typeof payload.issueUrl === "string" ? payload.issueUrl : null);
+      setReportStatus("filed");
+      setMessage("");
     } catch {
       setReportStatus("error");
       setError("Could not file the report.");
@@ -260,32 +250,24 @@ function PracticeLogAttemptRow({
         </form>
       ) : null}
 
-      {reportStatus === "github" && href ? (
-        <p className="text-[11px] text-zinc-400">
-          Finish sending this report on{" "}
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-white underline underline-offset-2"
-          >
-            GitHub
-          </a>
-          .
-        </p>
-      ) : null}
-
-      {reportStatus === "filed" && href ? (
+      {reportStatus === "filed" ? (
         <p className="text-[11px] text-emerald-400">
-          Report filed as{" "}
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
-            a GitHub issue
-          </a>
+          Report sent
+          {href ? (
+            <>
+              {" "}
+              (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2"
+              >
+                GitHub issue
+              </a>
+              )
+            </>
+          ) : null}
           .
         </p>
       ) : null}

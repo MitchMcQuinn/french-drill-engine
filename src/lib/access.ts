@@ -44,7 +44,9 @@ export function menuHrefsForRole(
 ): string[] {
   const items = ["/", "/practice-log", "/dashboard", "/config", "/guardrails", "/lexicon"];
   if (roleAtLeast(role, "admin")) items.push("/catalog", "/rerolls", "/admin");
-  if (roleAtLeast(role, "super_admin")) items.push("/vocabulary", "/bans", "/levels");
+  if (roleAtLeast(role, "super_admin")) {
+    items.push("/vocabulary", "/bans", "/levels", "/reports");
+  }
   if (options?.levelLocked) {
     return items.filter((href) => href !== "/config" && href !== "/lexicon");
   }

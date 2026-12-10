@@ -110,6 +110,28 @@ function createTables(sqlite: Database.Database) {
       reviewed_by TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS drill_reports (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      attempt_id TEXT NOT NULL,
+      viewer_id TEXT NOT NULL DEFAULT '',
+      reporter_email TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      github_issue_url TEXT,
+      github_issue_number INTEGER,
+      verb TEXT NOT NULL DEFAULT '',
+      tense TEXT NOT NULL DEFAULT '',
+      frame TEXT NOT NULL DEFAULT '',
+      clause_form TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_drill_reports_created ON drill_reports(created_at);
+    CREATE INDEX IF NOT EXISTS idx_drill_reports_status ON drill_reports(status, created_at);
+
     CREATE TABLE IF NOT EXISTS shared_drills (
       catalog_key TEXT PRIMARY KEY,
       roll_json TEXT,
@@ -388,6 +410,28 @@ function migrateSchema(sqlite: Database.Database) {
     );
   `);
   sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_level_nodes_level ON level_nodes(level_id)`);
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS drill_reports (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      attempt_id TEXT NOT NULL,
+      viewer_id TEXT NOT NULL DEFAULT '',
+      reporter_email TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      github_issue_url TEXT,
+      github_issue_number INTEGER,
+      verb TEXT NOT NULL DEFAULT '',
+      tense TEXT NOT NULL DEFAULT '',
+      frame TEXT NOT NULL DEFAULT '',
+      clause_form TEXT NOT NULL DEFAULT ''
+    );
+  `);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_reports_created ON drill_reports(created_at)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_drill_reports_status ON drill_reports(status, created_at)`);
   // Catalog only keeps Natural-French-approved drills; drop old conjugation-table stubs.
   sqlite.exec(`DELETE FROM shared_drills WHERE approved = 0`);
 }
