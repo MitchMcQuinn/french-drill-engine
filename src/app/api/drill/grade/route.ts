@@ -3,7 +3,7 @@ import {
   applyCreditAssignment,
   approveSharedDrill,
   consumeDailyGrade,
-  getAllNodesForViewer,
+  getAllNodesForViewerEmail,
   getEngineConfigForViewer,
   getSharedDrill,
   recordDrillAttempt,
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     const aligned = alignDrillToClozePolarity(
       incomingRoll,
       parsed.data.prompt,
-      getAllNodesForViewer(viewerId)
+      getAllNodesForViewerEmail(viewerId, caller.email)
     );
     const { roll, prompt } = aligned;
     const config = getEngineConfigForViewer(viewerId);

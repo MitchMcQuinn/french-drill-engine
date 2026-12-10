@@ -78,6 +78,7 @@ describe("Encore branding and hamburger nav", () => {
     expect(src).toContain('href: "/catalog"');
     expect(src).toContain('href: "/rerolls"');
     expect(src).toContain('href: "/vocabulary"');
+    expect(src).toContain('href: "/levels"');
     expect(src).toContain('href: "/bans"');
     expect(src).toContain("data-app-menu-admin");
     expect(src).toContain("data-app-menu-super-admin");

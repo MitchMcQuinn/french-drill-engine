@@ -57,9 +57,33 @@ export const appUsers = sqliteTable("app_users", {
   email: text("email").primaryKey(),
   name: text("name").notNull().default(""),
   role: text("role").notNull().default("user"),
+  /** Preset Grammar/Lexicon config; null = learner can customize. */
+  levelId: text("level_id"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+/** Named Grammar + Lexicon presets managed by super admins. */
+export const levels = sqliteTable("levels", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+/** Enabled flags for Grammar/Lexicon nodes belonging to a level. */
+export const levelNodes = sqliteTable(
+  "level_nodes",
+  {
+    levelId: text("level_id").notNull(),
+    nodeId: text("node_id").notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.levelId, table.nodeId] }),
+  })
+);
 
 export const accessRequests = sqliteTable("access_requests", {
   email: text("email").primaryKey(),

@@ -37,6 +37,8 @@ import {
 export type GenerateDrillOptions = DiceRollOptions & {
   forceNaturalGateDenies?: number;
   viewerId?: string;
+  /** Assigned Level; Grammar/Lexicon enables come from the Level when set. */
+  levelId?: string | null;
   skipDailyQuota?: boolean;
 };
 
@@ -45,10 +47,16 @@ function rollOptionsFrom(options?: GenerateDrillOptions): DiceRollOptions | unde
   const {
     forceNaturalGateDenies: _omitForce,
     viewerId: _omitViewer,
+    levelId: _omitLevel,
     skipDailyQuota: _omitQuota,
     ...rollOptions
   } = options;
   return rollOptions;
+}
+
+function nodesForGenerate(options?: GenerateDrillOptions) {
+  if (!options?.viewerId) return getAllNodes();
+  return getAllNodesForViewer(options.viewerId, undefined, { levelId: options.levelId ?? null });
 }
 
 /** Placeholder prompt so a denylisted key can be denied without calling the LLM. */
@@ -66,9 +74,7 @@ function nullCatalogPrompt(roll: RollResult): PromptRenderOutput {
 export async function generateOneDrill(
   options?: GenerateDrillOptions
 ): Promise<GeneratedDrillPayload> {
-  const allNodes = options?.viewerId
-    ? getAllNodesForViewer(options.viewerId)
-    : getAllNodes();
+  const allNodes = nodesForGenerate(options);
   const adaptiveRules = listAdaptiveRollRules({ activeOnly: true, limit: 100 });
   const combinationBans = listCombinationBans({ activeOnly: true, limit: 200 });
   const config = options?.viewerId
@@ -127,9 +133,7 @@ export async function generateApprovedDrill(
   options?: GenerateDrillOptions
 ): Promise<NaturalFrenchGateLoopResult<GeneratedDrillPayload>> {
   const forceDenies = parseForceNaturalGateDenies(options?.forceNaturalGateDenies);
-  const allNodes = options?.viewerId
-    ? getAllNodesForViewer(options.viewerId)
-    : getAllNodes();
+  const allNodes = nodesForGenerate(options);
 
   const result = await runNaturalFrenchGateLoop({
     generate: () => generateOneDrill(options),

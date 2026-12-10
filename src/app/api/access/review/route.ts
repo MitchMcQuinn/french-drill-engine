@@ -2,6 +2,7 @@ import { z } from "zod";
 import { reviewAccessRequest } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
+  API_MAX_ID_CHARS,
   API_MAX_LEMMA_CHARS,
   API_RATE_LIMITS,
   callerEmail,
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 const ReviewSchema = z.object({
   email: z.string().trim().email().max(API_MAX_LEMMA_CHARS),
   action: z.enum(["approve", "deny"]),
+  levelId: z.string().trim().max(API_MAX_ID_CHARS).nullable().optional(),
 });
 
 export async function POST(request: Request) {
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
       actorEmail: callerEmail(caller),
       email: parsed.data.email,
       action: parsed.data.action,
+      levelId: parsed.data.levelId,
     });
     return jsonPrivate({ request: accessRequest });
   } catch (err) {

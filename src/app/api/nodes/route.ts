@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createNode, getAllNodesForViewer } from "@/db/repository";
+import { createNode, getAllNodesForViewerEmail } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
   API_MAX_ID_CHARS,
@@ -38,11 +38,11 @@ export async function GET(request: Request) {
   const viewerId = viewerDataKey(caller);
 
   if (categoryParam && NODE_CATEGORIES.includes(categoryParam as NodeCategory)) {
-    const items = getAllNodesForViewer(viewerId, categoryParam as NodeCategory);
+    const items = getAllNodesForViewerEmail(viewerId, caller.email, categoryParam as NodeCategory);
     return jsonPrivate({ nodes: items });
   }
 
-  const items = getAllNodesForViewer(viewerId);
+  const items = getAllNodesForViewerEmail(viewerId, caller.email);
   return jsonPrivate({ nodes: items });
 }
 

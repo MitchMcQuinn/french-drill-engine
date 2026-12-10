@@ -2,6 +2,7 @@ import { z } from "zod";
 import { listAccessRequests, listAppUsers, removeAppUser, upsertAppUser } from "@/db/repository";
 import {
   API_MAX_BODY_BYTES,
+  API_MAX_ID_CHARS,
   API_MAX_LEMMA_CHARS,
   API_RATE_LIMITS,
   jsonPrivate,
@@ -10,6 +11,7 @@ import {
   requireRole,
 } from "@/lib/api-guard";
 import { APP_ROLES } from "@/lib/access";
+import { listLevels } from "@/lib/repo/levels";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ const UpsertUserSchema = z.object({
   email: z.string().trim().email().max(API_MAX_LEMMA_CHARS),
   role: z.enum(APP_ROLES),
   name: z.string().trim().max(120).optional(),
+  levelId: z.string().trim().max(API_MAX_ID_CHARS).nullable().optional(),
 });
 
 const DeleteUserSchema = z.object({
@@ -28,7 +31,11 @@ export async function GET(request: Request) {
   if (caller instanceof Response) return caller;
   const forbidden = requireRole(caller, "admin");
   if (forbidden) return forbidden;
-  return jsonPrivate({ users: listAppUsers(), requests: listAccessRequests() });
+  return jsonPrivate({
+    users: listAppUsers(),
+    requests: listAccessRequests(),
+    levels: listLevels().map((level) => ({ id: level.id, name: level.name })),
+  });
 }
 
 export async function POST(request: Request) {
@@ -49,6 +56,7 @@ export async function POST(request: Request) {
       email: parsed.data.email,
       role: parsed.data.role,
       name: parsed.data.name,
+      levelId: parsed.data.levelId,
     });
     return jsonPrivate({ user });
   } catch (err) {

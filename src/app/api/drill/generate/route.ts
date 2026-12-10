@@ -8,7 +8,7 @@ import {
   requireApiCaller,
   viewerDataKey,
 } from "@/lib/api-guard";
-import { DailyGenerateLimitError } from "@/db/repository";
+import { DailyGenerateLimitError, getAppUserLevelId } from "@/db/repository";
 import { roleSkipsPracticeQuota } from "@/lib/access";
 import { generateApprovedDrill } from "@/lib/llm/generate-drill";
 import { parseForceNaturalGateDenies } from "@/lib/llm/natural-french-gate";
@@ -41,16 +41,19 @@ export async function POST(request: Request) {
 
     const parsed = GenerateRequestSchema.safeParse(body.value);
     const options = parsed.success ? parsed.data : undefined;
+    const levelId = caller.email ? getAppUserLevelId(caller.email) : null;
     const gated = await generateApprovedDrill(
       options
         ? {
             ...options,
             forceNaturalGateDenies: parseForceNaturalGateDenies(options.forceNaturalGateDenies),
             viewerId: viewerDataKey(caller),
+            levelId,
             skipDailyQuota: roleSkipsPracticeQuota(caller.role),
           }
         : {
             viewerId: viewerDataKey(caller),
+            levelId,
             skipDailyQuota: roleSkipsPracticeQuota(caller.role),
           }
     );

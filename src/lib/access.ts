@@ -38,9 +38,15 @@ export function canManageUser(actor: AppRole, targetEmail: string, targetRole: A
   return false;
 }
 
-export function menuHrefsForRole(role: AppRole): string[] {
+export function menuHrefsForRole(
+  role: AppRole,
+  options?: { levelLocked?: boolean }
+): string[] {
   const items = ["/", "/practice-log", "/dashboard", "/config", "/guardrails", "/lexicon"];
   if (roleAtLeast(role, "admin")) items.push("/catalog", "/rerolls", "/admin");
-  if (roleAtLeast(role, "super_admin")) items.push("/vocabulary", "/bans");
+  if (roleAtLeast(role, "super_admin")) items.push("/vocabulary", "/bans", "/levels");
+  if (options?.levelLocked) {
+    return items.filter((href) => href !== "/config" && href !== "/lexicon");
+  }
   return items;
 }
