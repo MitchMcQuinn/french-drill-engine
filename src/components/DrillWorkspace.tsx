@@ -23,7 +23,7 @@ import {
   getTenseCode,
   getVerbMeta,
 } from "@/lib/engine/constraints";
-import { ClozePrompt } from "@/components/ClozePrompt";
+import { ClozeBlankInput, ClozePrompt } from "@/components/ClozePrompt";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { VerbLemmaChip } from "@/components/VerbLemmaChip";
 import { PracticeInputInstruction } from "@/components/PracticeInputInstruction";
@@ -56,6 +56,12 @@ import {
   practiceLine1DiffTitle,
   practiceLine1Placeholder,
   practiceLine2Placeholder,
+  PRACTICE_LINE1_FIELD_TOOLTIP,
+  PRACTICE_LINE2_FIELD_TOOLTIP,
+  clozeBlankCount,
+  composeAffixedAnswer,
+  composeClozeAnswer,
+  line2InvariantAffixes,
   practiceResponseFieldLabel,
   practiceTransformationCardTitle,
   practiceTransformationDiffTitle,
@@ -111,12 +117,14 @@ export function DrillWorkspace() {
   const [grading, setGrading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [userLine1, setUserLine1] = useState("");
+  const [line1Fills, setLine1Fills] = useState<string[]>([""]);
+  const userLine1 = line1Fills.join("\u001f");
   const [userLine2, setUserLine2] = useState("");
   const [focusedField, setFocusedField] = useState<"line1" | "line2" | null>(null);
+  const focusedLine1IndexRef = useRef(0);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [mounted, setMounted] = useState(false);
-  const line1Ref = useRef<HTMLInputElement>(null);
+  const line1Refs = useRef<(HTMLInputElement | null)[]>([]);
   const line2Ref = useRef<HTMLInputElement>(null);
   const promptAnchorRef = useRef<HTMLDivElement>(null);
   const breakdownAnchorRef = useRef<HTMLDivElement>(null);
@@ -210,11 +218,12 @@ export function DrillWorkspace() {
     };
   }, [focusedField]);
 
-  const handleFieldFocus = (field: "line1" | "line2") => {
+  const handleFieldFocus = (field: "line1" | "line2", line1Index = 0) => {
     if (blurTimeoutRef.current) {
       clearTimeout(blurTimeoutRef.current);
       blurTimeoutRef.current = null;
     }
+    if (field === "line1") focusedLine1IndexRef.current = line1Index;
     setFocusedField(field);
   };
 
@@ -222,10 +231,19 @@ export function DrillWorkspace() {
     if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
     blurTimeoutRef.current = setTimeout(() => {
       const active = document.activeElement;
-      if (active !== line1Ref.current && active !== line2Ref.current) {
+      const inLine1 = line1Refs.current.some((node) => node === active);
+      if (!inLine1 && active !== line2Ref.current) {
         setFocusedField(null);
       }
     }, 140);
+  };
+
+  const setLine1Fill = (index: number, value: string) => {
+    setLine1Fills((prev) => {
+      const next = [...prev];
+      next[index] = value;
+      return next;
+    });
   };
 
   const armNewExerciseCooldown = useCallback(() => {
@@ -249,7 +267,7 @@ export function DrillWorkspace() {
     setError(null);
     setResult(null);
     setFocusedField(null);
-    setUserLine1("");
+    setLine1Fills([""]);
     setUserLine2("");
     const chrome = resetPracticeChromeOnNext();
     setShowHint(chrome.showHint);
@@ -309,7 +327,7 @@ export function DrillWorkspace() {
     if (saved) setStreak(saved.streak);
     if (!replayId && shouldRestorePracticeDrill(saved) && saved?.drill) {
       setDrill(saved.drill);
-      setUserLine1(saved.userLine1);
+      setLine1Fills(saved.userLine1 ? saved.userLine1.split("\u001f") : [""]);
       setUserLine2(saved.userLine2);
       if (saved.result) {
         skipRestoredGradeScrollRef.current = true;
@@ -384,19 +402,23 @@ export function DrillWorkspace() {
       clearTimeout(blurTimeoutRef.current);
       blurTimeoutRef.current = null;
     }
-    const ref = focusedField === "line1" ? line1Ref.current : line2Ref.current;
-    const value = focusedField === "line1" ? userLine1 : userLine2;
-    const setter = focusedField === "line1" ? setUserLine1 : setUserLine2;
+    const line1Index = focusedLine1IndexRef.current;
+    const ref = focusedField === "line1" ? line1Refs.current[line1Index] : line2Ref.current;
+    const value = focusedField === "line1" ? (line1Fills[line1Index] ?? "") : userLine2;
+    const apply = (next: string) => {
+      if (focusedField === "line1") setLine1Fill(line1Index, next);
+      else setUserLine2(next);
+    };
 
     if (!ref) {
-      setter(value + char);
+      apply(value + char);
       return;
     }
 
     const start = ref.selectionStart ?? value.length;
     const end = ref.selectionEnd ?? value.length;
     const next = value.slice(0, start) + char + value.slice(end);
-    setter(next);
+    apply(next);
     requestAnimationFrame(() => {
       ref.focus();
       ref.setSelectionRange(start + char.length, start + char.length);
@@ -407,7 +429,20 @@ export function DrillWorkspace() {
     e?.preventDefault();
     if (!drill || grading) return;
     const includeLine2 = shouldShowPracticeLine2(getFrameCode(drill.roll.syntactic_frame));
-    if (!practiceSubmitEnabled(userLine1, userLine2, includeLine2)) return;
+    const blankCount = Math.max(1, clozeBlankCount(drill.prompt.line1_prompt));
+    const fills = Array.from({ length: blankCount }, (_, index) => line1Fills[index] ?? "");
+    const line1Ready = fills.every((value) => value.trim().length > 0);
+    const affixes = line2InvariantAffixes({
+      line1Prompt: drill.prompt.line1_prompt,
+      line2Canonical: drill.prompt.expected_line2_canonical,
+      clauseCode: getClauseCode(drill.roll.clause_form),
+      subjectLemma: drill.roll.subject.lemma,
+      subjectPronoun: getSubjectMeta(drill.roll.subject).pronoun,
+      complementPhrase: drill.roll.complement_phrase,
+    });
+    const submittedLine1 = composeClozeAnswer(drill.prompt.line1_prompt, fills);
+    const submittedLine2 = composeAffixedAnswer(affixes.prefix, userLine2, affixes.suffix);
+    if (!practiceSubmitEnabled(line1Ready ? submittedLine1 : "", userLine2, includeLine2)) return;
 
     setGrading(true);
     setError(null);
@@ -419,8 +454,8 @@ export function DrillWorkspace() {
         body: JSON.stringify({
           roll: drill.roll,
           prompt: drill.prompt,
-          userLine1,
-          userLine2: includeLine2 ? userLine2 : userLine1,
+          userLine1: submittedLine1,
+          userLine2: includeLine2 ? submittedLine2 : submittedLine1,
           fromReplay: !practiceAttemptCountsForStreak(drill.llm_provider),
         }),
       });
@@ -460,6 +495,22 @@ export function DrillWorkspace() {
   const line2Placeholder = practiceLine2Placeholder();
   const line1TenseCode = drill ? getTenseCode(drill.roll.tense_mood) : "";
   const line1Negative = drill ? getClauseCode(drill.roll.clause_form) === "negative" : false;
+  const line1BlankCount = drill ? Math.max(1, clozeBlankCount(drill.prompt.line1_prompt)) : 1;
+  const line1Values = Array.from({ length: line1BlankCount }, (_, index) => line1Fills[index] ?? "");
+  const line1Ready = line1Values.every((value) => value.trim().length > 0);
+  const line2Affixes = drill
+    ? line2InvariantAffixes({
+        line1Prompt: drill.prompt.line1_prompt,
+        line2Canonical: drill.prompt.expected_line2_canonical,
+        clauseCode: getClauseCode(drill.roll.clause_form),
+        subjectLemma: drill.roll.subject.lemma,
+        subjectPronoun: getSubjectMeta(drill.roll.subject).pronoun,
+        complementPhrase: drill.roll.complement_phrase,
+      })
+    : { prefix: "", suffix: "" };
+  const gradedLine1 = drill ? composeClozeAnswer(drill.prompt.line1_prompt, line1Values) : "";
+  const gradedLine2 = composeAffixedAnswer(line2Affixes.prefix, userLine2, line2Affixes.suffix);
+  const line2FullWidth = !line2Affixes.prefix && !line2Affixes.suffix;
   const exerciseSurface = practiceExerciseSurface(
     loadingExercise || !sessionReady || forceWaitAnim,
     forceWaitAnim ? false : Boolean(drill)
@@ -537,7 +588,7 @@ export function DrillWorkspace() {
                       <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                         {practiceConjugationCardTitle()}
                       </span>
-                      <InfoTooltip text="Fill in the blank using the infinitive verb shown on the right. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." />
+                      <InfoTooltip text={PRACTICE_LINE1_FIELD_TOOLTIP} />
                     </div>
                     <span className="inline-flex items-center gap-1.5 shrink-0">
                       {showNewExercise && (
@@ -579,29 +630,24 @@ export function DrillWorkspace() {
                           "data-qa-canonical-line2": qaCanonicals.line2,
                         }
                       : {})}
+                    renderBlank={(index) => (
+                      <ClozeBlankInput
+                        data-practice-chrome="line1-input"
+                        id={index === 0 ? "line1-input" : `line1-input-${index}`}
+                        value={line1Values[index] ?? ""}
+                        onChange={(value) => setLine1Fill(index, value)}
+                        onFocus={() => handleFieldFocus("line1", index)}
+                        onBlur={handleFieldBlur}
+                        disabled={grading}
+                        placeholder={line1Placeholder}
+                        ariaLabel={practiceResponseFieldLabel()}
+                        inputRef={(node) => {
+                          line1Refs.current[index] = node;
+                        }}
+                        predictive={practiceLinePredictiveTextProps(1, practiceFieldNonceRef.current)}
+                      />
+                    )}
                   />
-                  <div data-practice-chrome="line1-input" className="pt-1">
-                    <label
-                      htmlFor="line1-input"
-                      className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
-                    >
-                      <span>{practiceResponseFieldLabel()}</span>
-                      <InfoTooltip text="Enter either the complete French sentence or just the conjugated verb phrase that fills the blank. Valid surface variations are accepted." />
-                    </label>
-                    <input
-                      ref={line1Ref}
-                      id="line1-input"
-                      type="text"
-                      value={userLine1}
-                      onFocus={() => handleFieldFocus("line1")}
-                      onBlur={handleFieldBlur}
-                      onChange={(e) => setUserLine1(e.target.value)}
-                      placeholder={line1Placeholder}
-                      disabled={grading}
-                      {...practiceLinePredictiveTextProps(1, practiceFieldNonceRef.current)}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
-                    />
-                  </div>
                 </div>
 
                 {/* Transformation cue + response */}
@@ -615,7 +661,7 @@ export function DrillWorkspace() {
                       <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-400">
                         {practiceTransformationCardTitle()}
                       </span>
-                      <InfoTooltip text="Rewrite the conjugated sentence by replacing the subject and complement with French object/adverbial pronouns (le, la, les, lui, leur, y, en, se) in the right clitic order, updating past participle agreement where required." />
+                      <InfoTooltip text={PRACTICE_LINE2_FIELD_TOOLTIP} />
                     </div>
                     <p
                       data-practice-chrome="line2-instruction"
@@ -638,28 +684,26 @@ export function DrillWorkspace() {
                       ) : null}
                     </p>
                   </div>
-                  <div data-practice-chrome="line2-input" className="pt-1">
-                    <label
-                      htmlFor="line2-input"
-                      className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5"
-                    >
-                      <span>{practiceTransformationFieldLabel()}</span>
-                      <InfoTooltip text="Write the transformed sentence using pronouns. Both Est-ce que and inversion are accepted for questions." />
-                    </label>
-                    <input
-                      ref={line2Ref}
+                  <p
+                    data-practice-chrome="line2-input"
+                    className="text-xl sm:text-2xl font-medium text-white leading-relaxed"
+                  >
+                    {line2Affixes.prefix}
+                    <ClozeBlankInput
                       id="line2-input"
-                      type="text"
                       value={userLine2}
+                      onChange={setUserLine2}
                       onFocus={() => handleFieldFocus("line2")}
                       onBlur={handleFieldBlur}
-                      onChange={(e) => setUserLine2(e.target.value)}
-                      placeholder={line2Placeholder}
                       disabled={grading}
-                      {...practiceLinePredictiveTextProps(2, practiceFieldNonceRef.current)}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:border-white focus:outline-none transition-colors"
+                      placeholder={line2Placeholder}
+                      ariaLabel={practiceTransformationFieldLabel()}
+                      fullWidth={line2FullWidth}
+                      inputRef={line2Ref}
+                      predictive={practiceLinePredictiveTextProps(2, practiceFieldNonceRef.current)}
                     />
-                  </div>
+                    {line2Affixes.suffix}
+                  </p>
                 </div>
                 )}
 
@@ -751,7 +795,7 @@ export function DrillWorkspace() {
                 <div className="flex items-center gap-2">
                   <button
                     type="submit"
-                    disabled={grading || !practiceSubmitEnabled(userLine1, userLine2, showLine2)}
+                    disabled={grading || !practiceSubmitEnabled(line1Ready ? gradedLine1 : "", userLine2, showLine2)}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white text-black text-sm font-semibold hover:bg-zinc-200 disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     {grading ? (
@@ -843,7 +887,7 @@ export function DrillWorkspace() {
                 <InfoTooltip text="Red strikethrough marks words that differed from the reference, including missing accents (cle vs clé, a vs à). Green is the expected form. A matching subject pronoun (elles, ils, …) for a named NP is treated as the same subject. Missing lexical accents still PASS the line with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
-                {diffFrenchWords(userLine1, result.grade.canonical_line1, {
+                {diffFrenchWords(gradedLine1, result.grade.canonical_line1, {
                   subjectLemma: drill?.roll.subject.lemma,
                   subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
                   complementNoun: drill?.roll.complement_noun,
@@ -876,7 +920,7 @@ export function DrillWorkspace() {
                 <InfoTooltip text="Compares your pronominalized transformation word-for-word against the canonical reference. A clitic (y / en) that changed position is shown as removed from the old slot and inserted in the expected slot. Missing accents are painted the same way; they still PASS with a note in the feedback." />
               </div>
               <div className="flex flex-wrap gap-1.5 text-sm leading-relaxed">
-                {diffFrenchWords(userLine2, result.grade.canonical_line2, {
+                {diffFrenchWords(gradedLine2, result.grade.canonical_line2, {
                   subjectLemma: drill?.roll.subject.lemma,
                   subjectPronoun: drill ? getSubjectMeta(drill.roll.subject).pronoun : undefined,
                   complementNoun: drill?.roll.complement_noun,
@@ -1206,7 +1250,7 @@ export function DrillWorkspace() {
                 <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
                   Accents
                 </span>
-                <InfoTooltip text="Tap or click any accented character to insert it at your cursor in the active response box." />
+                <InfoTooltip text="Tap or click any accented character to insert it at your cursor in the active field." />
               </div>
 
               <div className="flex-1 flex items-center gap-1.5 overflow-x-auto py-0.5">
@@ -1227,7 +1271,7 @@ export function DrillWorkspace() {
                 type="button"
                 aria-label="Dismiss accents bar"
                 onClick={() => {
-                  line1Ref.current?.blur();
+                  line1Refs.current.forEach((node) => node?.blur());
                   line2Ref.current?.blur();
                   setFocusedField(null);
                 }}

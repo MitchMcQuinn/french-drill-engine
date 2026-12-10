@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { roleAtLeast, type AppRole } from "@/lib/access";
 import { frameRequiresLine2 } from "@/lib/engine/constraints";
+import { sameFrenchToken, tokenizeFrench } from "@/lib/grade-match";
+import { stripImperativePersonCues } from "@/lib/llm/visible-imperative-person";
+import { stripSubjectGenderTags } from "@/lib/llm/visible-subject-gender";
 import type { PhraseGlossTarget } from "@/lib/practice-phrase-gloss";
 import {
   GradeOutputSchema,
@@ -292,11 +295,19 @@ export function practiceInputInstruction(tenseCode: string, negative = false): s
   return `${lead}${tense}.`;
 }
 
-/** Static Line 1 hint — not this drill’s cloze, which can look like the answer. */
-export const PRACTICE_LINE1_PLACEHOLDER = "Écrivez la phrase ou la forme conjuguée" as const;
+/** Short cue inside the inline blank — the card tooltip carries the instruction. */
+export const PRACTICE_LINE1_PLACEHOLDER = "…" as const;
 
-/** Static Line 2 hint — not a copy of the Line 1 cloze. */
-export const PRACTICE_LINE2_PLACEHOLDER = "Écrivez la phrase transformée" as const;
+/** Short cue inside the transformation field. */
+export const PRACTICE_LINE2_PLACEHOLDER = "…" as const;
+
+/** Card tooltip: the field replaces the yellow blank, and printed words count. */
+export const PRACTICE_LINE1_FIELD_TOOLTIP =
+  "Write the missing form in the field. Words already shown around it count as part of your answer — don't retype them. For commands, the person in parentheses (tu / nous / vous) tells you which imperative form to use. Pay close attention to auxiliary selection (être vs avoir) and subject/participle agreement." as const;
+
+/** Card tooltip: only the changing span is typed; stable edges are already included. */
+export const PRACTICE_LINE2_FIELD_TOOLTIP =
+  "Write only the part that changes. Words shown before or after the field stay the same and count as part of your answer. Replace the complement — and the subject, when it can change — with the right pronouns (le, la, les, lui, leur, y, en, se), and update past participle agreement. For questions, both Est-ce que and inversion are accepted, so a subject that can move stays inside the field." as const;
 
 /** Same yellow as the ENCORE wordmark (`text-yellow-400`). */
 export const PRACTICE_CLOZE_ACCENT_CLASS = "text-yellow-400" as const;
@@ -390,6 +401,245 @@ export function clozePromptParts(prompt: string): ClozePromptPart[] {
     return [{ kind: "text", text: surface }];
   }
   return coalesceWhitespaceSeparatedBlanks(parts);
+}
+
+export function clozeBlankCount(prompt: string): number {
+  return clozePromptParts(prompt).filter((part) => part.kind === "blank").length;
+}
+
+/** Inline blank grows with what was typed, then stops so the sentence can wrap. */
+export const CLOZE_INPUT_MIN_CH = 6;
+export const CLOZE_INPUT_MAX_CH = 32;
+export const CLOZE_INPUT_FULL_MAX_CH = 64;
+
+export function clozeInputWidthCh(value: string, maxCh = CLOZE_INPUT_MAX_CH): number {
+  const len = value.length === 0 ? CLOZE_INPUT_MIN_CH : value.length + 1;
+  return Math.min(maxCh, Math.max(CLOZE_INPUT_MIN_CH, len));
+}
+
+const SUBJECT_PRONOUNS = new Set([
+  "je",
+  "tu",
+  "il",
+  "elle",
+  "on",
+  "nous",
+  "vous",
+  "ils",
+  "elles",
+]);
+
+type EdgeChunk = { kind: "word" | "tag" | "other"; text: string };
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function chunkEdge(raw: string): EdgeChunk[] {
+  const re =
+    /(\[[MF]\/(?:sg|pl)\]|[A-Za-zÀ-ÖØ-öø-ÿŒœÆæ0-9]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿŒœÆæ0-9]+)*)/gi;
+  const chunks: EdgeChunk[] = [];
+  let last = 0;
+  for (const match of raw.matchAll(re)) {
+    const index = match.index ?? 0;
+    if (index > last) chunks.push({ kind: "other", text: raw.slice(last, index) });
+    const text = match[0] ?? "";
+    chunks.push({ kind: text.startsWith("[") ? "tag" : "word", text });
+    last = index + text.length;
+  }
+  if (last < raw.length) chunks.push({ kind: "other", text: raw.slice(last) });
+  return chunks;
+}
+
+function namedSubjectTokens(lemma: string, pronoun: string): string[] {
+  const tokens = tokenizeFrench(lemma);
+  const pron = tokenizeFrench(pronoun)[0] ?? pronoun;
+  if (tokens.length === 0) return [];
+  if (
+    tokens.length === 1 &&
+    (SUBJECT_PRONOUNS.has(tokens[0]!.toLowerCase()) || sameFrenchToken(tokens[0]!, pron))
+  ) {
+    return [];
+  }
+  return tokens;
+}
+
+function removeComplementPhrase(edge: string, phrase: string | null | undefined): string {
+  const trimmed = phrase?.trim();
+  if (!trimmed || trimmed.length < 2) return edge;
+  const pattern = new RegExp(escapeRegExp(trimmed).replace(/['’]/g, "['’]"), "ig");
+  return edge.replace(pattern, " ").replace(/[^\S\n]{2,}/g, " ");
+}
+
+function sharedTerminalPunct(a: string, b: string): string {
+  const left = a.match(/[.!?…]+$/)?.[0] ?? "";
+  const right = b.match(/[.!?…]+$/)?.[0] ?? "";
+  return left && left === right ? left : "";
+}
+
+function clozeEdges(prompt: string): { lead: string; trail: string } {
+  const parts = clozePromptParts(prompt);
+  const hasBlank = parts.some((part) => part.kind === "blank");
+  if (!hasBlank) return { lead: "", trail: "" };
+  const lead = parts[0]?.kind === "text" ? parts[0].text : "";
+  const last = parts[parts.length - 1];
+  const trail = last?.kind === "text" && last !== parts[0] ? last.text : "";
+  return { lead, trail };
+}
+
+/**
+ * Leading cloze text that also opens every acceptable Line 2.
+ * Named subjects can become pronouns, and questions can invert, so those stay inside the field.
+ */
+function stablePrefixSurface(
+  raw: string,
+  line2Tokens: string[],
+  allowWord: (word: string) => boolean
+): string {
+  let tokenI = 0;
+  let committed = "";
+  let pending = "";
+  for (const chunk of chunkEdge(raw)) {
+    if (chunk.kind === "word") {
+      const expected = line2Tokens[tokenI];
+      if (!expected || !sameFrenchToken(chunk.text, expected) || !allowWord(chunk.text)) break;
+      committed += pending + chunk.text;
+      pending = "";
+      tokenI += 1;
+    } else {
+      pending += chunk.text;
+    }
+  }
+  if (!committed) return "";
+  if (/^(?:\s|\[[MF]\/(?:sg|pl)\])*$/i.test(pending)) committed += pending;
+  if (!/\s$/.test(committed)) committed += " ";
+  return committed;
+}
+
+/** Trailing cloze text that also closes Line 2 — complement phrases are removed first. */
+function stableSuffixSurface(raw: string, line2: string, allowWord: (word: string) => boolean): string {
+  const line2Tokens = tokenizeFrench(line2);
+  const chunks = chunkEdge(raw);
+  let tokenI = line2Tokens.length - 1;
+  let committed = "";
+  let pending = "";
+  for (let i = chunks.length - 1; i >= 0; i -= 1) {
+    const chunk = chunks[i]!;
+    if (chunk.kind === "word") {
+      const expected = line2Tokens[tokenI];
+      if (tokenI < 0 || !expected || !sameFrenchToken(chunk.text, expected) || !allowWord(chunk.text)) {
+        break;
+      }
+      committed = chunk.text + pending + committed;
+      pending = "";
+      tokenI -= 1;
+    } else {
+      pending = chunk.text + pending;
+    }
+  }
+  if (committed) {
+    const leadSpace = pending.match(/\s*$/)?.[0] ?? "";
+    return `${leadSpace}${committed}`;
+  }
+  return sharedTerminalPunct(raw, line2);
+}
+
+export function line2InvariantAffixes(params: {
+  line1Prompt: string;
+  line2Canonical: string;
+  clauseCode: string;
+  subjectLemma: string;
+  subjectPronoun: string;
+  complementPhrase?: string | null;
+}): { prefix: string; suffix: string } {
+  const canonical = params.line2Canonical?.trim() ?? "";
+  if (!canonical) return { prefix: "", suffix: "" };
+  const { lead, trail } = clozeEdges(params.line1Prompt);
+  const named = namedSubjectTokens(params.subjectLemma, params.subjectPronoun);
+  const subjectMoves = params.clauseCode === "interrogative" || params.clauseCode === "imperative";
+  const allowWord = (word: string) => !named.some((token) => sameFrenchToken(word, token));
+  const prefix = subjectMoves
+    ? ""
+    : stablePrefixSurface(lead, tokenizeFrench(canonical), allowWord);
+  const suffix = stableSuffixSurface(
+    removeComplementPhrase(trail, params.complementPhrase),
+    canonical,
+    allowWord
+  );
+  return { prefix, suffix };
+}
+
+function tidyAnswerSpacing(text: string): string {
+  return text.replace(/[^\S\n]{2,}/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim();
+}
+
+function stripRepeatedEdge(fill: string, edge: string, side: "start" | "end"): string {
+  const visible = stripSubjectGenderTags(edge).trim();
+  if (!visible) return fill.trim();
+  const foldedVisible = visible.normalize("NFD").replace(/\p{M}/gu, "");
+  if (foldedVisible.length !== visible.length) return fill.trim();
+  const source = fill.trim();
+  const foldedSource = source.normalize("NFD").replace(/\p{M}/gu, "");
+  const needle = visible.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const hay = foldedSource.toLowerCase();
+  if (side === "start" && hay.startsWith(needle)) return source.slice(visible.length).trim();
+  if (side === "end" && hay.endsWith(needle)) return source.slice(0, source.length - visible.length).trim();
+  return source;
+}
+
+/** Join cloze text + what was typed in each blank. Printed words are part of the answer. */
+export function composeClozeAnswer(prompt: string, fills: string[]): string {
+  const parts = clozePromptParts(prompt);
+  const blanks = parts.filter((part) => part.kind === "blank");
+  if (blanks.length === 0) {
+    return tidyAnswerSpacing(
+      stripImperativePersonCues(stripSubjectGenderTags(fills[0] ?? ""))
+    );
+  }
+  if (blanks.length === 1) {
+    const lead = parts[0]?.kind === "text" ? parts[0].text : "";
+    const last = parts[parts.length - 1];
+    const trail = last?.kind === "text" && last !== parts[0] ? last.text : "";
+    const middle = stripRepeatedEdge(
+      stripRepeatedEdge(fills[0] ?? "", lead, "start"),
+      trail,
+      "end"
+    );
+    return tidyAnswerSpacing(
+      stripImperativePersonCues(stripSubjectGenderTags(`${lead}${middle}${trail}`))
+    );
+  }
+  let blankIndex = 0;
+  let out = "";
+  for (const part of parts) {
+    if (part.kind === "text") out += part.text;
+    else out += (fills[blankIndex++] ?? "").trim();
+  }
+  return tidyAnswerSpacing(stripImperativePersonCues(stripSubjectGenderTags(out)));
+}
+
+function joinAnswerParts(prefix: string, body: string, suffix: string): string {
+  const left = stripSubjectGenderTags(prefix);
+  const right = stripSubjectGenderTags(suffix);
+  const mid = body.trim();
+  let out = left;
+  const needsSpace = (current: string, next: string) =>
+    Boolean(current && next && !/\s$/.test(current) && !/^[,.;:!?…]/.test(next));
+  if (mid) {
+    if (needsSpace(out, mid)) out += " ";
+    out += mid;
+  }
+  if (right) {
+    if (needsSpace(out, right)) out += " ";
+    out += right.trimStart();
+  }
+  return tidyAnswerSpacing(out);
+}
+
+/** Line 2: stable prefix/suffix count even when the learner only typed the middle. */
+export function composeAffixedAnswer(prefix: string, fill: string, suffix: string): string {
+  const body = stripRepeatedEdge(stripRepeatedEdge(fill, prefix, "start"), suffix, "end");
+  return joinAnswerParts(prefix, body, suffix);
 }
 
 export function practiceLine1Placeholder(): string {
