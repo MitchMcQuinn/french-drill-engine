@@ -8,6 +8,7 @@ import {
   getVerbMeta,
   isCompoundTense,
   isFuturProche,
+  isIndirectObjectFrame,
 } from "@/lib/engine/constraints";
 import {
   coerceNegatedObjectArticle,
@@ -1154,7 +1155,8 @@ function tokenHasEnClitic(token: string): boolean {
 
 /**
  * Diagnose wrong/missing y vs en on the transformation.
- * Only for locative / reflexive-prep mappings (à → y, de → en) — not quantity en on indefinite CODs.
+ * Only for locative / reflexive-prep mappings (à → y, de → en) — not quantity en
+ * on indefinite CODs, and not animate COI (à/au/aux + person/animal → lui/leur).
  */
 export function diagnoseLocativeClitic(
   userLine2: string,
@@ -1163,6 +1165,32 @@ export function diagnoseLocativeClitic(
   const clitics = roll.target_clitics.map((c) => foldAccents(normToken(c)));
   const prep = foldAccents(normToken(roll.locked_preposition ?? ""));
   const frameCode = getFrameCode(roll.syntactic_frame);
+  const complementTags = roll.complement_noun
+    ? getNounMeta(roll.complement_noun).semantic_tags.map((t) => t.toLowerCase())
+    : [];
+  const complementAnimate = complementTags.some(
+    (t) =>
+      t === "#person" ||
+      t === "#human" ||
+      t === "#animal" ||
+      t === "#pet" ||
+      t.includes("person") ||
+      t.includes("human") ||
+      t.includes("animal") ||
+      t.includes("pet")
+  );
+  const coiClitic = clitics.includes("lui") || clitics.includes("leur");
+
+  // Standard Indirect / animate à-complements use lui/leur, never locative y.
+  if (isIndirectObjectFrame(frameCode) || coiClitic) {
+    return null;
+  }
+  if (
+    complementAnimate &&
+    (prep === "a" || prep === "au" || prep === "aux" || prep === "chez")
+  ) {
+    return null;
+  }
 
   let expected: "y" | "en" | null = null;
   if (clitics.includes("y")) {

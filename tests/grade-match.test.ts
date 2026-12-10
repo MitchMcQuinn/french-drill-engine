@@ -1193,6 +1193,80 @@ describe("Deterministic Grammar Bottleneck overview", () => {
     expect(summary).toMatch(/de → en/);
     expect(summary).toMatch(/not « y »/);
   });
+
+  it("does not map animate à/au/aux (téléphoner au professeur) to locative y", () => {
+    const roll = telephonerPresentCoiRoll();
+    const canonicalLine1 = "On ne téléphone pas au professeur.";
+    const canonicalLine2 = "On ne lui téléphone pas.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1: "ne téléphone pas",
+      userLine2: "On ne lui telephone pas.",
+    });
+
+    expect(analysis.locativeClitic).toBeNull();
+
+    const summary = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary: "The transformation word order is not quite right.",
+        error_nodes: ["prep_pronoun_mismatch"],
+        mastered_nodes: [],
+      },
+      analysis,
+      [
+        roll.clause_form.node_id,
+        roll.tense_mood.node_id,
+        roll.syntactic_frame.node_id,
+        roll.verb.node_id,
+        "prep_pronoun_mismatch",
+      ],
+      roll
+    ).feedback_summary;
+
+    expect(summary.toLowerCase()).not.toMatch(/« y »|à → y|au professeur/);
+  });
+
+  it("does not map aux + plural person (parler aux étudiants) to locative y", () => {
+    const roll = parlerPresentCoiPluralRoll();
+    const canonicalLine1 = "Marie parle aux étudiants.";
+    const canonicalLine2 = "Marie leur parle.";
+    const analysis = analyzeDrillSubmission({
+      roll,
+      canonicalLine1,
+      canonicalLine2,
+      userLine1: canonicalLine1,
+      userLine2: "Marie y parle.",
+    });
+
+    expect(analysis.locativeClitic).toBeNull();
+
+    const summary = applyMechanicalGuards(
+      {
+        is_correct: false,
+        line1_correct: true,
+        line2_correct: false,
+        canonical_correction: `${canonicalLine1}  →  ${canonicalLine2}`,
+        canonical_line1: canonicalLine1,
+        canonical_line2: canonicalLine2,
+        feedback_summary: "The transformation word order is not quite right.",
+        error_nodes: ["prep_pronoun_mismatch"],
+        mastered_nodes: [],
+      },
+      analysis,
+      ["prep_pronoun_mismatch"],
+      roll
+    ).feedback_summary;
+
+    expect(summary.toLowerCase()).not.toMatch(/« y »|à → y/);
+  });
 });
 
 function sInteresserFuturProcheRoll(): RollResult {
@@ -1215,6 +1289,54 @@ function sInteresserFuturProcheRoll(): RollResult {
     target_clitics: ["se", "y"],
     subject: node("subj_on"),
     active_mechanics: ["reflexive_clustering", "y_replacement"],
+    stage_audits: [],
+  };
+}
+
+function telephonerPresentCoiRoll(): RollResult {
+  return {
+    roll_id: "test-telephoner-present-coi",
+    mode_used: "static",
+    clause_form: node("clause_negative"),
+    tense_mood: node("tense_indicatif_present"),
+    syntactic_frame: node("frame_standard_indirect"),
+    verb: node("verb_telephoner"),
+    locked_auxiliary: "avoir",
+    locked_preposition: "à",
+    complement_noun: node("noun_professeur"),
+    determiner_mode: "definite",
+    determiner_surface: "au",
+    complement_phrase: "au professeur",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["lui"],
+    subject: node("subj_on"),
+    active_mechanics: ["prep_pronoun_mismatch"],
+    stage_audits: [],
+  };
+}
+
+function parlerPresentCoiPluralRoll(): RollResult {
+  return {
+    roll_id: "test-parler-present-coi-plural",
+    mode_used: "static",
+    clause_form: node("clause_declarative"),
+    tense_mood: node("tense_indicatif_present"),
+    syntactic_frame: node("frame_standard_indirect"),
+    verb: node("verb_parler"),
+    locked_auxiliary: "avoir",
+    locked_preposition: "à",
+    complement_noun: node("noun_etudiants_coi"),
+    determiner_mode: "definite",
+    determiner_surface: "aux",
+    complement_phrase: "aux étudiants",
+    modifier_adverb: null,
+    modifier_adjective: null,
+    relative_or_demo_pronoun: null,
+    target_clitics: ["leur"],
+    subject: node("subj_marie"),
+    active_mechanics: ["prep_pronoun_mismatch"],
     stage_audits: [],
   };
 }
