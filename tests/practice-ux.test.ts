@@ -18,6 +18,13 @@ import {
   practiceExerciseSurface,
   PRACTICE_LINE1_PLACEHOLDER,
   PRACTICE_LINE2_PLACEHOLDER,
+  PRACTICE_LINE1_FIELD_TOOLTIP,
+  PRACTICE_LINE2_FIELD_TOOLTIP,
+  clozeInputMaxPx,
+  clozeInputWidthCh,
+  composeAffixedAnswer,
+  composeClozeAnswer,
+  line2InvariantAffixes,
   practiceConjugationCardTitle,
   practiceConjugationGradeChip,
   practiceInputInstruction,
@@ -499,13 +506,17 @@ describe("Practice both lines at once", () => {
     expect(workspace).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
   });
 
-  it("uses static French placeholders instead of this drill’s cloze", () => {
-    expect(practiceLine1Placeholder()).toBe("Écrivez la phrase ou la forme conjuguée");
-    expect(practiceLine2Placeholder()).toBe("Écrivez la phrase transformée");
+  it("uses a short inline placeholder instead of this drill’s cloze", () => {
+    expect(practiceLine1Placeholder()).toBe("…");
+    expect(practiceLine2Placeholder()).toBe("…");
     expect(practiceLine1Placeholder()).toBe(PRACTICE_LINE1_PLACEHOLDER);
     expect(practiceLine2Placeholder()).toBe(PRACTICE_LINE2_PLACEHOLDER);
     expect(practiceLine1Placeholder()).not.toMatch(/_{2,}|voyageuses|valise/i);
     expect(practiceLine2Placeholder()).not.toMatch(/_{2,}|voyageuses|valise/i);
+    expect(PRACTICE_LINE1_FIELD_TOOLTIP).toMatch(/count as part of your answer/i);
+    expect(PRACTICE_LINE1_FIELD_TOOLTIP).not.toMatch(/complete French sentence/i);
+    expect(PRACTICE_LINE2_FIELD_TOOLTIP).toMatch(/before or after the field/i);
+    expect(PRACTICE_LINE2_FIELD_TOOLTIP).toMatch(/Est-ce que and inversion/i);
   });
 
   it("hides engine weight chips from Practice learners", () => {
@@ -578,7 +589,9 @@ describe("Practice both lines at once", () => {
     const line2Instruction = src.indexOf('data-practice-chrome="line2-instruction"');
     expect(line2Instruction).toBeGreaterThan(src.indexOf('data-practice-chrome="line2-task"'));
     expect(src).not.toContain("text-sm sm:text-base text-zinc-100");
-    expect(src).toContain("practiceSubmitEnabled(userLine1, userLine2, showLine2)");
+    expect(src).toContain(
+      'practiceSubmitEnabled(line1Ready ? gradedLine1 : "", userLine2, showLine2)'
+    );
     expect(src).toContain("practiceConjugationCardTitle()");
     expect(src).toContain("practiceResponseFieldLabel()");
     expect(src).toContain("practiceLine1DiffTitle()");
@@ -621,6 +634,141 @@ describe("Practice both lines at once", () => {
     expect(src).not.toContain("Elle les a descendues");
     expect(src).toContain("shouldShowPracticeWeightChips()");
     expect(src).not.toMatch(/bg-(red|blue|yellow|green|purple)-500/);
+  });
+});
+
+describe("Inline cloze answers", () => {
+  it("grows the blank with the typed answer, then stops", () => {
+    expect(clozeInputWidthCh("")).toBe(6);
+    expect(clozeInputWidthCh("n'est pas descendue")).toBe("n'est pas descendue".length + 1);
+    expect(clozeInputWidthCh("x".repeat(80))).toBe(32);
+  });
+
+  it("caps the blank at the space left after the words in front of it", () => {
+    expect(
+      clozeInputMaxPx({
+        containerClientWidth: 320,
+        paddingLeft: 0,
+        paddingRight: 0,
+        borderLeft: 0,
+        containerLeft: 0,
+        inputLeft: 48,
+      })
+    ).toBe(272);
+    expect(
+      clozeInputMaxPx({
+        containerClientWidth: 300,
+        paddingLeft: 16,
+        paddingRight: 16,
+        borderLeft: 0,
+        containerLeft: 0,
+        inputLeft: 16 + 80,
+        inputPaddingX: 4,
+      })
+    ).toBe(184);
+    expect(
+      clozeInputMaxPx({
+        containerClientWidth: 100,
+        paddingLeft: 0,
+        paddingRight: 0,
+        borderLeft: 0,
+        containerLeft: 0,
+        inputLeft: 140,
+      })
+    ).toBe(0);
+  });
+
+  it("grades printed cloze words as part of a blank fill", () => {
+    expect(
+      composeClozeAnswer("Elle ne ______ pas ______ dans la bibliothèque.", ["n'est pas descendue"])
+    ).toBe("Elle n'est pas descendue dans la bibliothèque.");
+    expect(
+      composeClozeAnswer("Elle ______ dans la bibliothèque.", [
+        "Elle n'est pas descendue dans la bibliothèque.",
+      ])
+    ).toBe("Elle n'est pas descendue dans la bibliothèque.");
+    expect(
+      composeClozeAnswer("Nous [M/pl] ______ à la gare.", ["sommes retournés"])
+    ).toBe("Nous sommes retournés à la gare.");
+  });
+
+  it("pins an unchanged pronoun and drops the complement on line 2", () => {
+    const affixes = line2InvariantAffixes({
+      line1Prompt: "Elle ne ______ pas ______ dans la bibliothèque.",
+      line2Canonical: "Elle n'y est pas descendue.",
+      clauseCode: "negative",
+      subjectLemma: "Elle",
+      subjectPronoun: "elle",
+      complementPhrase: "dans la bibliothèque",
+    });
+    expect(affixes.prefix).toBe("Elle ");
+    expect(affixes.suffix).toBe(".");
+    expect(composeAffixedAnswer(affixes.prefix, "n'y est pas descendue", affixes.suffix)).toBe(
+      "Elle n'y est pas descendue."
+    );
+  });
+
+  it("keeps a scenario tail outside the field and leaves named subjects inside", () => {
+    const tail = line2InvariantAffixes({
+      line1Prompt: "On ______ au bruit déjà, et on part.",
+      line2Canonical: "On s'y intéresse déjà, et on part.",
+      clauseCode: "declarative",
+      subjectLemma: "On",
+      subjectPronoun: "on",
+      complementPhrase: "au bruit",
+    });
+    expect(tail.prefix).toBe("On ");
+    expect(tail.suffix).toBe(" déjà, et on part.");
+
+    const named = line2InvariantAffixes({
+      line1Prompt: "Marie ______ à l'hôtel.",
+      line2Canonical: "Marie y est allée.",
+      clauseCode: "declarative",
+      subjectLemma: "Marie",
+      subjectPronoun: "elle",
+      complementPhrase: "à l'hôtel",
+    });
+    expect(named.prefix).toBe("");
+    expect(named.suffix).toBe(".");
+  });
+
+  it("does not pin a subject that questions and imperatives can move", () => {
+    expect(
+      line2InvariantAffixes({
+        line1Prompt: "Elle ______ à l'hôtel ?",
+        line2Canonical: "Y est-elle allée ?",
+        clauseCode: "interrogative",
+        subjectLemma: "Elle",
+        subjectPronoun: "elle",
+        complementPhrase: "à l'hôtel",
+      }).prefix
+    ).toBe("");
+    expect(
+      line2InvariantAffixes({
+        line1Prompt: "(tu) ______ dans la bibliothèque.",
+        line2Canonical: "Descends-y.",
+        clauseCode: "imperative",
+        subjectLemma: "Tu",
+        subjectPronoun: "tu",
+        complementPhrase: "dans la bibliothèque",
+      }).prefix
+    ).toBe("");
+  });
+
+  it("keeps the gender tag on a stable Nous prefix", () => {
+    const affixes = line2InvariantAffixes({
+      line1Prompt: "Nous [M/pl] ne ______ pas ______ à la gare.",
+      line2Canonical: "Nous n'y sommes pas retournés.",
+      clauseCode: "negative",
+      subjectLemma: "Nous",
+      subjectPronoun: "nous",
+      complementPhrase: "à la gare",
+    });
+    expect(affixes.prefix).toBe("Nous [M/pl] ");
+    expect(affixes.suffix).toBe(".");
+    expect(composeAffixedAnswer(affixes.prefix, "n'y sommes pas retournés", affixes.suffix)).toBe(
+      "Nous n'y sommes pas retournés."
+    );
   });
 });
 

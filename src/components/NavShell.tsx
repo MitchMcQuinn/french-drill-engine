@@ -243,7 +243,7 @@ export function NavShell({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      <main className="relative z-0 flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8">
+      <main className="relative z-0 flex-1 mx-auto w-full min-w-0 max-w-5xl px-4 sm:px-6 py-6 sm:py-8">
         <ViewStage pathname={pathname}>{children}</ViewStage>
       </main>
     </div>
