@@ -318,8 +318,34 @@ export function purgeCoordonneeClauseForm(sqlite: Database.Database): void {
   }
 }
 
+/**
+ * Gate denials used to persist clause×tense bans from a single bad sentence.
+ * Those bans stacked until an enabled clause form had no legal tense left
+ * (Déclarative × every tense), so Practice rolled only the surviving form.
+ * Structural clause×tense bans stay in code; manual bans are left alone.
+ */
+export function deactivateGateClauseTenseBans(sqlite: Database.Database): number {
+  const tables = (
+    sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{
+      name: string;
+    }>
+  ).map((row) => row.name);
+  if (!tables.includes("combination_bans")) return 0;
+  const result = sqlite
+    .prepare(
+      `UPDATE combination_bans
+       SET active = 0, updated_at = ?
+       WHERE active = 1
+         AND kind = 'clause_tense'
+         AND created_by = 'natural_french_gate'`
+    )
+    .run(new Date().toISOString());
+  return result.changes;
+}
+
 function migrateSchema(sqlite: Database.Database) {
   purgeCoordonneeClauseForm(sqlite);
+  deactivateGateClauseTenseBans(sqlite);
   const cols = sqlite.pragma("table_info(drill_attempts)") as Array<{ name: string }>;
   if (Array.isArray(cols) && !cols.some((c) => c.name === "viewer_id")) {
     sqlite.exec(`ALTER TABLE drill_attempts ADD COLUMN viewer_id TEXT NOT NULL DEFAULT ''`);

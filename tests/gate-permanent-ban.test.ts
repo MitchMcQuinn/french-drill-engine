@@ -45,6 +45,7 @@ describe("gate permanent pattern bans", () => {
     expect(gate).toContain("PERMANENT PATTERN BAN");
     expect(gate).toContain("clause_verb");
     expect(gate).toContain("verb_noun_frame");
+    expect(gate).toContain("Do not recommend kind = clause_tense");
     const pipeline = fs.readFileSync(
       path.resolve(process.cwd(), "src/lib/llm/generate-drill.ts"),
       "utf8"
@@ -208,6 +209,38 @@ describe("buildPermanentBanInputFromGateDeny", () => {
     });
     expect(again).toBeNull();
     expect(listCombinationBans({ activeOnly: true })).toHaveLength(1);
+  });
+
+  it("does not persist a clause_tense ban from one denied sentence", async () => {
+    const { getDb } = await import("@/db");
+    getDb();
+    const {
+      applyPermanentBanFromGateDeny,
+      buildPermanentBanInputFromGateDeny,
+    } = await import("@/lib/gate-permanent-ban");
+    const { listCombinationBans } = await import("@/lib/repo/combination-bans");
+
+    const roll = passerPassiveRoll();
+    const recommendation = {
+      apply: true,
+      kind: "clause_tense" as const,
+      rationale: "Passé composé cannot host this one sentence.",
+    };
+    expect(
+      buildPermanentBanInputFromGateDeny({
+        recommendation,
+        roll,
+        denyReason: "Je ai is missing elision",
+      })
+    ).toBeNull();
+    expect(
+      applyPermanentBanFromGateDeny({
+        recommendation,
+        roll,
+        denyReason: "Je ai is missing elision",
+      })
+    ).toBeNull();
+    expect(listCombinationBans({ activeOnly: true })).toHaveLength(0);
   });
 
   it("ignores recommendations with apply=false", async () => {

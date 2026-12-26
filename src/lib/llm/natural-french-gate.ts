@@ -99,7 +99,7 @@ On DENY, also decide whether a PERMANENT PATTERN BAN should be applied before th
 - Set permanent_pattern_ban.apply = true only when the failure is a recurring structural combination (high chance of future denials), not a one-off wording glitch.
 - kind = clause_verb when this clause form should never host this verb (e.g. Passive with a verb whose transitive sense does not passivize).
 - kind = verb_noun_frame when this verb × complement (on this frame) is an impossible/unnatural collocation that will keep failing.
-- kind = clause_tense when this clause form should never host this tense/mood.
+- Do not recommend kind = clause_tense. One bad sentence does not mean this clause form can never host this tense, and that ban removes the tense from every later roll.
 - Set apply = false (or permanent_pattern_ban = null) for APPROVE or for one-off awkward phrasing.
 - rationale: one short English sentence explaining why future rolls of that pattern would keep failing.`;
 

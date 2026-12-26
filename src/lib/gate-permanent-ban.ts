@@ -1,4 +1,4 @@
-import { getClauseCode, getFrameCode, getTenseCode } from "@/lib/engine/constraints";
+import { getClauseCode, getFrameCode } from "@/lib/engine/constraints";
 import {
   createCombinationBan,
   listCombinationBans,
@@ -57,7 +57,6 @@ export function buildPermanentBanInputFromGateDeny(params: {
   if (!rec?.apply) return null;
 
   const clauseCode = getClauseCode(params.roll.clause_form);
-  const tenseCode = getTenseCode(params.roll.tense_mood);
   const frameCode = getFrameCode(params.roll.syntactic_frame);
   const verb = params.roll.verb;
   const noun = params.roll.complement_noun;
@@ -66,17 +65,12 @@ export function buildPermanentBanInputFromGateDeny(params: {
     .join(" — ")
     .slice(0, 500);
 
+  // A clause×tense ban removes that tense from every future roll of the clause.
+  // One denied sentence (a time marker, a missing elision, a bad clitic) is not
+  // evidence that the whole pair is impossible, and enough of these bans make an
+  // enabled clause form — including Déclarative — impossible to roll.
   if (rec.kind === "clause_tense") {
-    if (alreadyExists("clause_tense", { clause_code: clauseCode, tense_code: tenseCode })) {
-      return null;
-    }
-    return {
-      kind: "clause_tense",
-      clause_code: clauseCode,
-      tense_code: tenseCode,
-      notes,
-      created_by: GATE_PERMANENT_BAN_CREATED_BY,
-    };
+    return null;
   }
 
   if (rec.kind === "clause_verb") {
